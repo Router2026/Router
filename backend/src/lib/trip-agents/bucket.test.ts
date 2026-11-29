@@ -42,6 +42,24 @@ describe('runBucketPipeline', () => {
     expect(prompt).toContain('picked these places themselves')
   })
 
+  it('group plans: checks the weather for the plan day and passes the group request to the summary', async () => {
+    const s = summaryClient()
+    const weather = vi.fn(sunny)
+    const r = await runBucketPipeline([bp(1), bp(2)], { now: NOW, fetchWeather: weather, planner: flat, summary: s, date: '2026-12-01', query: 'טיול קבוצתי: "חנוכה"' })
+    expect(r.conditions.date).toBe('2026-12-01')
+    expect((weather.mock.calls[0] as any[])[1]).toBe('2026-12-01')
+    const prompt = ((s.parse.mock.calls[0] as any[])[0]).messages[0].content as string
+    expect(prompt).toContain('חנוכה')
+    expect(prompt).not.toContain('picked these places themselves')
+  })
+
+  it('ignores a plan day in the past or malformed (today instead)', async () => {
+    for (const date of ['2026-11-01', 'tomorrow', null]) {
+      const r = await runBucketPipeline([bp(1), bp(2)], { now: NOW, fetchWeather: sunny, planner: flat, summary: summaryClient(), date })
+      expect(r.conditions.date).toBe('2026-11-25')
+    }
+  })
+
   it('leaves out unsafe places and explains why, in Hebrew', async () => {
     const desert = bp(1, { category: 'נחל', latitude: 30.6, longitude: 34.8, name: 'נחל צין' })
     const rain = vi.fn(async (pts: { lat: number }[]) => pts.map((p) => ({ tempMaxC: 20, precipMm: p.lat < 31 ? 8 : 0, precipProb: 80, gustsKmh: 10, prevPrecipMm: 0, sunrise: '06:15', sunset: '16:40' })))

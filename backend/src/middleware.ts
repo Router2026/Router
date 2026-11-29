@@ -34,7 +34,7 @@ function corsHeaders(origin: string | null): Record<string, string> {
   return {
     "Access-Control-Allow-Origin": allowedOrigin,
     "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type,Authorization",
+    "Access-Control-Allow-Headers": "Content-Type,Authorization,X-Plan-Guest",
     // Only set Allow-Credentials when we have a specific origin (wildcard + credentials is invalid)
     ...(allowedOrigin !== "*" && { "Access-Control-Allow-Credentials": "true" }),
     "Vary": "Origin",

@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getRouteById, deleteRoute, updateRoute } from "@/lib/routes/route-service";
+import { getRouteById, deleteRoute, updateRoute, canViewRoute } from "@/lib/routes/route-service";
 import { getUserFromRequest } from "@/lib/auth/tokens";
 import { successResponse, errorResponse } from "@/lib/api/response";
 
-export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const route = await getRouteById(Number.parseInt(id));
-    if (!route) {
+    // A private route answers 404 like a missing one, so ids can't be probed for existence.
+    if (!route || !(await canViewRoute(route, await getUserFromRequest(req)))) {
       return NextResponse.json(errorResponse("Route not found", "NOT_FOUND"), { status: 404 });
     }
     return NextResponse.json(successResponse(route));

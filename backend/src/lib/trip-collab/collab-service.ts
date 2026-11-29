@@ -183,6 +183,13 @@ export async function acceptSuggestion(routeId: number, suggestionId: number): P
     if (!rows.length) { await client.query("ROLLBACK"); return false; }
     // Lock the route row so two accepts don't pick the same order_index.
     await client.query(`SELECT 1 FROM routes WHERE id = $1 FOR UPDATE`, [routeId]);
+    // The owner may have added the place by hand since it was suggested: close the
+    // suggestion without adding a duplicate stop.
+    const { rows: dup } = await client.query(
+      `SELECT 1 FROM route_stops WHERE route_id = $1 AND location_id = $2`,
+      [routeId, rows[0].location_id],
+    );
+    if (dup.length) { await client.query("COMMIT"); return true; }
     await client.query(
       `INSERT INTO route_stops (route_id, location_id, poi_name, order_index, duration_minutes)
        SELECT $1, $2, $3, COALESCE(MAX(order_index) + 1, 0), 60 FROM route_stops WHERE route_id = $1`,

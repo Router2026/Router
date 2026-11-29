@@ -449,6 +449,15 @@ export default function Home() {
             </div>
             <div style={{ fontSize: 28 }}>📍</div>
           </button>
+          <button onClick={() => navigate(isLoggedIn ? '/plans' : '/Login')}
+            style={{ background: 'linear-gradient(135deg, #7c3aed, #0d9e6e)', border: 'none', borderRadius: 18, padding: '18px 20px', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.6)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontSize: 16, fontWeight: 900, color: '#fff' }}>👥 תכנון קבוצתי</div>
+              <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.85)' }}>כולם מוסיפים מקומות, מצביעים ומחליטים ביחד</div>
+            </div>
+            <div style={{ fontSize: 28 }}>🙌</div>
+          </button>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <button onClick={() => navigate('/MyTrips')}
               style={{ background: '#fff', border: 'none', borderRadius: 18, padding: '16px', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', textAlign: 'right', boxShadow: '0 2px 10px rgba(0,0,0,0.06)' }}>

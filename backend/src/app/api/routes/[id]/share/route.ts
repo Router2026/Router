@@ -2,26 +2,22 @@
 // POST /routes/:id/share — mark route as shared, award XP once per user per route
 
 import { NextRequest, NextResponse } from "next/server";
-import { getUserFromRequest } from "@/lib/auth/tokens";
 import { rawDb } from "@/lib/db/raw-client";
 import { awardXp, XP_REWARDS } from "@/lib/xp/xp-service";
 import { successResponse, errorResponse } from "@/lib/api/response";
+import { authorizeRoute } from "@/lib/trip-collab/authorize";
 
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const auth = await getUserFromRequest(req);
-    if (!auth) {
-      return NextResponse.json(errorResponse("Unauthorized", "AUTH_ERROR"), { status: 401 });
-    }
-
-    const { id } = await params;
-    const routeId = Number.parseInt(id, 10);
-    if (Number.isNaN(routeId)) {
-      return NextResponse.json(errorResponse("Invalid route id", "VALIDATION_ERROR"), { status: 400 });
-    }
+    // Sharing opens the route to anyone with the link (see canViewRoute), so only the owner
+    // or a member may do it — and only they earn the XP.
+    const authz = await authorizeRoute(req, (await params).id, "member");
+    if ("error" in authz) return authz.error;
+    const { routeId } = authz;
+    const auth = { id: authz.userId };
 
     // Increment share_count on route
     await rawDb.query(

@@ -79,13 +79,22 @@ export interface BucketDeps {
   summary?: Omit<SummaryDeps, "usage">;
   /** false = skip the summary model and write the plain summary (daily AI budget spent). */
   useModel?: boolean;
+  /** Day of the trip (YYYY-MM-DD) for the weather check; today when absent or in the past. */
+  date?: string | null;
+  /**
+   * What the group asked for, as data for the summary (group plans: title, notes, likes).
+   * Empty = the Trip Bucket wording ("the user picked these places themselves").
+   */
+  query?: string;
 }
 
 export async function runBucketPipeline(pois: BucketPoi[], deps: BucketDeps = {}): Promise<BucketResult> {
   const usage = emptyUsage();
   const today = israelToday(deps.now ?? new Date()).date;
   const places = pois.map(bucketPoiToCandidate);
-  const intent = { ...bucketIntent(places.length, today), origin: deps.origin ?? null };
+  // ISO dates compare as strings. Agent 3 reports "no forecast" for days too far ahead.
+  const day = deps.date && /^\d{4}-\d{2}-\d{2}$/.test(deps.date) && deps.date > today ? deps.date : today;
+  const intent = { ...bucketIntent(places.length, day), origin: deps.origin ?? null };
 
   const onStep = deps.onStep ?? (() => {});
 
@@ -105,7 +114,7 @@ export async function runBucketPipeline(pois: BucketPoi[], deps: BucketDeps = {}
   try {
     summary = deps.useModel === false
       ? fallbackSummary(intent, plan)
-      : await runSummaryAgent("", intent, plan, { ...deps.summary, usage });
+      : await runSummaryAgent(deps.query ?? "", intent, plan, { ...deps.summary, usage });
   } catch (err) {
     console.error("[trip-agents:bucket] summary failed; using plain summary", err);
     summary = fallbackSummary(intent, plan);

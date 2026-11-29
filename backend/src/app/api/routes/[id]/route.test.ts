@@ -4,13 +4,14 @@ import { NextRequest } from "next/server";
 vi.mock("@/lib/auth/tokens", () => ({ getUserFromRequest: vi.fn() }));
 vi.mock("@/lib/routes/route-service", () => ({
   getRouteById: vi.fn(),
+  canViewRoute: vi.fn(),
   deleteRoute: vi.fn(),
   updateRoute: vi.fn(),
 }));
 
-import { DELETE, PATCH } from "./route";
+import { DELETE, GET, PATCH } from "./route";
 import { getUserFromRequest } from "@/lib/auth/tokens";
-import { deleteRoute, getRouteById, updateRoute } from "@/lib/routes/route-service";
+import { canViewRoute, deleteRoute, getRouteById, updateRoute } from "@/lib/routes/route-service";
 
 const mockUser = getUserFromRequest as ReturnType<typeof vi.fn>;
 const mockGet = getRouteById as ReturnType<typeof vi.fn>;
@@ -67,5 +68,23 @@ describe("PATCH /api/routes/:id", () => {
     mockUpdate.mockResolvedValue({ id: 5, name: "x" });
     expect((await PATCH(req("PATCH", { name: "x" }), params("5"))).status).toBe(200);
     expect(mockUpdate).toHaveBeenCalledWith(5, { name: "x" });
+  });
+});
+
+describe("GET /api/routes/:id", () => {
+  const mockCanView = canViewRoute as ReturnType<typeof vi.fn>;
+
+  it("answers 404 for a route the viewer may not see", async () => {
+    mockUser.mockResolvedValue({ id: 8, is_admin: false });
+    mockCanView.mockResolvedValue(false);
+    expect((await GET(req("GET"), params("5"))).status).toBe(404);
+  });
+
+  it("returns the route when the viewer may see it", async () => {
+    mockUser.mockResolvedValue(null);
+    mockCanView.mockResolvedValue(true);
+    const res = await GET(req("GET"), params("5"));
+    expect(res.status).toBe(200);
+    expect(mockCanView).toHaveBeenCalledWith(expect.objectContaining({ id: 5 }), null);
   });
 });

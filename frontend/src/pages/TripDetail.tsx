@@ -3,7 +3,7 @@
 // Feature 9: Share trip button that awards XP (once per trip).
 // Feature: Google Maps-style photo markers on map.
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import RouteMap from "../components/RouteMap";
 import { fromMinutes, googleMapsRouteUrl, toMinutes } from "../utils/routeSchedule";
@@ -53,6 +53,10 @@ export default function TripDetail() {
   const userId = user && !("isGuest" in user) ? Number(user.id) || null : null;
   const [savedOffline, setSavedOffline] = useState(() => isTripSaved(tripId));
   const [saveProgress, setSaveProgress] = useState<number | null>(null);
+  const stopLocationIds = useMemo(
+    () => new Set<number>((trip?.stops ?? []).map((s: { location_id?: number }) => Number(s.location_id)).filter(Boolean)),
+    [trip],
+  );
 
   useEffect(() => {
     if (!tripId) { setLoading(false); return; }
@@ -66,9 +70,9 @@ export default function TripDetail() {
           setLoading(false);
           return;
         }
-        api.trips.list()
-          .then(trips => { if (trips.length > 0) { setTrip(trips[0]); } setLoading(false); })
-          .catch(() => setLoading(false));
+        // Missing, private, or no network and no saved copy: show "not found" rather than
+        // some other trip of the user's.
+        setLoading(false);
       });
   }, [tripId, reloadKey]);
 
@@ -208,6 +212,7 @@ export default function TripDetail() {
           {/* Plan together — needs the server, so not on the offline copy */}
           {!fromOffline && (
             <TripCollabPanel tripId={trip.id} tripName={trip.name} currentUserId={userId}
+              stopLocationIds={stopLocationIds}
               onRouteChanged={() => setReloadKey(k => k + 1)}
               onLeft={() => navigate("/MyTrips")} />
           )}

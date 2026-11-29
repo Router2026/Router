@@ -5,7 +5,7 @@ vi.mock('@/lib/db/raw-client', () => ({
 }))
 
 import { rawDb } from '@/lib/db/raw-client'
-import { getRoutes, getRouteById, createRoute, deleteRoute } from './route-service'
+import { getRoutes, getRouteById, createRoute, deleteRoute, canViewRoute } from './route-service'
 
 const mockDb = rawDb as unknown as { query: ReturnType<typeof vi.fn> }
 
@@ -189,5 +189,34 @@ describe('stop poi_name fallback branches', () => {
       .mockResolvedValueOnce({ rows: [stopWithNoPoiName] })
     const result = await getRouteById(1)
     expect(result!.stops[0].poi_name).toBe('Named via loc')
+  })
+})
+
+describe('canViewRoute', () => {
+  const priv = { id: 1, user_id: 5, is_public: false, share_count: 0 }
+
+  it('opens published, shared and ownerless routes to anyone', async () => {
+    expect(await canViewRoute({ ...priv, is_public: true }, null)).toBe(true)
+    expect(await canViewRoute({ ...priv, share_count: 2 }, null)).toBe(true)
+    expect(await canViewRoute({ ...priv, user_id: undefined }, null)).toBe(true)
+    expect(mockDb.query).not.toHaveBeenCalled()
+  })
+
+  it('lets the owner and admins see a private route without a lookup', async () => {
+    expect(await canViewRoute(priv, { id: 5 })).toBe(true)
+    expect(await canViewRoute(priv, { id: 9, is_admin: true })).toBe(true)
+    expect(mockDb.query).not.toHaveBeenCalled()
+  })
+
+  it('hides a private route from strangers and the signed out', async () => {
+    expect(await canViewRoute(priv, null)).toBe(false)
+    mockDb.query.mockResolvedValueOnce({ rows: [] })
+    expect(await canViewRoute(priv, { id: 9 })).toBe(false)
+  })
+
+  it('lets members who joined see it', async () => {
+    mockDb.query.mockResolvedValueOnce({ rows: [{ '?column?': 1 }] })
+    expect(await canViewRoute(priv, { id: 9 })).toBe(true)
+    expect(mockDb.query.mock.calls[0][1]).toEqual([1, 9])
   })
 })

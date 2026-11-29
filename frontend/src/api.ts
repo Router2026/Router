@@ -111,9 +111,11 @@ async function fetchWithRefresh<T>(url: string, headers: Record<string, string>,
   return singleAttempt<T>(url, { headers, ...options });
 }
 
-async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
+async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const token = _token ?? localStorage.getItem(TOKEN_KEY);
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  // Extra headers (e.g. a plan guest token) are merged in, not swapped for the auth ones.
+  const { headers: extraHeaders, ...options } = init ?? {};
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(extraHeaders as Record<string, string> | undefined) };
   if (token) headers['Authorization'] = `Bearer ${token}`;
   const method = options?.method ?? 'GET';
   let lastErr: unknown;
@@ -250,6 +252,61 @@ export interface CollabSuggestion {
 }
 export interface CollabState { is_owner: boolean; has_invite: boolean; members: CollabMember[]; suggestions: CollabSuggestion[] }
 export interface InvitePreview { route_id: number; name: string; region: string | null; stops: number; owner_name: string }
+
+// ── Group plans (/api/plans, migration 0017) ───────────────────────────────
+export type PlanKind = 'trip' | 'birthday' | 'team' | 'camping' | 'other';
+export type PlanStage = 'collecting' | 'deciding' | 'closed';
+export type PlanRole = 'owner' | 'co' | 'member';
+export type Rsvp = 'yes' | 'maybe' | 'no';
+export type PlanGroupType = 'solo' | 'couple' | 'family' | 'friends';
+export interface PlanSummary {
+  id: number; title: string; kind: PlanKind; stage: PlanStage; chosen_date: string | null;
+  my_role: PlanRole; members: number; places: number; updated_at: string;
+}
+export interface PlanMember { id: number; name: string; avatar_url: string | null; role: PlanRole; is_guest: boolean; rsvp: Rsvp | null; plus_count: number }
+export interface PlanPlace {
+  id: number; location_id: number | null; name: string; main_image: string | null; category: string | null;
+  region: string | null; latitude: number | null; longitude: number | null; note: string | null;
+  status: 'open' | 'chosen' | 'dropped'; added_by: number | null; likes: number; liked_by: number[]; liked: boolean;
+}
+export interface PlanDate { id: number; day: string; yes: number[]; maybe: number[]; my_answer: 'yes' | 'maybe' | null }
+export interface PlanItem { id: number; title: string; assignee_id: number | null; done: boolean; created_by: number | null }
+export interface PlanState {
+  plan: {
+    id: number; owner_id: number; title: string; kind: PlanKind; description: string | null; stage: PlanStage;
+    chosen_date: string | null; region_id: number | null; region: string | null; group_type: PlanGroupType | null; route_id: number | null;
+  };
+  me: { member_id: number; role: PlanRole; is_guest: boolean };
+  /** Organizers only: the current invite link token, or null when the link is off. */
+  invite_token: string | null;
+  members: PlanMember[]; places: PlanPlace[]; dates: PlanDate[]; items: PlanItem[];
+  /** People coming: members who said yes plus who they bring. */
+  going: number;
+  /** The route built from the plan, short (guests see it here; they can't open /TripDetail). */
+  route: PlanRoute | null;
+}
+export interface PlanRoute {
+  id: number; name: string; total_distance_km: number | null; total_duration_hours: number | null;
+  stops: { name: string; arrival_time: string | null; main_image: string | null }[];
+}
+export interface PlanBuildResult { route_id: number; stops: number; warnings: string[]; ideas: string[]; filled_from_likes: boolean }
+export interface PlanInvitePreview { plan_id: number; title: string; kind: PlanKind; owner_name: string; members: number; places: number; chosen_date: string | null }
+export interface PlanFields {
+  title?: string; kind?: PlanKind; description?: string | null; stage?: PlanStage;
+  chosen_date?: string | null; region_id?: number | null; group_type?: PlanGroupType | null;
+}
+
+/** A guest's token for one plan lives on their device; it is their only proof of joining. */
+const planGuestKey = (planId: number | string) => `router:plan-guest:${planId}`;
+export function getPlanGuestToken(planId: number | string): string | null {
+  try { return localStorage.getItem(planGuestKey(planId)); } catch { return null; }
+}
+function setPlanGuestToken(planId: number | string, token: string | null) {
+  try {
+    if (token) localStorage.setItem(planGuestKey(planId), token); // NOSONAR S5808
+    else localStorage.removeItem(planGuestKey(planId));
+  } catch { /* private mode */ }
+}
 
 // ── AI route planner (POST /api/ai/generate-route) ─────────────────────────
 export type AiGroupType = 'solo' | 'couple' | 'family' | 'friends';
@@ -849,6 +906,54 @@ export const api = {
     acceptInvite: async (token: string): Promise<number> =>
       (await apiFetch<{ data: { route_id: number } }>(`/invites/${encodeURIComponent(token)}`, { method: 'POST' })).data.route_id,
   },
+
+  // ── Group plans ──────────────────────────────────────────────
+  plans: (() => {
+    /** Calls under /plans/:id carry the guest token when this device has one for that plan. */
+    const call = async <T = unknown>(planId: number, path: string, method = 'GET', body?: unknown): Promise<T> => {
+      const guest = getPlanGuestToken(planId);
+      return (await apiFetch<{ data: T }>(`/plans/${planId}${path}`, {
+        method,
+        headers: guest ? { 'X-Plan-Guest': guest } : undefined,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      })).data;
+    };
+    return {
+      list: async (): Promise<PlanSummary[]> => (await apiFetch<{ data: PlanSummary[] }>('/plans')).data,
+      create: async (fields: PlanFields & { title: string }): Promise<number> =>
+        (await apiFetch<{ data: { id: number } }>('/plans', { method: 'POST', body: JSON.stringify(fields) })).data.id,
+      get: (id: number) => call<PlanState>(id, ''),
+      update: (id: number, fields: PlanFields) => call(id, '', 'PATCH', fields),
+      remove: (id: number) => call(id, '', 'DELETE'),
+      newInvite: async (id: number): Promise<string> => (await call<{ invite_token: string }>(id, '/invite', 'POST')).invite_token,
+      disableInvite: (id: number) => call(id, '/invite', 'DELETE'),
+      updateMe: (id: number, fields: { rsvp?: Rsvp | null; plus_count?: number; guest_name?: string }) => call(id, '/me', 'PATCH', fields),
+      leave: async (id: number) => { await call(id, '/me', 'DELETE'); setPlanGuestToken(id, null); },
+      setRole: (id: number, memberId: number, role: 'co' | 'member') => call(id, `/members/${memberId}`, 'PATCH', { role }),
+      removeMember: (id: number, memberId: number) => call(id, `/members/${memberId}`, 'DELETE'),
+      addPlace: (id: number, place: { location_id?: number; custom_name?: string; note?: string }) => call(id, '/places', 'POST', place),
+      placeAction: (id: number, placeId: number, action: 'like' | 'choose' | 'drop' | 'reopen') => call(id, `/places/${placeId}`, 'POST', { action }),
+      deletePlace: (id: number, placeId: number) => call(id, `/places/${placeId}`, 'DELETE'),
+      addDate: (id: number, day: string) => call(id, '/dates', 'POST', { day }),
+      voteDate: (id: number, dateId: number, answer: 'yes' | 'maybe' | null) => call(id, `/dates/${dateId}`, 'POST', { answer }),
+      deleteDate: (id: number, dateId: number) => call(id, `/dates/${dateId}`, 'DELETE'),
+      addItem: (id: number, title: string) => call(id, '/items', 'POST', { title }),
+      changeItem: (id: number, itemId: number, change: 'claim' | 'unclaim' | 'done' | 'undone') => call(id, `/items/${itemId}`, 'PATCH', { change }),
+      deleteItem: (id: number, itemId: number) => call(id, `/items/${itemId}`, 'DELETE'),
+      /** Organizers: the trip agents build a day route from the chosen (or most liked) places. */
+      buildRoute: (id: number) => call<PlanBuildResult>(id, '/build-route', 'POST'),
+      previewInvite: async (token: string): Promise<PlanInvitePreview> =>
+        (await apiFetch<{ data: PlanInvitePreview }>(`/plans/join/${encodeURIComponent(token)}`)).data,
+      /** Signed in: joins as you. Otherwise pass a name to join as a guest; the token stays on this device. */
+      join: async (token: string, guestName?: string): Promise<number> => {
+        const res = (await apiFetch<{ data: { plan_id: number; guest_token?: string } }>(`/plans/join/${encodeURIComponent(token)}`, {
+          method: 'POST', body: JSON.stringify(guestName ? { guest_name: guestName } : {}),
+        })).data;
+        if (res.guest_token) setPlanGuestToken(res.plan_id, res.guest_token);
+        return res.plan_id;
+      },
+    };
+  })(),
 
   // ── Public trips ─────────────────────────────────────────────
   publicTrips: {

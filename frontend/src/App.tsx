@@ -26,6 +26,9 @@ const POIDetail       = lazy(() => import('./pages/POIDetail'));
 const TripDetail      = lazy(() => import('./pages/TripDetail'));
 const TripLive        = lazy(() => import('./pages/TripLive'));
 const Invite          = lazy(() => import('./pages/Invite'));
+const Plans           = lazy(() => import('./pages/Plans'));
+const PlanDetail      = lazy(() => import('./pages/PlanDetail'));
+const PlanJoin        = lazy(() => import('./pages/PlanJoin'));
 const TripRecap       = lazy(() => import('./pages/TripRecap'));
 const Profile         = lazy(() => import('./pages/Profile'));
 const PublicUserProfile = lazy(() => import('./pages/PublicUserProfile'));
@@ -143,6 +146,10 @@ function AppRoutes() {
         <Route path="/trips/:id" element={<Wrap name="TripDetail"><PublicTripDetail /></Wrap>} />
         {/* Invite links from WhatsApp: preview is public, joining asks to sign in */}
         <Route path="/invite/:token" element={<Wrap name="Invite"><Invite /></Wrap>} />
+        {/* Group plans: the link and the plan page also work for guests who joined with just a name */}
+        <Route path="/join/:token" element={<Wrap name="PlanJoin"><PlanJoin /></Wrap>} />
+        <Route path="/plans/:id" element={<Wrap name="PlanDetail"><PlanDetail /></Wrap>} />
+        <Route path="/plans" element={<RequireAuth><Wrap name="Plans"><Plans /></Wrap></RequireAuth>} />
         <Route path="/profile/:id" element={<Wrap name="UserProfile"><PublicUserProfile /></Wrap>} />
         <Route path="/my-places" element={<RequireAuth><Wrap name="MyPlaces"><MyPlaces /></Wrap></RequireAuth>} />
         <Route path="/my-places/:id/edit" element={<RequireAuth><Wrap name="EditMyPlace"><EditMyPlace /></Wrap></RequireAuth>} />
