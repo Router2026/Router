@@ -3,9 +3,10 @@
 // Feature 9: Share trip button that awards XP (once per trip).
 // Feature: Google Maps-style photo markers on map.
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import RouteMap from "../components/RouteMap";
+import StopPopup from "../components/StopPopup";
 import { fromMinutes, googleMapsRouteUrl, toMinutes } from "../utils/routeSchedule";
 import { api } from "../api";
 import XpToast from "../components/XpToast";
@@ -45,6 +46,15 @@ export default function TripDetail() {
   const [shareXp, setShareXp] = useState<any>(null);
   const [shared, setShared] = useState(false);
   const [activeStop, setActiveStop] = useState<string | number | null>(null);
+  /** Bumped on every focus, so tapping the same stop again reopens its map popup. */
+  const [focusSeq, setFocusSeq] = useState(0);
+  const mapBox = useRef<HTMLDivElement>(null);
+  /** A stop card was tapped: show it on the map with its popup. */
+  const focusStop = (key: string | number) => {
+    setActiveStop(key);
+    setFocusSeq(n => n + 1);
+    mapBox.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
   /** Showing the copy saved on this device because the server could not be reached. */
   const [fromOffline, setFromOffline] = useState<string | null>(null);
   /** Bumped when a collaborator's suggestion is added, to reload the stops. */
@@ -192,11 +202,13 @@ export default function TripDetail() {
 
           {/* Map */}
           {stopsWithCoords.length > 0 && (
-            <div style={{ marginBottom: 16 }}>
+            <div ref={mapBox} style={{ marginBottom: 16 }}>
               <RouteMap
                 height={300}
                 activeId={activeStop}
+                focusSeq={focusSeq}
                 onSelect={setActiveStop}
+                renderPopup={(_s, i) => <StopPopup stop={stopsWithCoords[i]} index={i} />}
                 stops={stopsWithCoords.map((s: any, i: number) => ({
                   id: stopKey(s, i),
                   name: s.poi_name,
@@ -222,8 +234,9 @@ export default function TripDetail() {
             <h2 style={{ fontSize: 18, fontWeight: 900, color: "#1a2e2a", marginBottom: 16, textAlign: "right" }}>עצירות במסלול</h2>
             {(trip.stops || []).map((stop: any, index: number) => (
               <div key={stop.location_id ?? stop.poi_name ?? index} role="button" tabIndex={0}
-                onClick={() => setActiveStop(stopKey(stop, stopsWithCoords.indexOf(stop)))}
-                onKeyDown={e => { if (e.key === "Enter") setActiveStop(stopKey(stop, stopsWithCoords.indexOf(stop))); }}
+                onClick={() => { if (stopsWithCoords.includes(stop)) focusStop(stopKey(stop, stopsWithCoords.indexOf(stop))); }}
+                onKeyDown={e => { if (e.key === "Enter" && stopsWithCoords.includes(stop)) focusStop(stopKey(stop, stopsWithCoords.indexOf(stop))); }}
+                title={stopsWithCoords.includes(stop) ? "הצגה על המפה" : undefined}
                 style={{ display: "flex", gap: 12, marginBottom: 16, direction: "rtl", cursor: "pointer", borderRadius: 14, outline: activeStop !== null && activeStop === stopKey(stop, stopsWithCoords.indexOf(stop)) ? "2px solid #0d9e6e" : "none", outlineOffset: 4 }}>
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0 }}>
                   <div style={{ width: 32, height: 32, borderRadius: "50%", background: "linear-gradient(135deg, #0d9e6e, #34d399)", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", fontWeight: 900, fontSize: 13 }}>{index + 1}</div>
@@ -240,8 +253,24 @@ export default function TripDetail() {
                     {stop.main_image && (
                       <img src={stop.main_image} alt="" loading="lazy" decoding="async" style={{ width: 44, height: 44, borderRadius: 10, objectFit: "cover", flexShrink: 0 }} />
                     )}
-                    <div style={{ fontWeight: 800, fontSize: 15, color: "#1a2e2a", textAlign: "right" }}>{stop.poi_name}</div>
+                    <div style={{ flex: 1, minWidth: 0, textAlign: "right" }}>
+                      <div style={{ fontWeight: 800, fontSize: 15, color: "#1a2e2a" }}>{stop.poi_name}</div>
+                      {stop.category && <div style={{ fontSize: 12, color: "#94a3b8" }}>{stop.category}</div>}
+                    </div>
                   </div>
+                  {stop.location_id && (
+                    <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                      <button type="button"
+                        onClick={e => { e.stopPropagation(); navigate(`/POIDetail?id=${stop.location_id}`); }}
+                        onKeyDown={e => e.stopPropagation()}
+                        style={{ minHeight: 32, padding: "4px 12px", borderRadius: 10, border: "1.5px solid #0d9e6e", background: "#fff", color: "#0d9e6e", fontSize: 12.5, fontWeight: 800, cursor: "pointer", fontFamily: "Heebo, sans-serif" }}>
+                        פרטים על המקום
+                      </button>
+                      {stopsWithCoords.includes(stop) && (
+                        <span style={{ fontSize: 12, color: "#94a3b8", alignSelf: "center" }}>📍 לחצו על הכרטיס להצגה במפה</span>
+                      )}
+                    </div>
+                  )}
                   {stop.reason && (
                     <div style={{ background: "#f0fdf8", borderRadius: 10, padding: "7px 12px", marginTop: 6, fontSize: 12.5, color: "#065f46", lineHeight: 1.5, textAlign: "right" }}>🧭 {stop.reason}</div>
                   )}
