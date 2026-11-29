@@ -307,10 +307,16 @@ export default function MyTrips() {
                 {trips.length > 0 ? `${trips.length} מסלולים שמורים${agentCount ? ` · ${agentCount} תוכננו ע״י הסוכנים` : ''}` : 'כל המסלולים שיצרת במקום אחד'}
               </p>
             </div>
-            <button type="button" onClick={() => setShowCreate(true)}
-              style={{ background: '#fff', border: 'none', borderRadius: 14, padding: '10px 16px', cursor: 'pointer', color: C.accent, fontSize: 14, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6, fontFamily: 'Heebo, sans-serif', boxShadow: '0 4px 12px rgba(0,0,0,0.12)', flexShrink: 0 }}>
-              <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>+</span> מסלול חדש
-            </button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              <button type="button" onClick={() => navigate('/plans')}
+                style={{ background: 'rgba(255,255,255,0.18)', border: '1.5px solid rgba(255,255,255,0.7)', borderRadius: 14, padding: '10px 14px', cursor: 'pointer', color: '#fff', fontSize: 14, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6, fontFamily: 'Heebo, sans-serif', flexShrink: 0 }}>
+                <span aria-hidden="true">👥</span> תכנון קבוצתי
+              </button>
+              <button type="button" onClick={() => setShowCreate(true)}
+                style={{ background: '#fff', border: 'none', borderRadius: 14, padding: '10px 16px', cursor: 'pointer', color: C.accent, fontSize: 14, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6, fontFamily: 'Heebo, sans-serif', boxShadow: '0 4px 12px rgba(0,0,0,0.12)', flexShrink: 0 }}>
+                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>+</span> מסלול חדש
+              </button>
+            </div>
           </div>
         </div>
 
