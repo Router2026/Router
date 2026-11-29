@@ -91,7 +91,7 @@ export default function Login() {
       {/* Hero */}
       <header style={{ background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)', padding: '48px 24px 60px', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
         <div aria-hidden="true" style={{ position: 'absolute', top: -40, left: -40, width: 130, height: 130, borderRadius: '50%', background: 'rgba(255,255,255,0.07)' }} />
-        <div aria-hidden="true" style={{ fontSize: 44, marginBottom: 8 }}><Glyph e="🧭" /></div>
+        <img src="/icons/icon-192.png" alt="" width={64} height={64} style={{ width: 64, height: 64, borderRadius: '50%', display: 'block', margin: '0 auto 10px', boxShadow: '0 6px 20px rgba(0,0,0,0.18)', border: '3px solid rgba(255,255,255,0.85)' }} />
         <div style={{ fontSize: 26, fontWeight: 800, color: '#fff' }}>Router</div>
         <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.82)', marginTop: 4 }}>גלה מסלולים ייחודיים בטבע ישראל</div>
       </header>

@@ -79,3 +79,14 @@ body {
   pointer-events: none !important;
 }
 .region-label::before { display: none !important; }
+
+/* ── Floating buttons (trip bucket, trip companion) ───────────────────────────
+   Sit above the bottom nav; pages with their own bottom bar (the map's region
+   strip) raise them by setting --fab-bottom on a wrapper. On wide screens they
+   line up with the nav's 640px column instead of the window's far corners. */
+:root {
+  --fab-bottom: calc(100px + var(--safe-bottom));
+  --fab-side: max(18px, calc(50vw - 320px + 12px));
+}
+.fab-bucket { position: fixed; bottom: var(--fab-bottom); right: var(--fab-side); }
+.fab-assistant { position: fixed; bottom: var(--fab-bottom); left: var(--fab-side); }
