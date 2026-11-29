@@ -15,6 +15,7 @@ vi.mock('../api', () => ({
       me: vi.fn(),
     },
   },
+  setAuthToken: vi.fn(),
 }))
 
 import { api, ApiError } from '../api'
@@ -138,6 +139,18 @@ describe('AuthContext', () => {
     expect(screen.getByTestId('isLoggedIn').textContent).toBe('false')
     expect(screen.getByTestId('user').textContent).toBe('אורח')
     expect(localStorage.getItem('router_guest_mode')).toBe('true')
+  })
+
+  it('loginAsGuest drops the previous account (refresh token, cached profile)', async () => {
+    localStorage.setItem('router_refresh_token', 'old-refresh')
+    localStorage.setItem('router_cached_user', JSON.stringify(mockUser))
+    render(<AuthProvider><TestConsumer /></AuthProvider>)
+    await waitFor(() => expect(screen.getByTestId('isLoading').textContent).toBe('false'))
+
+    act(() => { screen.getByText('loginAsGuest').click() })
+    expect(screen.getByTestId('isGuest').textContent).toBe('true')
+    expect(localStorage.getItem('router_refresh_token')).toBeNull()
+    expect(localStorage.getItem('router_cached_user')).toBeNull()
   })
 
   it('restores guest session from localStorage on mount', async () => {
