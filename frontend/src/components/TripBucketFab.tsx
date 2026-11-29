@@ -14,12 +14,10 @@ export default function TripBucketFab() {
   return (
     <button
       onClick={openSheet}
+      className="fab-bucket"
       data-tour="trip-bucket-fab"
       aria-label={`Trip Bucket — ${count} item${count === 1 ? '' : 's'}`}
       style={{
-        position: 'fixed',
-        bottom: 88, // above the bottom nav bar (~72px) + 16px gap
-        right: 18,
         zIndex: 1500,
         width: 56,
         height: 56,

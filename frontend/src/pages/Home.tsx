@@ -252,7 +252,7 @@ function ShortcutTile({ Icon, title, text, onClick }: Readonly<{ Icon: LucideIco
   return (
     <button onClick={onClick} {...lift}
       style={{ background: '#fff', border: 'none', borderRadius: R_CARD, padding: '16px', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', textAlign: 'right', boxShadow: CARD_SHADOW, transition: 'transform 0.15s', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 10 }}>
-      <div style={{ alignSelf: 'flex-end' }}><IconTile Icon={Icon} color={PRIMARY} bg="#f0fdf8" size={38} /></div>
+      <IconTile Icon={Icon} color={PRIMARY} bg="#f0fdf8" size={38} />
       <div style={{ width: '100%' }}>
         <div style={{ fontSize: 14, fontWeight: 700, color: TEXT }}>{title}</div>
         <div style={{ fontSize: 11, color: MUTED, marginTop: 2 }}>{text}</div>
@@ -328,18 +328,18 @@ export default function Home() {
         <div style={{ padding: '0 16px', marginTop: -30, position: 'relative', zIndex: 10, display: 'flex', gap: 12, marginBottom: 28 }}>
           {/* Open to everyone: guests can explore the planner; generating requires sign-in (handled on the page). */}
           <button onClick={() => navigate('/TripPlanner')} aria-label="תכנון מסלול AI" {...lift} style={mainCard}>
-            <div style={{ alignSelf: 'flex-end' }}><IconTile Icon={Route} color="#fff" bg={PRIMARY} /></div>
+            <IconTile Icon={Route} color="#fff" bg={PRIMARY} />
             <div style={{ textAlign: 'right', width: '100%', marginTop: 'auto' }}>
               <div style={{ fontSize: 16, fontWeight: 800, color: '#1e293b', marginBottom: 2 }}>תכנון מסלול</div>
-              <div style={{ fontSize: 13, color: MUTED }}>AI יוצר לך מסלול מושלם</div>
+              <div style={{ fontSize: 13, color: MUTED }}>AI בונה לך מסלול</div>
             </div>
           </button>
 
           <button data-tour="nav-explore" onClick={() => navigate('/Explore')} {...lift} style={mainCard}>
-            <div style={{ alignSelf: 'flex-end' }}><IconTile Icon={MapPin} color="#fff" bg="#4f46e5" /></div>
+            <IconTile Icon={MapPin} color="#fff" bg="#4f46e5" />
             <div style={{ textAlign: 'right', width: '100%', marginTop: 'auto' }}>
               <div style={{ fontSize: 16, fontWeight: 800, color: '#1e293b', marginBottom: 2 }}>גילוי אתרים</div>
-              <div style={{ fontSize: 13, color: MUTED }}>חפש וגלה מקומות חדשים</div>
+              <div style={{ fontSize: 13, color: MUTED }}>גלה מקומות חדשים</div>
             </div>
           </button>
         </div>
@@ -356,7 +356,6 @@ export default function Home() {
                 <PlaceCard
                   key={poi.id}
                   poi={poi}
-                  badge={<PhotoBadge Icon={Star}>מומלץ</PhotoBadge>}
                   onClick={() => navigate(`/POIDetail?id=${poi.id}`)}
                 />
               ))}
