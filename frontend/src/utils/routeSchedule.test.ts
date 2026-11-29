@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { POI } from '../api';
-import { buildSchedule, estimateDriveMinutes, fromMinutes, googleMapsRouteUrl, type PlanMeta } from './routeSchedule';
+import { buildSchedule, estimateDriveMinutes, fromMinutes, googleMapsRouteUrl, shortDescription, type PlanMeta } from './routeSchedule';
 
 const poi = (id: string, lat: number, lng: number, duration = 60): POI => ({
   id, name: `p${id}`, description: '', category: 'נחל', region: 'גליל עליון', latitude: lat, longitude: lng,
@@ -60,5 +60,26 @@ describe('helpers', () => {
     expect(qs.get('destination')).toBe('33.100000,35.700000');
     expect(qs.get('waypoints')).toBe('33.000000,35.600000');
     expect(googleMapsRouteUrl([])).toBeNull();
+  });
+});
+
+describe('shortDescription', () => {
+  it('returns null for empty text', () => {
+    expect(shortDescription('')).toBeNull();
+    expect(shortDescription(null)).toBeNull();
+    expect(shortDescription('   ')).toBeNull();
+  });
+  it('keeps short text as is, with whitespace collapsed', () => {
+    expect(shortDescription('מעיין  קטן\nבצל עצים.')).toBe('מעיין קטן בצל עצים.');
+  });
+  it('keeps whole sentences up to the limit', () => {
+    const text = 'משפט ראשון. משפט שני. ' + 'משפט שלישי ארוך מאוד '.repeat(10) + '.';
+    expect(shortDescription(text, 40)).toBe('משפט ראשון. משפט שני.');
+  });
+  it('cuts a long first sentence at a word with an ellipsis', () => {
+    const out = shortDescription('מילה '.repeat(60), 50)!;
+    expect(out.endsWith('…')).toBe(true);
+    expect(out.length).toBeLessThanOrEqual(51);
+    expect(out).not.toMatch(/ …$/);
   });
 });

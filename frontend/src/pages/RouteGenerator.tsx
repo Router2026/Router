@@ -5,6 +5,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { useQueries } from '@tanstack/react-query';
 import { api, streamSmartBuild, toast, type POI, type Region } from '../api';
 import { useRegions } from '../hooks/useLocations';
 import { useAgentRun } from '../hooks/useAgentRun';
@@ -13,7 +14,7 @@ import RouteReview, { type RouteDetails } from '../components/RouteReview';
 import RouteGeneratingOverlay from '../components/RouteGeneratingOverlay';
 import RegionStep from '../components/route-builder/RegionStep';
 import PlacesStep, { SMART_BUILD_MAX } from '../components/route-builder/PlacesStep';
-import { buildSchedule, haversineKm as haversineLatLng, type PlanMeta } from '../utils/routeSchedule';
+import { buildSchedule, haversineKm as haversineLatLng, shortDescription, type PlanMeta } from '../utils/routeSchedule';
 import type { LatLng } from '../utils/types';
 import Glyph from '../components/Glyph';
 
@@ -270,6 +271,26 @@ export default function RouteGenerator() {
   }, [selectedPois, startPoint, selectedRegion?.name, building, agents]);
 
   const schedule = useMemo(() => buildSchedule(optimized, plan, startPoint), [optimized, plan, startPoint]);
+
+  // The places list is slim (no descriptions), so on the review step fetch the chosen
+  // stops' details: each stop gets a short "what is this place" line, also saved with the route.
+  const placeNotes = useQueries({
+    queries: step === 'route'
+      ? optimized.map(p => ({
+          queryKey: ['location', 'detail', p.id],
+          queryFn: () => api.locations.get(p.id),
+          staleTime: 10 * 60 * 1000,
+        }))
+      : [],
+    combine: results => {
+      const notes: Record<string, string> = {};
+      for (const r of results) {
+        const note = shortDescription(r.data?.description);
+        if (r.data && note) notes[String(r.data.id)] = note;
+      }
+      return notes;
+    },
+  });
   const dist = useMemo(
     () => (schedule.planned && planDistanceKm !== null ? planDistanceKm : totalDistance(optimized)),
     [schedule.planned, planDistanceKm, optimized],
@@ -297,7 +318,7 @@ export default function RouteGenerator() {
           arrival_time: st.arrival,
           duration_minutes: st.durationMinutes,
           smart_insight: st.tip ?? undefined,
-          reason: st.reason,
+          reason: st.reason ?? placeNotes[st.poi.id] ?? null,
           order_index: i,
         })),
       });
@@ -442,6 +463,7 @@ export default function RouteGenerator() {
         {step === 'route' && (
           <RouteReview
             schedule={schedule}
+            placeNotes={placeNotes}
             start={startPoint}
             overview={schedule.planned ? (plan?.overview || null) : null}
             why={schedule.planned ? (plan?.why || null) : null}

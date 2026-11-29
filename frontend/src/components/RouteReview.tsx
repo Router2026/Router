@@ -31,11 +31,13 @@ function Chip({ active, color = C.accent, onClick, children }: Readonly<{ active
 }
 
 export default function RouteReview({
-  schedule, start, overview, why, warnings, safetyFooter, distanceKm,
+  schedule, placeNotes, start, overview, why, warnings, safetyFooter, distanceKm,
   routeName, onRouteName, details, onDetails, onRemove, onEdit,
   saving, onSave, onPublish,
 }: Readonly<{
   schedule: Schedule;
+  /** Short description per place id, shown when a stop has no planner reason. */
+  placeNotes?: Readonly<Record<string, string>>;
   start: { lat: number; lng: number } | null;
   overview: string | null;
   why: string | null;
@@ -147,6 +149,9 @@ export default function RouteReview({
                     <div style={{ fontSize: 11, color: C.faint, marginTop: 1 }}>
                       {[s.poi.category, s.slotLabel, `${s.durationMinutes} דק'`].filter(Boolean).join(' · ')}
                     </div>
+                    {!s.reason && placeNotes?.[s.poi.id] && (
+                      <p style={{ margin: '6px 0 0', fontSize: 12.5, color: '#475569', lineHeight: 1.55 }}>{placeNotes[s.poi.id]}</p>
+                    )}
                     {s.reason && <div style={{ marginTop: 6, fontSize: 12.5, color: C.deep, background: C.soft, borderRadius: 10, padding: '5px 9px', lineHeight: 1.5 }}><Glyph e="🧭" /> {s.reason}</div>}
                     {s.tip && <div style={{ marginTop: 5, fontSize: 12.5, color: '#92400e', background: '#fffbeb', borderRadius: 10, padding: '5px 9px', lineHeight: 1.5 }}><Glyph e="💡" /> {s.tip}</div>}
                   </div>

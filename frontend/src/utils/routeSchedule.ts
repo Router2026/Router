@@ -141,3 +141,23 @@ export function googleMapsRouteUrl(points: { lat: number; lng: number }[], origi
   if (waypoints.length) qs.set('waypoints', waypoints.map(fmt).join('|'));
   return `https://www.google.com/maps/dir/?${qs.toString()}`;
 }
+
+/**
+ * A place's description cut down to fit under a stop in the timeline: whole sentences
+ * up to `max` characters, or a word-boundary cut with "…" when the first sentence is longer.
+ */
+export function shortDescription(text: string | null | undefined, max = 180): string | null {
+  const clean = (text ?? '').replaceAll(/\s+/g, ' ').trim();
+  if (!clean) return null;
+  if (clean.length <= max) return clean;
+  const sentences = clean.match(/[^.!?]+[.!?]+/g) ?? [];
+  let out = '';
+  for (const s of sentences) {
+    if ((out + s).length > max) break;
+    out += s;
+  }
+  if (out.trim()) return out.trim();
+  const cut = clean.slice(0, max);
+  const lastSpace = cut.lastIndexOf(' ');
+  return `${(lastSpace > max / 2 ? cut.slice(0, lastSpace) : cut).trim()}…`;
+}
