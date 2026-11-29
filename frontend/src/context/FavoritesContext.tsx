@@ -16,7 +16,7 @@ interface FavoritesContextValue {
 const FavoritesContext = createContext<FavoritesContextValue | null>(null);
 
 export function FavoritesProvider({ children }: Readonly<{ children: React.ReactNode }>) {
-  const { user } = useAuth();
+  const { user, isGuest } = useAuth();
   const [favorites, setFavorites] = useState<FavoriteLocation[]>([]);
   const [loading, setLoading]     = useState(false);
   const pendingRef = useRef(new Set<number>());
@@ -31,10 +31,10 @@ export function FavoritesProvider({ children }: Readonly<{ children: React.React
 
   // Reload whenever the logged-in user changes
   useEffect(() => {
-    if (!user) { setFavorites([]); return; }
+    if (!user || isGuest) { setFavorites([]); return; }
     fetchFavorites();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- depend only on id to avoid infinite loops from object identity changes
-  }, [user?.id]);
+  }, [user?.id, isGuest]);
 
   const isFavorite = useCallback(
     (locationId: number | string) =>
@@ -43,7 +43,7 @@ export function FavoritesProvider({ children }: Readonly<{ children: React.React
   );
 
   const toggleFavorite = useCallback(async (locationId: number) => {
-    if (!user) return;
+    if (!user || isGuest) return;
     if (pendingRef.current.has(locationId)) return;
     pendingRef.current.add(locationId);
     const already = isFavorite(locationId);
@@ -75,7 +75,7 @@ export function FavoritesProvider({ children }: Readonly<{ children: React.React
         pendingRef.current.delete(locationId);
       }
     }
-  }, [user, isFavorite, fetchFavorites]);
+  }, [user, isGuest, isFavorite, fetchFavorites]);
 
   const value = useMemo(
     () => ({ favorites, loading, isFavorite, toggleFavorite, refresh: fetchFavorites }),

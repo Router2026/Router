@@ -309,7 +309,11 @@ export default function Home() {
         {/* Dark-to-green scrim: lets the photo show through instead of a flat green wash. */}
         <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(6,40,30,0.35) 0%, rgba(6,78,59,0.78) 100%)' }} />
         <div style={{ maxWidth: 600, margin: '0 auto', position: 'relative', zIndex: 2, padding: '50px 24px 0', textAlign: 'right' }}>
-          <div style={{ fontSize: 28, fontWeight: 800, color: '#fff', lineHeight: 1.2, marginBottom: 6, letterSpacing: '-0.01em' }}>Router</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+            <img src="/icons/icon-192.png" alt="" width={44} height={44}
+              style={{ width: 44, height: 44, borderRadius: '50%', flexShrink: 0, border: '2px solid rgba(255,255,255,0.85)', boxShadow: '0 4px 14px rgba(0,0,0,0.2)' }} />
+            <h1 style={{ margin: 0, fontSize: 28, fontWeight: 800, color: '#fff', lineHeight: 1.2, letterSpacing: '-0.01em' }}>Router</h1>
+          </div>
           <div style={{ fontSize: 16, color: 'rgba(255,255,255,0.9)', marginBottom: 28 }}>גלה מסלולים ייחודיים בטבע ישראל</div>
           <div style={{ background: '#fff', borderRadius: R_CARD, padding: '10px 10px 10px 16px', display: 'flex', alignItems: 'center', gap: 10, boxShadow: '0 8px 32px rgba(0,0,0,0.15)' }}>
             <input value={search} onChange={e => setSearch(e.target.value)}

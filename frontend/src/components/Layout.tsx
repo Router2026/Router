@@ -29,7 +29,7 @@ export default function Layout({ children, currentPageName }: Readonly<{ childre
   const skipRef = useRef<HTMLAnchorElement>(null);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', width: '100%' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', width: '100%', ...(showNav ? {} : { '--fab-bottom': 'calc(24px + var(--safe-bottom))' }) } as React.CSSProperties}>
       {/* Skip to main content — keyboard accessibility */}
       <a
         ref={skipRef}
