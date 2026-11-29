@@ -926,7 +926,7 @@ export default function PublicTripDetail() {
         {/* ── Rate this trip ────────────────────────────────────────────── */}
         <div style={{ background: '#fff', borderRadius: 14, padding: '18px 20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
           <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', marginBottom: 12 }}>דרג את המסלול</div>
-          {user ? (
+          {isAuth ? (
             <div>
               <StarRating value={userRating} onChange={handleRate} readonly={ratingLoading} size={32} />
               {userRating > 0 && (
@@ -984,7 +984,7 @@ export default function PublicTripDetail() {
           </div>
 
           {/* Add comment */}
-          {user ? (
+          {isAuth ? (
             <div style={{ marginBottom: 20, display: 'flex', gap: 10, alignItems: 'flex-start' }}>
               <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'linear-gradient(135deg,#0d9e6e,#34d399)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, color: '#fff', fontWeight: 800, flexShrink: 0, marginTop: 2 }}>
                 {(user as any).avatar_url ? <img src={(user as any).avatar_url} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" /> : ((user as any).username || 'U').charAt(0).toUpperCase()}

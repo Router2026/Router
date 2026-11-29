@@ -10,7 +10,7 @@
 //     spinner that would show nothing useful during a slow/failed load.
 //  4. The admin regions list is also parallelised into the same fan-out.
 
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { MapContainer, Marker, useMap } from 'react-leaflet';
@@ -160,7 +160,7 @@ function HeroImage({
   poi: POI; galleryImages: LocationImage[]; photoCredit?: string;
 }) {
   const [imgIdx, setImgIdx] = useState(0);
-  const [imgError, setImgError] = useState(false);
+  const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
 
   const images = useMemo(() => {
     const allUrls = galleryImages.map(i => i.image_url);
@@ -180,15 +180,36 @@ function HeroImage({
     return () => { document.head.removeChild(link); };
   }, [images]);
 
-  const currentSrc = !imgError && images[imgIdx] ? images[imgIdx] : null;
-  const nextSrc = images[imgIdx + 1] ? images[imgIdx + 1] : null;
+  // A broken image drops out of the carousel (it used to hide the whole carousel).
+  const shown = useMemo(() => images.filter(u => !failed.has(u)), [images, failed]);
+  const count = shown.length;
+  const idx = count ? Math.min(imgIdx, count - 1) : 0;
+  const currentSrc = shown[idx] ?? null;
+  const nextSrc = count > 1 ? shown[(idx + 1) % count] : null;
+  // RTL: "next" sits on the left and a swipe to the right brings it in. Both ends wrap.
+  const go = (step: 1 | -1) => setImgIdx(() => (idx + step + count) % count);
+  const touchX = useRef<number | null>(null);
+
+  const arrowStyle: React.CSSProperties = {
+    position: 'absolute', top: 'calc(var(--safe-top) + 120px)', width: 36, height: 36, borderRadius: '50%',
+    border: 'none', background: 'rgba(0,0,0,0.35)', color: '#fff', cursor: 'pointer', zIndex: 11,
+    display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(4px)',
+  };
 
   return (
-    <div style={{ position: 'absolute', inset: 0 }}>
+    <div style={{ position: 'absolute', inset: 0 }}
+      onTouchStart={e => { touchX.current = e.touches[0].clientX; }}
+      onTouchEnd={e => {
+        if (touchX.current === null || count < 2) return;
+        const dx = e.changedTouches[0].clientX - touchX.current;
+        touchX.current = null;
+        if (Math.abs(dx) > 40) go(dx > 0 ? 1 : -1);
+      }}>
       {currentSrc ? (
         <>
-          <img key={currentSrc} src={currentSrc} alt={poi.name} onError={() => setImgError(true)}
-            loading={imgIdx === 0 ? 'eager' : 'lazy'} decoding="async"
+          <img key={currentSrc} src={currentSrc} alt={poi.name}
+            onError={() => setFailed(prev => new Set(prev).add(currentSrc))}
+            loading={idx === 0 ? 'eager' : 'lazy'} decoding="async"
             style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: 1, transition: 'opacity 0.25s ease' }} />
           {nextSrc && (
             <img key={`next-${nextSrc}`} src={nextSrc} alt="" aria-hidden loading="lazy" decoding="async"
@@ -201,22 +222,23 @@ function HeroImage({
         </div>
       )}
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.65) 100%)' }} />
-      {photoCredit && imgIdx === 0 && !imgError && currentSrc && (
+      {photoCredit && currentSrc === images[0] && (
         <div style={{ position: 'absolute', bottom: 22, left: 16, background: 'rgba(255,255,255,0.92)', borderRadius: 5, padding: '3px 9px', fontSize: 11, fontWeight: 600, color: '#374151', fontFamily: 'Heebo, sans-serif', direction: 'rtl', pointerEvents: 'none', boxShadow: '0 1px 4px rgba(0,0,0,0.2)', zIndex: 13, lineHeight: 1.4 }}>
           צילום: {photoCredit}
         </div>
       )}
-      {images.length > 1 && !imgError && (
+      {count > 1 && (
         <>
-          <button onClick={() => setImgIdx(i => Math.max(0, i - 1))} aria-label="תמונה קודמת"
-            style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '30%', background: 'transparent', border: 'none', cursor: 'pointer', zIndex: 11 }} />
-          <button onClick={() => setImgIdx(i => Math.min(images.length - 1, i + 1))} aria-label="תמונה הבאה"
-            style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: '30%', background: 'transparent', border: 'none', cursor: 'pointer', zIndex: 11 }} />
-          <div style={{ position: 'absolute', bottom: 72, left: '50%', transform: 'translateX(-50%)', display: 'flex', gap: 6, zIndex: 12 }}>
-            {images.map((_, i) => (
-              <button key={i} onClick={() => setImgIdx(i)}
-                style={{ width: i === imgIdx ? 20 : 6, height: 6, borderRadius: 3, background: i === imgIdx ? '#fff' : 'rgba(255,255,255,0.5)', border: 'none', cursor: 'pointer', padding: 0, transition: 'all 0.2s ease' }} />
-            ))}
+          {/* Visible arrows above the title (the old invisible tap zones covered the title too) */}
+          <button onClick={() => go(-1)} aria-label="תמונה קודמת" style={{ ...arrowStyle, right: 12 }}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6" /></svg>
+          </button>
+          <button onClick={() => go(1)} aria-label="תמונה הבאה" style={{ ...arrowStyle, left: 12 }}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6" /></svg>
+          </button>
+          {/* Counter at the top, between the back and share buttons: never sits on the title */}
+          <div aria-live="polite" style={{ position: 'absolute', top: 'calc(var(--safe-top) + 22px)', left: '50%', transform: 'translateX(-50%)', zIndex: 12, background: 'rgba(0,0,0,0.45)', color: '#fff', borderRadius: 12, padding: '3px 10px', fontSize: 12, fontWeight: 700, fontFamily: 'Heebo, sans-serif', direction: 'ltr', pointerEvents: 'none', backdropFilter: 'blur(4px)' }}>
+            {idx + 1} / {count}
           </div>
         </>
       )}
@@ -429,7 +451,7 @@ function MediaGallery({
 
 // ── NearbyPlaces ──────────────────────────────────────────────────────────────
 
-function NearbyPlaces({ locationId }: { locationId: number }) {
+function NearbyPlaces({ locationId, onPrefetch }: { locationId: number; onPrefetch: (id: number) => void }) {
   const navigate = useNavigate();
   // NearbyPlaces keeps its own useQuery so it can load in parallel with (and
   // independently of) the main POI data — it's a PostGIS spatial query that can
@@ -459,6 +481,7 @@ function NearbyPlaces({ locationId }: { locationId: number }) {
       <div style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 4, WebkitOverflowScrolling: 'touch' as React.CSSProperties['WebkitOverflowScrolling'] }}>
         {nearby.map(place => (
           <button type="button" key={place.id} onClick={() => navigate(`/POIDetail?id=${place.id}`)}
+            onPointerEnter={() => onPrefetch(Number(place.id))} onPointerDown={() => onPrefetch(Number(place.id))}
             style={{ flexShrink: 0, width: 150, borderRadius: 16, overflow: 'hidden', border: '1px solid #f0f0f0', cursor: 'pointer', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', transition: 'transform 0.15s, box-shadow 0.15s', background: 'none', padding: 0, textAlign: 'right' }}
             onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 6px 16px rgba(0,0,0,0.12)'; }}
             onMouseLeave={e => { e.currentTarget.style.transform = ''; e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.06)'; }}>
@@ -581,9 +604,25 @@ export default function POIDetail() {
     queryKey: poiDetailKeys.detail(poiId),
     queryFn: () => fetchPOIDetail(poiId, isAdmin),
     enabled: !!poiId && !Number.isNaN(poiIdNum),
-    // Keep previous data visible while a background refetch runs (e.g. after an edit)
-    placeholderData: previousData => previousData,
+    // No placeholderData: moving to another place (e.g. from "nearby places") must show
+    // the skeleton right away instead of leaving the old place on screen until the new one
+    // loads. Refetches of the same place keep their data anyway.
+    staleTime: 60 * 1000,
   });
+
+  // Same route, new ?id= → ScrollToTop (pathname only) doesn't fire, so jump up here.
+  useLayoutEffect(() => {
+    globalThis.window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [poiId]);
+
+  // Start loading a nearby place as soon as the pointer lands on it.
+  const prefetchPlace = useCallback((id: number) => {
+    void queryClient.prefetchQuery({
+      queryKey: poiDetailKeys.detail(id),
+      queryFn: () => fetchPOIDetail(String(id), isAdmin),
+      staleTime: 60 * 1000,
+    });
+  }, [queryClient, isAdmin]);
 
   // Destructure with safe defaults so TypeScript is happy below
   const poi = data?.poi ?? null;
@@ -806,7 +845,7 @@ export default function POIDetail() {
           </div>
 
           <MiniMap poi={poi} />
-          {!Number.isNaN(poiIdNum) && <NearbyPlaces locationId={poiIdNum} />}
+          {!Number.isNaN(poiIdNum) && <NearbyPlaces locationId={poiIdNum} onPrefetch={prefetchPlace} />}
           <MediaGallery locationId={poiIdNum} media={allMedia} isAdmin={isAdmin}
             onApprove={id => { if (media.some(m => m.id === id)) handleApproveMedia(id); else handleApproveImage(id); }}
             onReject={id => { if (media.some(m => m.id === id)) handleRejectMedia(id); else handleRejectImage(id); }} />

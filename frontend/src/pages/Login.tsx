@@ -5,6 +5,9 @@ import Glyph from '../components/Glyph';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL ?? '';
 
+/** Pages a guest can open; keep in sync with the allowGuest routes in App.tsx. */
+const GUEST_PATHS = new Set(['/', '/Home', '/Explore', '/MapView', '/POIDetail', '/Reports', '/Leaderboard', '/CommunityVideos', '/trips']);
+
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -69,7 +72,9 @@ export default function Login() {
 
   const handleGuestMode = () => {
     loginAsGuest();
-    navigate(from || '/', { replace: true });
+    // Only go back where a guest may be: sending them to a members-only page (e.g. Profile)
+    // bounced them straight back here, which looked like the guest button did nothing.
+    navigate(GUEST_PATHS.has(from) ? from : '/', { replace: true });
   };
 
   const handleResendVerification = async () => {

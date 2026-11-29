@@ -13,7 +13,7 @@ interface Props {
 }
 
 export default function FavoriteButton({ locationId, size = 24, style }: Readonly<Props>) {
-  const { user } = useAuth();
+  const { user, isGuest } = useAuth();
   const navigate = useNavigate();
   const { isFavorite, toggleFavorite } = useFavorites();
   const [animating, setAnimating] = useState(false);
@@ -23,7 +23,7 @@ export default function FavoriteButton({ locationId, size = 24, style }: Readonl
   const handleClick = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!user) { navigate('/Login'); return; }
+    if (!user || isGuest) { navigate('/Login'); return; }
     setAnimating(true);
     await toggleFavorite(locationId);
     setTimeout(() => setAnimating(false), 300);

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
-import { api, ApiError, type UserProfile } from "../api";
+import { api, ApiError, setAuthToken, type UserProfile } from "../api";
 import { clearSavedTrips } from "../utils/offlineTrips";
 
 export interface GuestUser {
@@ -56,7 +56,10 @@ export function AuthProvider({ children }: Readonly<{ children: React.ReactNode 
 
     if (stored) {
       api.auth.me(stored)
-        .then(user => setState({ user, token: stored, isLoggedIn: true, isGuest: false, isLoading: false }))
+        .then(user => {
+          localStorage.removeItem(GUEST_KEY); // a real session wins over a stale guest flag
+          setState({ user, token: stored, isLoggedIn: true, isGuest: false, isLoading: false });
+        })
         .catch((err) => {
           // Only a real rejection ends the session. A network error (offline in the field) or a
           // 5xx keeps the token and uses the last profile we saw, so saved trips still open.
@@ -107,7 +110,12 @@ export function AuthProvider({ children }: Readonly<{ children: React.ReactNode 
 
   const loginAsGuest = useCallback(() => {
     localStorage.setItem(GUEST_KEY, 'true');
+    // Drop every trace of the last account: a leftover refresh token let the first 401
+    // silently sign the "guest" back in as that account (and the cached profile came back offline).
     localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(REFRESH_KEY);
+    localStorage.removeItem(CACHED_USER_KEY);
+    setAuthToken(null);
     setState({ user: GUEST_USER, token: null, isLoggedIn: false, isGuest: true, isLoading: false });
   }, []);
 

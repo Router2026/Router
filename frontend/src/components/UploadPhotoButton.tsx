@@ -80,7 +80,7 @@ async function submitUrlUpload(
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
-  const { user } = useAuth();
+  const { user, isGuest } = useAuth();
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [xpResult, setXpResult] = useState<XpResult | null>(null);
@@ -95,7 +95,7 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
-  if (!user) return null;
+  if (!user || isGuest) return null;
 
   const openModal = () => {
     setShowModal(true);
