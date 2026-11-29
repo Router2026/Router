@@ -18,6 +18,19 @@ function whatsappUrl(tripName: string, url: string) {
   return `https://wa.me/?text=${encodeURIComponent(`בואו נתכנן ביחד את "${tripName}" בראוטר – תציעו מקומות ותצביעו 👇\n${url}`)}`;
 }
 
+// Only a hash of the invite token is on the server, so the link the owner created is kept on
+// their device. That way they can send the same link again without breaking the old one.
+const tokenKey = (tripId: string) => `router:invite:${tripId}`;
+function readToken(tripId: string): string | null {
+  try { return localStorage.getItem(tokenKey(tripId)); } catch { return null; }
+}
+function writeToken(tripId: string, token: string | null) {
+  try { if (token) localStorage.setItem(tokenKey(tripId), token); else localStorage.removeItem(tokenKey(tripId)); } catch { /* private mode */ }
+}
+
+/** How often to pick up other members' suggestions and votes while the page is open. */
+const REFRESH_MS = 15_000;
+
 const SUGGEST_ERRORS: Record<string, string> = {
   ALREADY_IN_ROUTE: 'המקום כבר במסלול',
   ALREADY_SUGGESTED: 'מישהו כבר הציע את המקום הזה',
@@ -25,16 +38,19 @@ const SUGGEST_ERRORS: Record<string, string> = {
 };
 
 export default function TripCollabPanel({
-  tripId, tripName, currentUserId, onRouteChanged, onLeft,
+  tripId, tripName, currentUserId, stopLocationIds, onRouteChanged, onLeft,
 }: Readonly<{
   tripId: string; tripName: string; currentUserId: number | null;
+  /** Places already on the route, so search doesn't offer them again. */
+  stopLocationIds: ReadonlySet<number>;
   /** A suggestion was added to the route — reload the stops. */
   onRouteChanged: () => void;
   /** The current user left the trip. */
   onLeft: () => void;
 }>) {
   const [state, setState] = useState<CollabState | null>(null);
-  const [token, setToken] = useState<string | null>(null);
+  const [token, setTokenState] = useState<string | null>(() => readToken(tripId));
+  const setToken = (t: string | null) => { writeToken(tripId, t); setTokenState(t); };
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<POI[]>([]);
@@ -44,6 +60,22 @@ export default function TripCollabPanel({
     api.collab.get(tripId).then(setState).catch(() => setState(null));
   }, [tripId]);
   useEffect(load, [load]);
+
+  // Pick up the others' suggestions and votes: poll while visible, reload on return to the tab.
+  useEffect(() => {
+    const tick = () => { if (document.visibilityState === 'visible') load(); };
+    const id = setInterval(tick, REFRESH_MS);
+    document.addEventListener('visibilitychange', tick);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', tick); };
+  }, [load]);
+
+  // The route gained a stop (an accepted suggestion, maybe by the owner on another device).
+  const stopCount = useRef<number | null>(null);
+  useEffect(() => {
+    const n = stopLocationIds.size;
+    if (stopCount.current != null && stopCount.current !== n) load();
+    stopCount.current = n;
+  }, [stopLocationIds, load]);
 
   // Debounced place search for suggestions.
   useEffect(() => {
@@ -60,6 +92,10 @@ export default function TripCollabPanel({
 
   if (!state) return null;
 
+  // A link saved on this device but no longer on the server (revoked elsewhere) is dead.
+  if (token && state.is_owner && !state.has_invite) { writeToken(tripId, null); }
+  const liveToken = state.is_owner && state.has_invite ? token : null;
+
   const run = async (key: string, fn: () => Promise<unknown>, after?: () => void) => {
     setBusy(key);
     try { await fn(); after?.(); load(); } catch (err) {
@@ -69,7 +105,7 @@ export default function TripCollabPanel({
   };
 
   const createLink = () => run('invite', async () => setToken(await api.collab.createInvite(tripId)));
-  const url = token ? inviteUrl(token) : null;
+  const url = liveToken ? inviteUrl(liveToken) : null;
   const copy = () => { if (url) navigator.clipboard.writeText(url).then(() => toast.success('הקישור הועתק')).catch(() => {}); };
 
   const existingSuggestion = new Set(state.suggestions.map(s => s.location_id));
@@ -100,12 +136,15 @@ export default function TripCollabPanel({
                   שליחה בוואטסאפ
                 </a>
                 <button type="button" onClick={copy} style={small}>העתקת קישור</button>
+                <button type="button" onClick={createLink} disabled={busy === 'invite'} title="הקישור הקודם יפסיק לעבוד" style={small}>
+                  {busy === 'invite' ? '…' : 'קישור חדש'}
+                </button>
               </div>
             </>
           ) : (
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <span style={{ flex: 1, fontSize: 13, color: C.deep, fontWeight: 700, minWidth: 160 }}>
-                {state.has_invite ? 'יש קישור הזמנה פעיל. קישור חדש יבטל את הקודם.' : 'הזמינו חברים לתכנן איתכם את הטיול.'}
+                {state.has_invite ? 'יש קישור הזמנה פעיל (נוצר במכשיר אחר). קישור חדש יבטל את הקודם.' : 'הזמינו חברים לתכנן איתכם את הטיול.'}
               </span>
               <button type="button" onClick={createLink} disabled={busy === 'invite'} style={{ ...small, background: C.accent, borderColor: C.accent, color: '#fff' }}>
                 {busy === 'invite' ? '…' : state.has_invite ? 'קישור חדש' : 'יצירת קישור הזמנה'}
@@ -129,14 +168,15 @@ export default function TripCollabPanel({
         <ul style={{ listStyle: 'none', padding: 0, margin: '6px 0 0' }}>
           {results.map(p => {
             const id = Number(p.id);
-            const taken = existingSuggestion.has(id);
+            const inRoute = stopLocationIds.has(id);
+            const taken = inRoute || existingSuggestion.has(id);
             return (
               <li key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', borderBottom: '1px solid #f1f5f9' }}>
                 <span style={{ flex: 1, fontSize: 14, fontWeight: 700, color: C.ink }}>{p.name}<span style={{ color: C.faint, fontWeight: 500, fontSize: 12 }}> · {p.region}</span></span>
                 <button type="button" disabled={taken || busy === `s${id}`}
                   onClick={() => run(`s${id}`, () => api.collab.suggest(tripId, id), () => { setQuery(''); setResults([]); toast.success('ההצעה נוספה'); })}
                   style={{ ...small, color: C.accent, borderColor: C.accent }}>
-                  {taken ? 'הוצע' : 'הצעה'}
+                  {inRoute ? 'במסלול' : taken ? 'הוצע' : 'הצעה'}
                 </button>
               </li>
             );
