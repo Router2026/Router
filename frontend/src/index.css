@@ -79,3 +79,37 @@ body {
   pointer-events: none !important;
 }
 .region-label::before { display: none !important; }
+
+/* ── Responsive layout ─────────────────────────────────────────────────────────
+   Inline styles can't hold media queries, so page-level layout lives here.
+   Phone (default): one narrow column, card rows scroll sideways.
+   Desktop (≥ 900px): wider column, card rows become a grid, grids get more columns. */
+.page { width: 100%; max-width: 600px; margin-inline: auto; }
+
+.card-row {
+  display: flex; gap: 12px; overflow-x: auto; padding: 0 16px 12px;
+  -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity;
+  scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent;
+}
+.card-row > * { flex: 0 0 160px; scroll-snap-align: start; }
+.card-row::-webkit-scrollbar { height: 6px; }
+.card-row::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+.card-row-img { height: 100px; }
+
+.grid-regions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; padding: 0 16px; }
+.grid-categories { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 0 16px; }
+.quick-actions { display: grid; gap: 12px; padding: 0 16px 32px; }
+
+@media (min-width: 900px) {
+  .page { max-width: 1120px; padding-inline: 8px; }
+  .card-row {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    overflow: visible; padding-bottom: 4px; scroll-snap-type: none;
+  }
+  .card-row > * { min-width: 0; }
+  .card-row-img { height: 130px; }
+  .grid-regions { grid-template-columns: repeat(3, 1fr); }
+  .grid-categories { grid-template-columns: repeat(6, 1fr); }
+  .quick-actions { grid-template-columns: 1fr 1fr; }
+  .quick-actions > .span-all { grid-column: 1 / -1; }
+}

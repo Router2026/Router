@@ -69,14 +69,14 @@ function PlaceCard({ poi, badge, onClick }: Readonly<PlaceCardProps>) {
       onClick={onClick}
       {...lift}
       style={{
-        flexShrink: 0, width: 160, background: '#fff', border: 'none',
+        width: '100%', background: '#fff', border: 'none',
         borderRadius: R_CARD, overflow: 'hidden', cursor: 'pointer',
         boxShadow: CARD_SHADOW, fontFamily: 'Heebo, sans-serif',
         textAlign: 'right', padding: 0, transition: 'transform 0.15s', position: 'relative',
       }}
     >
-      <div style={{
-        height: 100, position: 'relative', overflow: 'hidden',
+      <div className="card-row-img" style={{
+        position: 'relative', overflow: 'hidden',
         background: img ? '#e2e8f0' : `${color}1f`,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}>
@@ -139,45 +139,15 @@ function PhotoBadge({ Icon, children }: Readonly<{ Icon: LucideIcon; children: R
 // ── Horizontal scroll row ────────────────────────────────────────────────────
 function HScrollRow({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <div
-      className="pretty-scroll"
-      style={{
-        display: 'flex',
-        gap: 12,
-        overflowX: 'auto',
-        paddingBottom: 12,
-        WebkitOverflowScrolling: 'touch',
-        paddingRight: 16,
-        paddingLeft: 16,
-        scrollbarWidth: 'thin',
-        scrollbarColor: '#cbd5e1 transparent'
-      }}
-    >
-      <style>{`
-        .pretty-scroll::-webkit-scrollbar {
-          height: 6px;
-        }
-        .pretty-scroll::-webkit-scrollbar-track {
-          background: transparent;
-        }
-        .pretty-scroll::-webkit-scrollbar-thumb {
-          background: #cbd5e1;
-          border-radius: 10px;
-        }
-        .pretty-scroll::-webkit-scrollbar-thumb:hover {
-          background: #94a3b8;
-        }
-      `}</style>
-      {children}
-    </div>
+    <div className="card-row">{children}</div>
   );
 }
 
 // ── Skeleton placeholder ─────────────────────────────────────────────────────
 function SkeletonCard() {
   return (
-    <div style={{ flexShrink: 0, width: 160, borderRadius: R_CARD, overflow: 'hidden', background: '#f1f5f9' }}>
-      <div style={{ height: 100, background: '#e2e8f0' }} />
+    <div style={{ borderRadius: R_CARD, overflow: 'hidden', background: '#f1f5f9' }}>
+      <div className="card-row-img" style={{ background: '#e2e8f0' }} />
       <div style={{ padding: '10px 12px 12px' }}>
         <div style={{ height: 12, background: '#e2e8f0', borderRadius: 6, marginBottom: 6 }} />
         <div style={{ height: 10, background: '#e2e8f0', borderRadius: 6, width: '60%' }} />
@@ -308,7 +278,8 @@ export default function Home() {
         />
         {/* Dark-to-green scrim: lets the photo show through instead of a flat green wash. */}
         <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(6,40,30,0.35) 0%, rgba(6,78,59,0.78) 100%)' }} />
-        <div style={{ maxWidth: 600, margin: '0 auto', position: 'relative', zIndex: 2, padding: '50px 24px 0', textAlign: 'right' }}>
+        <div className="page" style={{ position: 'relative', zIndex: 2, padding: '50px 24px 0', textAlign: 'right' }}>
+          <div style={{ maxWidth: 640 }}>
           <div style={{ fontSize: 28, fontWeight: 800, color: '#fff', lineHeight: 1.2, marginBottom: 6, letterSpacing: '-0.01em' }}>Router</div>
           <div style={{ fontSize: 16, color: 'rgba(255,255,255,0.9)', marginBottom: 28 }}>גלה מסלולים ייחודיים בטבע ישראל</div>
           <div style={{ background: '#fff', borderRadius: R_CARD, padding: '10px 10px 10px 16px', display: 'flex', alignItems: 'center', gap: 10, boxShadow: '0 8px 32px rgba(0,0,0,0.15)' }}>
@@ -319,10 +290,11 @@ export default function Home() {
             <button onClick={handleSearchNavigate}
               style={{ background: PRIMARY, border: 'none', borderRadius: 10, padding: '8px 16px', cursor: 'pointer', color: '#fff', fontWeight: 700, fontSize: 14, fontFamily: 'Heebo, sans-serif' }}>חפש</button>
           </div>
+          </div>
         </div>
       </div>
 
-      <div style={{ maxWidth: 600, margin: '0 auto', paddingBottom: 120 }}>
+      <div className="page" style={{ paddingBottom: 120 }}>
 
         {/* ── Main Action Cards ── */}
         <div style={{ padding: '0 16px', marginTop: -30, position: 'relative', zIndex: 10, display: 'flex', gap: 12, marginBottom: 28 }}>
@@ -418,7 +390,7 @@ export default function Home() {
         {/* ── Recommended Regions ── */}
         <div style={{ marginBottom: 28 }}>
           <SectionHeader title="אזורים מומלצים" actionLabel="במפה" onAction={() => navigate('/MapView')} />
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12, padding: '0 16px' }}>
+          <div className="grid-regions">
             {displayRegions.map(region => {
               const RegionIcon = REGION_ICONS[region.name] || MapPin;
               return (
@@ -446,7 +418,7 @@ export default function Home() {
         {/* ── Categories ── */}
         <div style={{ marginBottom: 28 }}>
           <SectionHeader title="קטגוריות" actionLabel="הכל" onAction={() => navigate('/Explore')} />
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, padding: '0 16px' }}>
+          <div className="grid-categories">
             {CATEGORIES.map(cat => (
               <button key={cat.name}
                 onClick={() => navigate(`/Explore?category=${encodeURIComponent(cat.key)}`)}
@@ -460,12 +432,12 @@ export default function Home() {
         </div>
 
         {/* ── Quick actions ── */}
-        <div style={{ padding: '0 16px 32px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="quick-actions">
           <ActionRow Icon={MapIcon} color="#4f46e5" title="בנה מסלול עצמאי" text="בחר אתרים וצור מסלול מותאם"
             onClick={() => navigate('/RouteGenerator')} />
           <ActionRow Icon={Users} color="#7c3aed" title="תכנון קבוצתי" text="כולם מוסיפים מקומות, מצביעים ומחליטים ביחד"
             onClick={() => navigate(isLoggedIn ? '/plans' : '/Login')} />
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div className="span-all" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <ShortcutTile Icon={Route} title="המסלולים שלי" text="הצג מסלולים שמורים" onClick={() => navigate('/MyTrips')} />
             {isLoggedIn
               ? <ShortcutTile Icon={Megaphone} title="הוסף דיווח" text="מה קורה בשטח" onClick={() => navigate('/AddReport')} />
