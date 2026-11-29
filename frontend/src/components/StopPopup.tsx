@@ -49,9 +49,9 @@ export default function StopPopup({ stop, index }: Readonly<{ stop: PopupStop; i
   const lat = stop.latitude ?? poi?.latitude;
   const lng = stop.longitude ?? poi?.longitude;
   const features = poi ? [
-    poi.has_water ? '💧 מים' : null,
-    poi.has_shade ? '🌳 צל' : null,
-    poi.accessible ? '♿ נגיש' : null,
+    poi.has_water ? 'מים' : null,
+    poi.has_shade ? 'צל' : null,
+    poi.accessible ? 'נגיש' : null,
   ].filter(Boolean) as string[] : [];
   const description = poi?.description?.trim();
 
@@ -60,8 +60,8 @@ export default function StopPopup({ stop, index }: Readonly<{ stop: PopupStop; i
       {image && <img src={image} alt="" style={{ width: '100%', height: 120, objectFit: 'cover', display: 'block' }} />}
       <div style={{ padding: '10px 12px 12px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ minWidth: 22, height: 22, borderRadius: 11, background: C.accent, color: '#fff', fontSize: 12, fontWeight: 900, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{index + 1}</span>
-          <div style={{ fontSize: 15, fontWeight: 900, color: C.ink, lineHeight: 1.3 }}>{stop.poi_name}</div>
+          <span style={{ minWidth: 22, height: 22, borderRadius: 11, background: C.accent, color: '#fff', fontSize: 12, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{index + 1}</span>
+          <div style={{ fontSize: 15, fontWeight: 800, color: C.ink, lineHeight: 1.3 }}>{stop.poi_name}</div>
         </div>
         <div style={{ fontSize: 12, color: C.muted, marginTop: 3 }}>
           {[stop.category || poi?.category, poi?.region].filter(Boolean).join(' · ')}

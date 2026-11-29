@@ -9,6 +9,7 @@ import { api, fileToBase64 } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMe, userKeys } from '../hooks/useUserProfile';
+import Glyph from '../components/Glyph';
 
 const REGIONS = ['גליל', 'גולן', 'כרמל', 'שרון', 'שפלה', 'ירושלים', 'יהודה', 'נגב', 'ערבה', 'אילת'];
 
@@ -142,7 +143,7 @@ export default function ProfileEdit() {
     <div style={{ background: '#f8fafc', minHeight: '100vh', direction: 'rtl', paddingBottom: 60 }}>
       <div style={{ background: '#fff', borderBottom: '1px solid #f0f0f0', padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 12 }}>
         <button onClick={() => navigate(-1)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 22, color: '#64748b' }}>‹</button>
-        <div style={{ fontSize: 20, fontWeight: 900, color: '#1a2e2a' }}>עריכת פרופיל</div>
+        <div style={{ fontSize: 20, fontWeight: 800, color: '#1a2e2a' }}>עריכת פרופיל</div>
       </div>
 
       <div style={{ maxWidth: 520, margin: '0 auto', padding: '24px 16px' }}>
@@ -162,7 +163,7 @@ export default function ProfileEdit() {
                 onChange={e => { const f = e.target.files?.[0]; if (f) handleImageFile(f, 'avatar_url', setAvatarUploading); }} />
               <button onClick={() => avatarFileRef.current?.click()} disabled={avatarUploading}
                 style={{ padding: '8px 12px', borderRadius: 8, border: '1.5px solid #0d9e6e', background: '#f0fdf8', color: '#0d9e6e', fontFamily: 'Heebo, sans-serif', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>
-                {avatarUploading ? '⏳ טוען...' : '📁 העלה מהמחשב'}
+                {avatarUploading ? 'טוען...' : 'העלה מהמחשב'}
               </button>
               <label htmlFor="pe-avatar-url" style={{ ...labelStyle, marginBottom: 0 }}>או קישור (URL)</label>
               <input id="pe-avatar-url" type="url" value={form.avatar_url.startsWith('data:') ? '' : form.avatar_url}
@@ -210,7 +211,7 @@ export default function ProfileEdit() {
               }
               return (
                 <button key={r} onClick={() => !atLimit && toggleRegion(r)} disabled={atLimit}
-                  style={{ padding: '7px 14px', borderRadius: 20, border: `1.5px solid ${active ? '#0d9e6e' : '#e2e8f0'}`, background: active ? '#ecfdf5' : '#f8fafc', color: regionColor, fontFamily: 'Heebo, sans-serif', fontWeight: active ? 700 : 500, fontSize: 13, cursor: atLimit ? 'default' : 'pointer', transition: 'all 0.15s' }}>
+                  style={{ padding: '7px 14px', borderRadius: 16, border: `1.5px solid ${active ? '#0d9e6e' : '#e2e8f0'}`, background: active ? '#ecfdf5' : '#f8fafc', color: regionColor, fontFamily: 'Heebo, sans-serif', fontWeight: active ? 700 : 500, fontSize: 13, cursor: atLimit ? 'default' : 'pointer', transition: 'all 0.15s' }}>
                   {active ? '✓ ' : ''}{r}
                 </button>
               );
@@ -222,11 +223,11 @@ export default function ProfileEdit() {
         <div style={cardStyle}>
           <div style={{ fontSize: 16, fontWeight: 800, color: '#1a2e2a', marginBottom: 16 }}>קישורים חברתיים</div>
           <div style={{ marginBottom: 14 }}>
-            <label htmlFor="pe-instagram" style={labelStyle}>📸 Instagram</label>
+            <label htmlFor="pe-instagram" style={labelStyle}>Instagram</label>
             <input id="pe-instagram" value={form.instagram} onChange={e => set('instagram', e.target.value)} placeholder="@username" style={{ ...inputStyle, direction: 'ltr' }} />
           </div>
           <div>
-            <label htmlFor="pe-website" style={labelStyle}>🌐 אתר אישי</label>
+            <label htmlFor="pe-website" style={labelStyle}>אתר אישי</label>
             <input id="pe-website" value={form.website} onChange={e => set('website', e.target.value)} placeholder="https://mysite.com" style={{ ...inputStyle, direction: 'ltr' }} />
           </div>
         </div>
@@ -238,7 +239,7 @@ export default function ProfileEdit() {
             onChange={e => { const f = e.target.files?.[0]; if (f) handleImageFile(f, 'cover_image', setCoverUploading); }} />
           <button onClick={() => coverFileRef.current?.click()} disabled={coverUploading}
             style={{ width: '100%', marginBottom: 10, padding: '8px', borderRadius: 10, border: '1.5px solid #0d9e6e', background: '#f0fdf8', color: '#0d9e6e', fontFamily: 'Heebo, sans-serif', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>
-            {coverUploading ? '⏳ טוען...' : '📁 העלה תמונת כיסוי מהמחשב'}
+            {coverUploading ? 'טוען...' : 'העלה תמונת כיסוי מהמחשב'}
           </button>
           <input value={form.cover_image.startsWith('data:') ? '' : form.cover_image}
             onChange={e => set('cover_image', e.target.value)}
@@ -252,7 +253,7 @@ export default function ProfileEdit() {
 
         {error && (
           <div style={{ background: '#fef2f2', borderRadius: 10, padding: '10px 14px', color: '#ef4444', fontWeight: 600, fontSize: 14, marginBottom: 16 }}>
-            ⚠️ {error}
+            <Glyph e="⚠️" /> {error}
           </div>
         )}
 
@@ -267,9 +268,9 @@ export default function ProfileEdit() {
           }
           let saveLabel: string;
           if (saving) {
-            saveLabel = '⏳ שומר...';
+            saveLabel = 'שומר...';
           } else if (saved) {
-            saveLabel = '✅ נשמר בהצלחה!';
+            saveLabel = 'נשמר בהצלחה!';
           } else {
             saveLabel = 'שמור שינויים';
           }
@@ -302,7 +303,7 @@ export default function ProfileEdit() {
             disabled={deleteConfirmText !== 'מחק את החשבון שלי' || deleting}
             style={{ width: '100%', padding: '12px', border: 'none', borderRadius: 12, background: deleteConfirmText === 'מחק את החשבון שלי' && !deleting ? '#dc2626' : '#f1f5f9', color: deleteConfirmText === 'מחק את החשבון שלי' && !deleting ? '#fff' : '#94a3b8', fontFamily: 'Heebo, sans-serif', fontWeight: 800, fontSize: 15, cursor: deleteConfirmText === 'מחק את החשבון שלי' && !deleting ? 'pointer' : 'not-allowed', transition: 'all 0.2s' }}
           >
-            {deleting ? '⏳ מוחק חשבון...' : '🗑️ מחק חשבון לצמיתות'}
+            {deleting ? 'מוחק חשבון...' : 'מחק חשבון לצמיתות'}
           </button>
         </div>
       </div>

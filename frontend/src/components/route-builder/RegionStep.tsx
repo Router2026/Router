@@ -1,12 +1,10 @@
 // Build-it-yourself, step 1: where you start from (optional) and which region.
 
 import type { Region } from '../../api';
-
-const REGION_ICONS: Record<string, string> = {
-  'גולן': '🏔️', 'גליל עליון': '🌲', 'גליל תחתון': '💧', 'גליל מערבי': '🌊', 'כרמל': '🌿',
-  'מרכז': '🏙️', 'ירושלים': '🕌', 'דרום': '🏜️', 'נגב': '🏜️',
-  'ערבה': '🌵', 'אילת': '🏖️', 'עמק יזרעאל': '🌾', 'שרון': '🌸', 'ים המלח': '🧂',
-};
+import { MapPin } from 'lucide-react';
+import Glyph from '../Glyph';
+import IconText from '../IconText';
+import { REGION_ICONS } from '../../utils/regionIcons';
 
 const C = { ink: '#1a2e2a', muted: '#64748b', faint: '#94a3b8', line: '#e2e8f0', accent: '#0d9e6e', soft: '#f0fdf8', blue: '#2563eb' };
 
@@ -25,8 +23,8 @@ export default function RegionStep({
   return (
     <>
       {/* Start point */}
-      <div style={{ background: '#fff', borderRadius: 20, padding: '16px 18px', marginBottom: 18, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
-        <div style={{ fontSize: 15, fontWeight: 900, color: C.ink }}>מאיפה יוצאים?</div>
+      <div style={{ background: '#fff', borderRadius: 16, padding: '16px 18px', marginBottom: 18, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
+        <div style={{ fontSize: 15, fontWeight: 800, color: C.ink }}>מאיפה יוצאים?</div>
         <div style={{ fontSize: 12, color: C.muted, margin: '2px 0 12px' }}>לא חובה — עוזר להתחיל מהעצירה הקרובה אליכם ולחשב זמני נסיעה</div>
         {hasStart ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, background: '#eff6ff', borderRadius: 14, padding: '10px 14px' }}>
@@ -40,7 +38,7 @@ export default function RegionStep({
             style={{ width: '100%', padding: '11px 14px', border: `2px solid ${C.accent}`, borderRadius: 14, background: C.soft, color: C.accent, fontSize: 14, fontWeight: 800, cursor: geoLoading ? 'default' : 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: geoLoading ? 0.7 : 1 }}>
             {geoLoading
               ? <span aria-hidden="true" style={{ width: 14, height: 14, border: '2px solid #d1fae5', borderTopColor: C.accent, borderRadius: '50%', display: 'inline-block', animation: 'spin 0.7s linear infinite' }} />
-              : <span aria-hidden="true">📡</span>}
+              : <span aria-hidden="true"><Glyph e="📡" /></span>}
             {geoLoading ? 'מאתר מיקום...' : 'השתמשו במיקום הנוכחי שלי'}
           </button>
         )}
@@ -48,7 +46,7 @@ export default function RegionStep({
       </div>
 
       {/* Region */}
-      <div style={{ fontSize: 16, fontWeight: 900, color: C.ink, marginBottom: 12 }}>באיזה אזור תרצו לטייל?</div>
+      <div style={{ fontSize: 16, fontWeight: 800, color: C.ink, marginBottom: 12 }}>באיזה אזור תרצו לטייל?</div>
       {regions.length === 0 ? (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }} aria-hidden="true">
           {Array.from({ length: 6 }, (_, i) => <div key={i} style={{ height: 112, borderRadius: 18, background: '#e8eeec' }} />)}
@@ -63,7 +61,7 @@ export default function RegionStep({
                 <div style={{ height: 70, background: `linear-gradient(135deg, ${r.color || '#0d9e6e'}cc, ${r.color || '#0d9e6e'}66)`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 34 }} aria-hidden="true">
                   {loading
                     ? <span style={{ width: 26, height: 26, border: '3px solid rgba(255,255,255,0.5)', borderTopColor: '#fff', borderRadius: '50%', display: 'inline-block', animation: 'spin 0.7s linear infinite' }} />
-                    : (REGION_ICONS[r.name] || '📍')}
+                    : <IconText icon={REGION_ICONS[r.name] || MapPin} size={30} color="rgba(255,255,255,0.92)" />}
                 </div>
                 <div style={{ padding: '10px 12px', fontSize: 14, fontWeight: 800, color: C.ink }}>
                   {r.name}

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import Glyph from './Glyph';
 
 interface BeforeInstallPromptEvent extends Event {
   readonly platforms: string[];
@@ -73,7 +74,7 @@ export default function InstallPrompt() {
     right: 12,
     zIndex: 9000,
     background: '#fff',
-    borderRadius: 20,
+    borderRadius: 16,
     boxShadow: '0 8px 40px rgba(0,0,0,0.18)',
     padding: '16px 18px',
     direction: 'rtl',
@@ -96,7 +97,7 @@ export default function InstallPrompt() {
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
             </button>
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: 15, fontWeight: 900, color: '#1a2e2a', marginBottom: 2 }}>הוסף למסך הבית 📲</div>
+              <div style={{ fontSize: 15, fontWeight: 800, color: '#1a2e2a', marginBottom: 2 }}>הוסף למסך הבית</div>
               <div style={{ fontSize: 13, color: '#64748b', lineHeight: 1.5 }}>כדי להתקין את ראוטר כאפליקציה:</div>
             </div>
           </div>
@@ -108,9 +109,9 @@ export default function InstallPrompt() {
               { icon: '✅', text: 'לחץ "הוסף" לאישור' },
             ].map((step, i) => (
               <div key={step.text} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{ width: 28, height: 28, borderRadius: '50%', background: '#0d9e6e', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 900, flexShrink: 0 }}>{i + 1}</div>
+                <div style={{ width: 28, height: 28, borderRadius: '50%', background: '#0d9e6e', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 800, flexShrink: 0 }}>{i + 1}</div>
                 <div style={{ fontSize: 13, color: '#374151', flex: 1, textAlign: 'right' }}>
-                  <span style={{ marginLeft: 4 }}>{step.icon}</span>{step.text}
+                  <span style={{ marginLeft: 4 }}><Glyph e={step.icon} /></span>{step.text}
                 </div>
               </div>
             ))}
@@ -133,14 +134,14 @@ export default function InstallPrompt() {
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
           </button>
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 15, fontWeight: 900, color: '#1a2e2a' }}>הוסף ראוטר למסך הבית</div>
+            <div style={{ fontSize: 15, fontWeight: 800, color: '#1a2e2a' }}>הוסף ראוטר למסך הבית</div>
             <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>גישה מהירה, גם ללא אינטרנט</div>
           </div>
           <img src="/icons/icon-192.png" alt="ראוטר" style={{ width: 44, height: 44, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }} />
         </div>
 
         <button onClick={handleInstall} style={{ width: '100%', padding: '12px', border: 'none', borderRadius: 14, background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: '#fff', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', boxShadow: '0 4px 14px rgba(13,158,110,0.3)' }}>
-          📲 התקן אפליקציה
+          התקן אפליקציה
         </button>
       </div>
     </>

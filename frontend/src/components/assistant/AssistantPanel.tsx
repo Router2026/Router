@@ -122,7 +122,7 @@ export default function AssistantPanel() {
   const containerStyle: React.CSSProperties = isDesktop
     ? {
       position: 'fixed', left: 16, top: 80, bottom: NAV_HEIGHT + 16, width: 'min(380px, calc(100vw - 32px))', zIndex: 1900,
-      borderRadius: 20,
+      borderRadius: 16,
     }
     : {
       position: 'fixed', left: 0, right: 0, bottom: `calc(${NAV_HEIGHT}px + env(safe-area-inset-bottom, 0px))`,

@@ -12,6 +12,7 @@ import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import type { LatLng } from '../utils/types';
 import { CATEGORIES } from '../utils/constants';
+import Glyph from '../components/Glyph';
 
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -288,15 +289,15 @@ export default function ContributePOI() {
   if (submitted) {
     return (
       <div style={{ background: '#f0fdf8', minHeight: '100vh', direction: 'rtl', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 32 }}>
-        <div style={{ background: '#fff', borderRadius: 24, padding: '40px 32px', boxShadow: '0 8px 32px rgba(0,0,0,0.08)', textAlign: 'center', maxWidth: 360, width: '100%' }}>
-          <div style={{ fontSize: 64, marginBottom: 16 }}>✅</div>
-          <h2 style={{ fontSize: 20, fontWeight: 900, color: '#1a2e2a', marginBottom: 10 }}>המיקום נשלח לאישור!</h2>
+        <div style={{ background: '#fff', borderRadius: 16, padding: '40px 32px', boxShadow: '0 8px 32px rgba(0,0,0,0.08)', textAlign: 'center', maxWidth: 360, width: '100%' }}>
+          <div style={{ fontSize: 64, marginBottom: 16 }}><Glyph e="✅" /></div>
+          <h2 style={{ fontSize: 20, fontWeight: 800, color: '#1a2e2a', marginBottom: 10 }}>המיקום נשלח לאישור!</h2>
           <p style={{ fontSize: 14, color: '#64748b', lineHeight: 1.6, marginBottom: 24 }}>
-            הצוות שלנו יבדוק את המיקום שהגשת. עם האישור תקבל התראה ו-50 XP נוספים! 🎉
+            הצוות שלנו יבדוק את המיקום שהגשת. עם האישור תקבל התראה ו-50 XP נוספים!
           </p>
           {detectedRegion && (
             <div style={{ background: '#f0fdf8', borderRadius: 12, padding: '10px 14px', marginBottom: 16, fontSize: 13, color: '#0d9e6e', fontWeight: 700 }}>
-              📍 אזור שזוהה: {detectedRegion}
+              אזור שזוהה: {detectedRegion}
             </div>
           )}
           <button onClick={() => navigate('/')}
@@ -311,9 +312,9 @@ export default function ContributePOI() {
   if (!isLoggedIn) {
     return (
       <div style={{ background: '#f8fafc', minHeight: '100vh', direction: 'rtl', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 32 }}>
-        <div style={{ background: '#fff', borderRadius: 24, padding: '40px 32px', boxShadow: '0 8px 32px rgba(0,0,0,0.08)', textAlign: 'center', maxWidth: 360, width: '100%' }}>
-          <div style={{ fontSize: 48, marginBottom: 16 }}>🔒</div>
-          <h2 style={{ fontSize: 18, fontWeight: 900, color: '#1a2e2a', marginBottom: 10 }}>יש להתחבר תחילה</h2>
+        <div style={{ background: '#fff', borderRadius: 16, padding: '40px 32px', boxShadow: '0 8px 32px rgba(0,0,0,0.08)', textAlign: 'center', maxWidth: 360, width: '100%' }}>
+          <div style={{ fontSize: 48, marginBottom: 16 }}><Glyph e="🔒" /></div>
+          <h2 style={{ fontSize: 18, fontWeight: 800, color: '#1a2e2a', marginBottom: 10 }}>יש להתחבר תחילה</h2>
           <p style={{ fontSize: 13, color: '#64748b', marginBottom: 24 }}>כדי לתרום מיקום לקהילה, עליך להיות מחובר</p>
           <button onClick={() => navigate('/Login')}
             style={{ width: '100%', padding: '14px', border: 'none', borderRadius: 14, background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: '#fff', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
@@ -331,13 +332,13 @@ export default function ContributePOI() {
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1a2e2a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6" /></svg>
         </button>
         <div style={{ flex: 1, textAlign: 'right' }}>
-          <h1 style={{ fontSize: 18, fontWeight: 900, color: '#1a2e2a', margin: 0 }}>📍 הוסף מיקום לקהילה</h1>
+          <h1 style={{ fontSize: 18, fontWeight: 800, color: '#1a2e2a', margin: 0 }}>הוסף מיקום לקהילה</h1>
           <p style={{ fontSize: 12, color: '#94a3b8', margin: 0 }}>אשר ← פרסום למפה + 50 XP</p>
         </div>
       </div>
 
       <div style={{ padding: '20px 16px', maxWidth: 560, margin: '0 auto', paddingBottom: 100 }}>
-        <div style={{ background: '#fff', borderRadius: 20, padding: '16px', marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
+        <div style={{ background: '#fff', borderRadius: 16, padding: '16px', marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
           <div style={{ fontSize: 14, fontWeight: 800, color: '#1a2e2a', marginBottom: 10, textAlign: 'right' }}>1. בחר נקודה על המפה</div>
           <div style={{ marginBottom: 10 }}>
             <div style={{ display: 'flex', gap: 8, marginBottom: 6 }}>
@@ -348,7 +349,7 @@ export default function ContributePOI() {
             </div>
           </div>
           <button onClick={handleUseGPS} disabled={gpsLoading} style={{ width: '100%', marginBottom: 10, padding: '10px', border: '2px solid #3b82f6', borderRadius: 12, background: gpsLoading ? '#f0f4ff' : '#eff6ff', color: gpsLoading ? '#94a3b8' : '#3b82f6', fontSize: 13, fontWeight: 700, cursor: gpsLoading ? 'not-allowed' : 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-            {gpsLoading ? <> <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" style={{ animation: 'spin 1s linear infinite' }}><path d="M21 12a9 9 0 1 1-6.219-8.56" /></svg> מאתר מיקום... </> : <>📡 השתמש במיקום הנוכחי שלי (GPS)</>}
+            {gpsLoading ? <> <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" style={{ animation: 'spin 1s linear infinite' }}><path d="M21 12a9 9 0 1 1-6.219-8.56" /></svg> מאתר מיקום... </> : <>השתמש במיקום הנוכחי שלי (GPS)</>}
           </button>
           <div style={{ borderRadius: 16, overflow: 'hidden', height: 240, border: `2px solid ${pickedPoint ? '#0d9e6e' : '#e2e8f0'}`, transition: 'border-color 0.2s' }}>
             <MapContainer center={[defaultCenter.lat, defaultCenter.lng]} zoom={8} style={{ height: '100%', width: '100%' }} scrollWheelZoom>
@@ -360,28 +361,28 @@ export default function ContributePOI() {
           </div>
         </div>
 
-        <div style={{ background: '#fff', borderRadius: 20, padding: '16px 18px', marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
+        <div style={{ background: '#fff', borderRadius: 16, padding: '16px 18px', marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
           <label htmlFor="cpoi-name" style={{ fontSize: 14, fontWeight: 800, color: '#1a2e2a', display: 'block', marginBottom: 10, textAlign: 'right' }}>2. שם המיקום</label>
           <input id="cpoi-name" value={name} onChange={e => setName(e.target.value)} placeholder="לדוגמה: מפל נסתר בגליל..." maxLength={120} style={{ width: '100%', border: `2px solid ${name ? '#0d9e6e' : '#e2e8f0'}`, borderRadius: 12, padding: '12px 14px', fontSize: 14, fontFamily: 'Heebo, sans-serif', textAlign: 'right', outline: 'none', color: '#1a2e2a', boxSizing: 'border-box', transition: 'border-color 0.2s' }} />
         </div>
 
-        <div style={{ background: '#fff', borderRadius: 20, padding: '16px 18px', marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
+        <div style={{ background: '#fff', borderRadius: 16, padding: '16px 18px', marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
           <div style={{ fontSize: 14, fontWeight: 800, color: '#1a2e2a', display: 'block', marginBottom: 12, textAlign: 'right' }}>3. קטגוריה</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
             {CATEGORIES.map(cat => (
               <button key={cat.id} onClick={() => setCategory(cat.id)} style={{ padding: '10px 6px', border: `2px solid ${category === cat.id ? '#0d9e6e' : '#e2e8f0'}`, borderRadius: 14, background: category === cat.id ? '#f0fdf8' : '#fff', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, transition: 'all 0.15s' }}>
-                <span style={{ fontSize: 20 }}>{cat.icon}</span><span style={{ fontSize: 10, fontWeight: 700, color: category === cat.id ? '#0d9e6e' : '#64748b' }}>{cat.label}</span>
+                <span style={{ fontSize: 20 }}><Glyph e={cat.icon} /></span><span style={{ fontSize: 10, fontWeight: 700, color: category === cat.id ? '#0d9e6e' : '#64748b' }}>{cat.label}</span>
               </button>
             ))}
           </div>
         </div>
 
-        <div style={{ background: '#fff', borderRadius: 20, padding: '16px 18px', marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
+        <div style={{ background: '#fff', borderRadius: 16, padding: '16px 18px', marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
           <label htmlFor="cpoi-description" style={{ fontSize: 14, fontWeight: 800, color: '#1a2e2a', display: 'block', marginBottom: 10, textAlign: 'right' }}>4. תיאור (אופציונלי)</label>
           <textarea id="cpoi-description" value={description} onChange={e => setDescription(e.target.value)} placeholder="ספר למטיילים על המיקום..." rows={4} style={{ width: '100%', border: '2px solid #e2e8f0', borderRadius: 12, padding: '12px 14px', fontSize: 14, fontFamily: 'Heebo, sans-serif', textAlign: 'right', resize: 'none', outline: 'none', color: '#1a2e2a', boxSizing: 'border-box' }} />
         </div>
 
-        <div style={{ background: '#fff', borderRadius: 20, padding: '16px 18px', marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
+        <div style={{ background: '#fff', borderRadius: 16, padding: '16px 18px', marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
           <div style={{ fontSize: 14, fontWeight: 800, color: '#1a2e2a', display: 'block', marginBottom: 12, textAlign: 'right' }}>5. פרטים נוספים</div>
           <div style={{ marginBottom: 14 }}>
             <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b', marginBottom: 8, textAlign: 'right' }}>רמת קושי</div>
@@ -390,7 +391,7 @@ export default function ContributePOI() {
                 const color = ({ 'קל - משפחות': '#16a34a', 'קל': '#16a34a', 'בינוני': '#d97706', 'מאתגר': '#dc2626', 'קשה': '#dc2626', 'אקסטרים': '#7c3aed' } as Record<string, string>)[d] || '#64748b';
                 const active = difficulty === d;
                 return (
-                  <button key={d} onClick={() => setDifficulty(d)} style={{ padding: '7px 14px', borderRadius: 20, border: `2px solid ${active ? color : '#e2e8f0'}`, background: active ? color + '18' : '#fff', color: active ? color : '#64748b', fontWeight: 700, fontSize: 12, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>{d}</button>
+                  <button key={d} onClick={() => setDifficulty(d)} style={{ padding: '7px 14px', borderRadius: 16, border: `2px solid ${active ? color : '#e2e8f0'}`, background: active ? color + '18' : '#fff', color: active ? color : '#64748b', fontWeight: 700, fontSize: 12, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>{d}</button>
                 );
               })}
             </div>
@@ -401,9 +402,9 @@ export default function ContributePOI() {
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 14 }}>
             {([
-              { key: 'water', label: '💧 יש מים / מעיין בקרבת מקום', val: hasWater, set: setHasWater },
-              { key: 'shade', label: '🌳 יש צל', val: hasShade, set: setHasShade },
-              { key: 'accessible', label: '♿ נגיש לעגלות ולנכים', val: accessible, set: setAccessible },
+              { key: 'water', label: 'יש מים / מעיין בקרבת מקום', val: hasWater, set: setHasWater },
+              { key: 'shade', label: 'יש צל', val: hasShade, set: setHasShade },
+              { key: 'accessible', label: 'נגיש לעגלות ולנכים', val: accessible, set: setAccessible },
             ] as const).map(({ key, label, val, set }) => (
               <label key={key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}>
                 <button type="button" onClick={() => set(!val)} style={{ width: 44, height: 24, borderRadius: 12, background: val ? '#0d9e6e' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0, border: 'none', padding: 0, cursor: 'pointer' }}>
@@ -415,14 +416,14 @@ export default function ContributePOI() {
           </div>
         </div>
 
-        <div style={{ background: '#fff', borderRadius: 20, padding: '16px 18px', marginBottom: 20, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
+        <div style={{ background: '#fff', borderRadius: 16, padding: '16px 18px', marginBottom: 20, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
           <label htmlFor="cpoi-media-input" style={{ fontSize: 14, fontWeight: 800, color: '#1a2e2a', display: 'block', marginBottom: 4, textAlign: 'right' }}>6. תמונות וסרטונים (אופציונלי)</label>
           <div style={{ fontSize: 12, color: '#94a3b8', marginBottom: 10, textAlign: 'right' }}>עד {MAX_MEDIA_FILES} קבצים</div>
 
           <input type="file" accept="image/*,video/*" multiple style={{ display: 'none' }} ref={fileInputRef} onChange={handleFilesChange} />
           <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
             <button onClick={() => fileInputRef.current?.click()} disabled={(selectedFiles.length + pastedUrls.length) >= MAX_MEDIA_FILES} style={{ flex: 1, padding: '10px', border: '2px dashed #0d9e6e', borderRadius: 12, background: (selectedFiles.length + pastedUrls.length) >= MAX_MEDIA_FILES ? '#f8fafc' : '#f0fdf8', color: (selectedFiles.length + pastedUrls.length) >= MAX_MEDIA_FILES ? '#94a3b8' : '#0d9e6e', fontSize: 13, fontWeight: 700, cursor: (selectedFiles.length + pastedUrls.length) >= MAX_MEDIA_FILES ? 'not-allowed' : 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-              📷 בחר מהגלריה / מצלמה
+              בחר מהגלריה / מצלמה
             </button>
           </div>
 
@@ -458,7 +459,7 @@ export default function ContributePOI() {
         {fileUploadError && <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 12, padding: '12px 16px', marginBottom: 12, fontSize: 13, color: '#dc2626', textAlign: 'right' }}>{fileUploadError}</div>}
 
         <button onClick={handleSubmit} disabled={submitting || !pickedPoint || !name.trim()} style={{ width: '100%', padding: '16px', border: 'none', borderRadius: 16, background: !submitting && pickedPoint && name.trim() ? 'linear-gradient(135deg, #0d9e6e, #0bba7e)' : '#e2e8f0', color: !submitting && pickedPoint && name.trim() ? '#fff' : '#94a3b8', fontSize: 16, fontWeight: 800, cursor: !submitting && pickedPoint && name.trim() ? 'pointer' : 'not-allowed', fontFamily: 'Heebo, sans-serif', boxShadow: !submitting && pickedPoint && name.trim() ? '0 8px 24px rgba(13,158,110,0.25)' : 'none' }}>
-          {submitting ? 'שולח...' : '📤 שלח לאישור — קבל 50 XP'}
+          {submitting ? 'שולח...' : 'שלח לאישור — קבל 50 XP'}
         </button>
       </div>
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>

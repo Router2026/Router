@@ -12,11 +12,16 @@ import { useMyRoutes, useDeleteRoute, tripKeys } from '../hooks/useTrips';
 import { googleMapsRouteUrl } from '../utils/routeSchedule';
 import { listSavedTrips } from '../utils/offlineTrips';
 import RecapReminder from '../components/RecapReminder';
+import {
+  Car, Clock, Download, Globe, Hand, Map as MapIcon, MapPin, Navigation, PenLine, Trash2,
+  TriangleAlert, Users,
+} from 'lucide-react';
+import IconText from '../components/IconText';
 
-const GROUP_ICONS: Record<string, string> = {
-  'משפחה עם ילדים': '👨‍👩‍👧‍👦', 'משפחה': '👨‍👩‍👧‍👦',
-  'חברים': '👥', 'יחיד': '🚶', 'זוג': '👫',
-  'solo': '🚶', 'couple': '👫', 'family': '👨‍👩‍👧‍👦', 'friends': '👥',
+const GROUP_LABELS: Record<string, string> = {
+  'משפחה עם ילדים': 'משפחה', 'משפחה': 'משפחה',
+  'חברים': 'חברים', 'יחיד': 'יחיד', 'זוג': 'זוג',
+  'solo': 'יחיד', 'couple': 'זוג', 'family': 'משפחה', 'friends': 'חברים',
 };
 
 const C = { ink: '#1a2e2a', muted: '#64748b', faint: '#94a3b8', line: '#e2e8f0', accent: '#0d9e6e', soft: '#f0fdf8', deep: '#065f46', purple: '#7c3aed' };
@@ -25,8 +30,8 @@ type Source = 'all' | 'agents' | 'manual';
 
 const CREATE_OPTIONS = [
   { path: '/TripPlanner', icon: '🤖', title: 'תכנון עם הסוכנים', desc: 'בוחרים אזור וסגנון, והסוכנים בונים יום שלם' },
-  { path: '/AgentPlanner', icon: '✍️', title: 'לכתוב במילים שלכם', desc: '"טיול קל עם ילדים בגליל עם מים, מחר מ-9"' },
-  { path: '/RouteGenerator', icon: '🗺️', title: 'לבנות בעצמי', desc: 'בוחרים מקומות על המפה ומסדרים מסלול' },
+  { path: '/AgentPlanner', icon: <PenLine size={24} />, title: 'לכתוב במילים שלכם', desc: '"טיול קל עם ילדים בגליל עם מים, מחר מ-9"' },
+  { path: '/RouteGenerator', icon: <MapIcon size={24} />, title: 'לבנות בעצמי', desc: 'בוחרים מקומות על המפה ומסדרים מסלול' },
 ] as const;
 
 /** Agent-planned routes carry a "why" or per-stop reasons (migration 0013). */
@@ -78,7 +83,7 @@ function TripCard({
   const km = Number(trip.total_distance_km);
 
   return (
-    <article style={{ background: '#fff', borderRadius: 20, overflow: 'hidden', boxShadow: '0 4px 16px rgba(0,0,0,0.06)', border: `1px solid ${confirming ? '#fecaca' : '#eef2f1'}`, display: 'flex', flexDirection: 'column' }}>
+    <article style={{ background: '#fff', borderRadius: 14, overflow: 'hidden', boxShadow: '0 4px 16px rgba(0,0,0,0.06)', border: `1px solid ${confirming ? '#fecaca' : '#eef2f1'}`, display: 'flex', flexDirection: 'column' }}>
       {/* Cover — the whole top opens the trip */}
       <button type="button" onClick={onOpen} aria-label={`פתח את ${trip.name}`}
         style={{ position: 'relative', height: 140, padding: 0, border: 'none', cursor: 'pointer', background: 'linear-gradient(160deg, #0d9e6e 0%, #34d399 100%)', display: 'block', width: '100%' }}>
@@ -91,18 +96,18 @@ function TripCard({
             ))}
           </div>
         )}
-        {images.length === 0 && <span aria-hidden="true" style={{ position: 'absolute', top: 18, left: 18, fontSize: 40, opacity: 0.35 }}>🗺️</span>}
+        {images.length === 0 && <span aria-hidden="true" style={{ position: 'absolute', top: 18, left: 18, opacity: 0.35, display: 'flex' }}><MapIcon size={40} color="#fff" strokeWidth={1.5} /></span>}
         <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(transparent 30%, rgba(0,0,0,0.65))' }} />
         <span style={{ position: 'absolute', top: 10, right: 10, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: '3px 9px', background: agents ? 'rgba(255,255,255,0.92)' : 'rgba(15,23,42,0.55)', color: agents ? C.deep : '#fff' }}>
-          {agents ? '🤖 תוכנן ע״י הסוכנים' : '✋ נבנה ידנית'}
+          {agents ? '🤖 תוכנן ע״י הסוכנים' : <IconText icon={Hand} size={11} gap={4}>נבנה ידנית</IconText>}
         </span>
         {trip.is_shared && (
           <span style={{ position: 'absolute', top: 10, left: 10, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: '3px 9px', background: 'rgba(124,58,237,0.92)', color: '#fff' }}>
-            👥 משותף איתי
+            <IconText icon={Users} size={11} gap={4}>משותף איתי</IconText>
           </span>
         )}
         <div style={{ position: 'absolute', bottom: 10, right: 12, left: 12, textAlign: 'right', direction: 'rtl' }}>
-          <div style={{ fontSize: 16, fontWeight: 900, color: '#fff', lineHeight: 1.25, textShadow: '0 1px 4px rgba(0,0,0,0.4)' }}>{trip.name}</div>
+          <div style={{ fontSize: 16, fontWeight: 800, color: '#fff', lineHeight: 1.25, textShadow: '0 1px 4px rgba(0,0,0,0.4)' }}>{trip.name}</div>
           <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.92)', marginTop: 3 }}>
             {[trip.region, savedLabel(trip.created_at)].filter(Boolean).join(' · ')}
           </div>
@@ -111,10 +116,10 @@ function TripCard({
 
       <div style={{ padding: '12px 14px 14px', direction: 'rtl', display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, fontSize: 12, color: C.muted, fontWeight: 600 }}>
-          <span>📍 {stops.length} עצירות</span>
-          {trip.total_duration_hours > 0 && <span>⏱ {trip.total_duration_hours} שעות</span>}
-          {Number.isFinite(km) && km > 0 && <span>🚗 {km.toFixed(km < 10 ? 1 : 0)} ק"מ</span>}
-          <span style={{ marginInlineStart: 'auto' }} aria-hidden="true">{GROUP_ICONS[trip.group_type ?? ''] ?? ''}</span>
+          <IconText icon={MapPin} size={13} gap={4}>{stops.length} עצירות</IconText>
+          {trip.total_duration_hours > 0 && <IconText icon={Clock} size={13} gap={4}>{trip.total_duration_hours} שעות</IconText>}
+          {Number.isFinite(km) && km > 0 && <IconText icon={Car} size={13} gap={4}>{km.toFixed(km < 10 ? 1 : 0)} ק"מ</IconText>}
+          {GROUP_LABELS[trip.group_type ?? ''] && <IconText icon={Users} size={13} gap={4} style={{ marginInlineStart: 'auto' }}>{GROUP_LABELS[trip.group_type ?? '']}</IconText>}
         </div>
 
         {names.length > 0 && (
@@ -136,21 +141,21 @@ function TripCard({
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 'auto' }}>
             <button type="button" onClick={onOpen} style={{ ...actionBtn, background: C.accent, borderColor: C.accent, color: '#fff' }}>פתח</button>
             {mapsUrl && (
-              <a href={mapsUrl} target="_blank" rel="noopener noreferrer" style={actionBtn}>🚗 נווט</a>
+              <a href={mapsUrl} target="_blank" rel="noopener noreferrer" style={actionBtn}><Navigation size={13} aria-hidden="true" /> נווט</a>
             )}
             <button type="button" onClick={onShare} disabled={sharing} title="שתף וקבל +15 XP"
               style={{ ...actionBtn, ...(shared ? { borderColor: C.accent, color: C.accent, background: C.soft } : {}) }}>
-              {sharing ? '⏳' : shared ? '✓' : <ShareIcon />} {shared ? 'שותף' : 'שתף'}
+              {sharing ? '…' : shared ? '✓' : <ShareIcon />} {shared ? 'שותף' : 'שתף'}
             </button>
             {/* Publishing and deleting belong to the owner; a joined member only plans along. */}
             {!trip.is_shared && (published ? (
               <span style={{ ...actionBtn, cursor: 'default', borderColor: C.purple, color: C.purple, background: '#faf5ff' }}>✓ ציבורי</span>
             ) : (
-              <button type="button" onClick={onPublish} title="פרסם לכולם וקבל +25 XP" style={{ ...actionBtn, borderColor: '#ddd6fe', color: C.purple }}>🌐 פרסם</button>
+              <button type="button" onClick={onPublish} title="פרסם לכולם וקבל +25 XP" style={{ ...actionBtn, borderColor: '#ddd6fe', color: C.purple }}><Globe size={13} aria-hidden="true" /> פרסם</button>
             ))}
             {!trip.is_shared && (
               <button type="button" onClick={onAskDelete} aria-label={`מחק את ${trip.name}`} title="מחיקה"
-                style={{ ...actionBtn, marginInlineStart: 'auto', padding: '0 10px' }}>🗑</button>
+                style={{ ...actionBtn, marginInlineStart: 'auto', padding: '0 10px' }}><Trash2 size={15} aria-hidden="true" /></button>
             )}
           </div>
         )}
@@ -161,7 +166,7 @@ function TripCard({
 
 function SkeletonCard() {
   return (
-    <div aria-hidden="true" style={{ background: '#fff', borderRadius: 20, overflow: 'hidden', boxShadow: '0 4px 16px rgba(0,0,0,0.06)' }}>
+    <div aria-hidden="true" style={{ background: '#fff', borderRadius: 14, overflow: 'hidden', boxShadow: '0 4px 16px rgba(0,0,0,0.06)' }}>
       <div className="mytrips-shimmer" style={{ height: 140 }} />
       <div style={{ padding: 14, display: 'grid', gap: 8 }}>
         <div className="mytrips-shimmer" style={{ height: 12, width: '60%', borderRadius: 6 }} />
@@ -302,7 +307,7 @@ export default function MyTrips() {
         <div style={{ background: 'linear-gradient(160deg, #0d9e6e 0%, #0bba7e 100%)', width: '100%' }}>
           <div style={{ maxWidth: 860, margin: '0 auto', padding: '40px 20px 56px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
             <div>
-              <h1 style={{ color: '#fff', fontSize: 24, fontWeight: 900, margin: 0 }}>המסלולים שלי</h1>
+              <h1 style={{ color: '#fff', fontSize: 24, fontWeight: 800, margin: 0 }}>המסלולים שלי</h1>
               <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13, margin: '4px 0 0' }}>
                 {trips.length > 0 ? `${trips.length} מסלולים שמורים${agentCount ? ` · ${agentCount} תוכננו ע״י הסוכנים` : ''}` : 'כל המסלולים שיצרת במקום אחד'}
               </p>
@@ -310,7 +315,7 @@ export default function MyTrips() {
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
               <button type="button" onClick={() => navigate('/plans')}
                 style={{ background: 'rgba(255,255,255,0.18)', border: '1.5px solid rgba(255,255,255,0.7)', borderRadius: 14, padding: '10px 14px', cursor: 'pointer', color: '#fff', fontSize: 14, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6, fontFamily: 'Heebo, sans-serif', flexShrink: 0 }}>
-                <span aria-hidden="true">👥</span> תכנון קבוצתי
+                <Users size={16} aria-hidden="true" /> תכנון קבוצתי
               </button>
               <button type="button" onClick={() => setShowCreate(true)}
                 style={{ background: '#fff', border: 'none', borderRadius: 14, padding: '10px 16px', cursor: 'pointer', color: C.accent, fontSize: 14, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6, fontFamily: 'Heebo, sans-serif', boxShadow: '0 4px 12px rgba(0,0,0,0.12)', flexShrink: 0 }}>
@@ -335,7 +340,7 @@ export default function MyTrips() {
               <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
                 <button type="button" style={chip(source === 'all')} onClick={() => setSource('all')}>הכל</button>
                 <button type="button" style={chip(source === 'agents')} onClick={() => setSource('agents')}>🤖 של הסוכנים</button>
-                <button type="button" style={chip(source === 'manual')} onClick={() => setSource('manual')}>✋ שבניתי</button>
+                <button type="button" style={chip(source === 'manual')} onClick={() => setSource('manual')}><IconText icon={Hand} size={12} gap={4}>שבניתי</IconText></button>
                 {regions.length > 1 && <span aria-hidden="true" style={{ width: 1, background: C.line, margin: '0 4px', flexShrink: 0 }} />}
                 {regions.length > 1 && regions.map(r => (
                   <button key={r} type="button" style={chip(region === r)} onClick={() => setRegion(region === r ? '' : r)}>{r}</button>
@@ -351,8 +356,8 @@ export default function MyTrips() {
           )}
 
           {isError && !isLoading && (
-            <div role="alert" style={{ background: '#fff', borderRadius: 20, padding: '40px 20px', textAlign: 'center', marginTop: 48, boxShadow: '0 4px 16px rgba(0,0,0,0.06)' }}>
-              <div style={{ fontSize: 40, marginBottom: 8 }}>😕</div>
+            <div role="alert" style={{ background: '#fff', borderRadius: 14, padding: '40px 20px', textAlign: 'center', marginTop: 48, boxShadow: '0 4px 16px rgba(0,0,0,0.06)' }}>
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><TriangleAlert size={36} color={C.faint} strokeWidth={1.6} aria-hidden="true" /></div>
               <div style={{ fontSize: 16, fontWeight: 800, color: C.ink, marginBottom: 12 }}>לא הצלחנו לטעון את המסלולים</div>
               <button type="button" onClick={() => refetch()} style={{ ...actionBtn, background: C.accent, borderColor: C.accent, color: '#fff', padding: '0 20px', minHeight: 40 }}>נסו שוב</button>
               <OfflineSavedList onOpen={id => navigate(`/TripDetail?id=${id}`)} />
@@ -394,20 +399,20 @@ export default function MyTrips() {
           )}
 
           {!isLoading && !isError && trips.length === 0 && (
-            <div style={{ background: '#fff', borderRadius: 24, padding: '36px 20px 24px', textAlign: 'center', marginTop: 48, boxShadow: '0 4px 16px rgba(0,0,0,0.06)' }}>
-              <div style={{ fontSize: 52, marginBottom: 12 }}>🗺️</div>
-              <div style={{ fontSize: 20, fontWeight: 900, color: C.ink, marginBottom: 6 }}>אין מסלולים עדיין</div>
+            <div style={{ background: '#fff', borderRadius: 16, padding: '36px 20px 24px', textAlign: 'center', marginTop: 48, boxShadow: '0 4px 16px rgba(0,0,0,0.06)' }}>
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}><MapIcon size={44} color={C.faint} strokeWidth={1.5} aria-hidden="true" /></div>
+              <div style={{ fontSize: 20, fontWeight: 800, color: C.ink, marginBottom: 6 }}>אין מסלולים עדיין</div>
               <div style={{ fontSize: 14, color: C.muted, marginBottom: 20 }}>בחרו איך להתחיל:</div>
               <div style={{ display: 'grid', gap: 10, textAlign: 'right' }}>
                 {CREATE_OPTIONS.map(o => (
                   <button key={o.path} type="button" onClick={() => navigate(o.path)}
                     style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px', borderRadius: 16, border: `1.5px solid ${C.line}`, background: '#fff', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', textAlign: 'right' }}>
-                    <span style={{ fontSize: 26 }} aria-hidden="true">{o.icon}</span>
+                    <span style={{ fontSize: 26, lineHeight: 1, display: 'flex', color: C.accent }} aria-hidden="true">{o.icon}</span>
                     <span style={{ flex: 1 }}>
                       <span style={{ display: 'block', fontSize: 15, fontWeight: 800, color: C.ink }}>{o.title}</span>
                       <span style={{ display: 'block', fontSize: 12, color: C.muted }}>{o.desc}</span>
                     </span>
-                    <span aria-hidden="true" style={{ color: C.accent, fontWeight: 900 }}>←</span>
+                    <span aria-hidden="true" style={{ color: C.accent, fontWeight: 800 }}>←</span>
                   </button>
                 ))}
               </div>
@@ -422,17 +427,17 @@ export default function MyTrips() {
           <button type="button" aria-label="סגור" onClick={() => setShowCreate(false)} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.45)', border: 'none', cursor: 'default', padding: 0 }} />
           <div style={{ position: 'relative', background: '#fff', borderRadius: '24px 24px 0 0', width: '100%', maxWidth: 520, padding: '18px 16px 28px', boxShadow: '0 -8px 40px rgba(0,0,0,0.18)' }}>
             <div style={{ width: 40, height: 4, borderRadius: 2, background: '#cbd5e1', margin: '0 auto 14px' }} />
-            <div style={{ fontSize: 17, fontWeight: 900, color: C.ink, marginBottom: 12 }}>איך תרצו לבנות את המסלול?</div>
+            <div style={{ fontSize: 17, fontWeight: 800, color: C.ink, marginBottom: 12 }}>איך תרצו לבנות את המסלול?</div>
             <div style={{ display: 'grid', gap: 10 }}>
               {CREATE_OPTIONS.map(o => (
                 <button key={o.path} type="button" onClick={() => { setShowCreate(false); navigate(o.path); }}
                   style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px', borderRadius: 16, border: `1.5px solid ${C.line}`, background: '#fff', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', textAlign: 'right' }}>
-                  <span style={{ fontSize: 26 }} aria-hidden="true">{o.icon}</span>
+                  <span style={{ fontSize: 26, lineHeight: 1, display: 'flex', color: C.accent }} aria-hidden="true">{o.icon}</span>
                   <span style={{ flex: 1 }}>
                     <span style={{ display: 'block', fontSize: 15, fontWeight: 800, color: C.ink }}>{o.title}</span>
                     <span style={{ display: 'block', fontSize: 12, color: C.muted }}>{o.desc}</span>
                   </span>
-                  <span aria-hidden="true" style={{ color: C.accent, fontWeight: 900 }}>←</span>
+                  <span aria-hidden="true" style={{ color: C.accent, fontWeight: 800 }}>←</span>
                 </button>
               ))}
             </div>
@@ -444,19 +449,19 @@ export default function MyTrips() {
       {showPublishModal && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', direction: 'rtl', padding: 16 }}>
           <button type="button" aria-label="סגור" onClick={() => setShowPublishModal(null)} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.6)', border: 'none', cursor: 'default', padding: 0 }} />
-          <div style={{ background: '#fff', borderRadius: 24, width: '100%', maxWidth: 500, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 24px 64px rgba(0,0,0,0.25)', position: 'relative', zIndex: 1 }}>
+          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 500, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 24px 64px rgba(0,0,0,0.25)', position: 'relative', zIndex: 1 }}>
             <div style={{ padding: '20px 22px 16px', borderBottom: '1px solid #f1f5f9', position: 'sticky', top: 0, background: '#fff', zIndex: 10, borderRadius: '24px 24px 0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
-                <div style={{ fontWeight: 900, fontSize: 18, color: '#0f172a' }}>🌐 פרסם מסלול ציבורי</div>
+                <div style={{ fontWeight: 800, fontSize: 18, color: '#0f172a' }}>פרסם מסלול ציבורי</div>
                 <div style={{ fontSize: 12, color: C.faint, marginTop: 3 }}>יוצג בעמוד המסלולים + תקבל +25 XP</div>
               </div>
               <button type="button" onClick={() => setShowPublishModal(null)} aria-label="סגור" style={{ border: 'none', background: '#f1f5f9', borderRadius: '50%', width: 34, height: 34, cursor: 'pointer', fontSize: 18, color: C.muted, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>×</button>
             </div>
             <div style={{ padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
               {([
-                ['mytrips-pub-desc', '📝 תיאור המסלול', publishDesc, setPublishDesc, 3, 'מה מיוחד במסלול? למי הוא מתאים? מה הייתם ממליצים?'],
-                ['mytrips-pub-poi', '✨ נקודות עניין', publishPOI, setPublishPOI, 2, 'מפל, תצפית, עץ עתיק — מה כדאי לשים לב?'],
-                ['mytrips-pub-stops', '🛑 עצירות מומלצות', publishStops, setPublishStops, 2, 'היכן מומלץ לעצור ולהתעכב?'],
+                ['mytrips-pub-desc', 'תיאור המסלול', publishDesc, setPublishDesc, 3, 'מה מיוחד במסלול? למי הוא מתאים? מה הייתם ממליצים?'],
+                ['mytrips-pub-poi', 'נקודות עניין', publishPOI, setPublishPOI, 2, 'מפל, תצפית, עץ עתיק — מה כדאי לשים לב?'],
+                ['mytrips-pub-stops', 'עצירות מומלצות', publishStops, setPublishStops, 2, 'היכן מומלץ לעצור ולהתעכב?'],
               ] as const).map(([htmlId, label, value, setValue, rows, placeholder]) => (
                 <div key={htmlId}>
                   <label htmlFor={htmlId} style={{ fontWeight: 700, fontSize: 13, color: '#374151', display: 'block', marginBottom: 6 }}>{label}</label>
@@ -471,7 +476,7 @@ export default function MyTrips() {
                   style={{ flex: 1, padding: '12px', borderRadius: 13, border: `1.5px solid ${C.line}`, background: '#fff', color: C.muted, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 14 }}>ביטול</button>
                 <button type="button" onClick={() => handlePublish(showPublishModal)} disabled={!!publishingId}
                   style={{ flex: 2, padding: '12px', borderRadius: 13, border: 'none', background: publishingId ? C.faint : 'linear-gradient(135deg,#7c3aed,#6d28d9)', color: '#fff', fontWeight: 800, cursor: publishingId ? 'default' : 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 14 }}>
-                  {publishingId ? '⏳ מפרסם...' : '🌐 פרסם + קבל 25 XP'}
+                  {publishingId ? 'מפרסם...' : 'פרסם + קבל 25 XP'}
                 </button>
               </div>
             </div>
@@ -488,7 +493,7 @@ function OfflineSavedList({ onOpen }: Readonly<{ onOpen: (id: string) => void }>
   if (saved.length === 0) return null;
   return (
     <div style={{ marginTop: 24, textAlign: 'right' }}>
-      <div style={{ fontSize: 14, fontWeight: 800, color: C.deep, marginBottom: 10 }}>📥 שמורים במכשיר – נפתחים גם בלי קליטה</div>
+      <div style={{ fontSize: 14, fontWeight: 800, color: C.deep, marginBottom: 10 }}><IconText icon={Download} size={15}>שמורים במכשיר – נפתחים גם בלי קליטה</IconText></div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {saved.map(({ trip }) => (
           <button key={trip.id} type="button" onClick={() => onOpen(trip.id)}

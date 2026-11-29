@@ -17,6 +17,7 @@ import { streamSmartBuild, type AgentStepEvent } from '../api';
 import { useAgentRun } from '../hooks/useAgentRun';
 import { SMART_BUILD_AGENTS } from '../utils/agents';
 import RouteGeneratingOverlay from './RouteGeneratingOverlay';
+import Glyph from './Glyph';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -326,8 +327,8 @@ function GpsPanel({
     <>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <div style={{ width: 40, height: 40, borderRadius: '50%', flexShrink: 0, background: geoState === 'success' ? '#f0fdf8' : '#f8fafc', border: `2px solid ${gpsBorderColor}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          {geoState === 'loading' && <span style={{ fontSize: 18 }}>⏳</span>}
-          {geoState === 'success' && <span style={{ fontSize: 18 }}>📍</span>}
+          {geoState === 'loading' && <span style={{ fontSize: 18 }}><Glyph e="⏳" /></span>}
+          {geoState === 'success' && <span style={{ fontSize: 18 }}><Glyph e="📍" /></span>}
           {geoState !== 'loading' && geoState !== 'success' && (
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" />
@@ -346,7 +347,7 @@ function GpsPanel({
         )}
       </div>
       {geoState === 'error' && (
-        <div style={{ marginTop: 10, padding: '8px 12px', borderRadius: 10, background: '#fef2f2', fontSize: 12, color: '#dc2626' }}>⚠️ {errorMsg}</div>
+        <div style={{ marginTop: 10, padding: '8px 12px', borderRadius: 10, background: '#fef2f2', fontSize: 12, color: '#dc2626' }}><Glyph e="⚠️" /> {errorMsg}</div>
       )}
     </>
   );
@@ -372,16 +373,16 @@ function CustomPanel({
       <div style={{ display: 'flex', gap: 8 }}>
         <input type="text" value={custom.customInput} onChange={e => { custom.setCustomInput(e.target.value); custom.setCustomError(''); }} onKeyDown={e => e.key === 'Enter' && custom.submit()} placeholder="תל אביב, מצפה רמון, https://maps.google.com/..." dir="rtl" style={{ flex: 1, padding: '9px 12px', borderRadius: 10, border: `1.5px solid ${inputBorderColor}`, fontSize: 13, fontFamily: 'Heebo, sans-serif', color: '#1a2e2a', outline: 'none', background: '#f8fafc' }} />
         <button onClick={custom.submit} disabled={submitDisabled} style={{ padding: '9px 16px', border: 'none', borderRadius: 10, background: submitBg, color: submitColor, fontSize: 12, fontWeight: 700, cursor: submitCursor, fontFamily: 'Heebo, sans-serif', flexShrink: 0, minWidth: 56 }}>
-          {custom.geocoding ? '⏳' : 'חפש'}
+          {custom.geocoding ? <Glyph e="⏳" /> : 'חפש'}
         </button>
       </div>
-      {custom.customError && <div style={{ marginTop: 8, fontSize: 11, color: '#dc2626' }}>⚠️ {custom.customError}</div>}
+      {custom.customError && <div style={{ marginTop: 8, fontSize: 11, color: '#dc2626' }}><Glyph e="⚠️" /> {custom.customError}</div>}
       {custom.candidates.length > 0 && (
         <div style={{ marginTop: 10, borderRadius: 12, overflow: 'hidden', border: '1.5px solid #e2e8f0' }}>
           <div style={{ fontSize: 11, color: '#64748b', padding: '7px 12px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', fontWeight: 700 }}>נמצאו מספר תוצאות — בחר את המיקום הנכון:</div>
           {custom.candidates.map((cand, i) => (
             <button key={`${cand.lat},${cand.lng}`} onClick={() => custom.applyLocation(cand)} style={{ width: '100%', display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 12px', border: 'none', borderBottom: i < custom.candidates.length - 1 ? '1px solid #f1f5f9' : 'none', background: '#fff', cursor: 'pointer', textAlign: 'right', fontFamily: 'Heebo, sans-serif', transition: 'background 0.12s' }} onMouseEnter={e => (e.currentTarget.style.background = '#f0fdf8')} onMouseLeave={e => (e.currentTarget.style.background = '#fff')}>
-              <span style={{ fontSize: 14, flexShrink: 0, marginTop: 1 }}>📍</span>
+              <span style={{ fontSize: 14, flexShrink: 0, marginTop: 1 }}><Glyph e="📍" /></span>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 12, fontWeight: 700, color: '#1a2e2a', marginBottom: 2, direction: 'rtl' }}>{cand.display_name.split(',')[0]}</div>
                 <div style={{ fontSize: 10, color: '#94a3b8', direction: 'rtl', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cand.display_name}</div>
@@ -391,7 +392,7 @@ function CustomPanel({
         </div>
       )}
       {custom.customSuccess && location && (
-        <div style={{ marginTop: 8, fontSize: 11, color: '#0d9e6e', display: 'flex', alignItems: 'center', gap: 4 }}>✅ מיקום נקבע: {location.lat.toFixed(5)}, {location.lng.toFixed(5)}</div>
+        <div style={{ marginTop: 8, fontSize: 11, color: '#0d9e6e', display: 'flex', alignItems: 'center', gap: 4 }}>מיקום נקבע: {location.lat.toFixed(5)}, {location.lng.toFixed(5)}</div>
       )}
     </div>
   );
@@ -418,8 +419,8 @@ function LocationStartPoint({
 
       <div style={{ display: 'flex', gap: 6, marginBottom: 12, background: '#f1f5f9', borderRadius: 12, padding: 4 }}>
         {([
-          { id: 'gps' as LocationMode, label: '📡 מיקום נוכחי (GPS)' },
-          { id: 'custom' as LocationMode, label: '🔍 חיפוש מיקום' },
+          { id: 'gps' as LocationMode, label: 'מיקום נוכחי (GPS)' },
+          { id: 'custom' as LocationMode, label: 'חיפוש מיקום' },
         ] as const).map(opt => (
           <button key={opt.id} onClick={() => switchMode(opt.id)} style={{ flex: 1, padding: '7px 8px', border: 'none', borderRadius: 9, background: mode === opt.id ? '#fff' : 'transparent', color: mode === opt.id ? '#0d9e6e' : '#64748b', fontSize: 11, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', boxShadow: mode === opt.id ? '0 1px 6px rgba(0,0,0,0.08)' : 'none', transition: 'all 0.15s' }}>
             {opt.label}
@@ -460,10 +461,10 @@ function StrategyCards({
             <button key={s.id} onClick={() => !s.comingSoon && onSelect(s.id)} disabled={s.comingSoon} style={{ flex: 1, padding: '14px 12px', borderRadius: 18, cursor: s.comingSoon ? 'not-allowed' : 'pointer', border: `2px solid ${active ? '#0d9e6e' : '#e2e8f0'}`, background: active ? '#f0fdf8' : '#fff', textAlign: 'right', transition: 'all 0.18s', boxShadow: active ? '0 4px 16px rgba(13,158,110,0.15)' : 'none', position: 'relative', overflow: 'hidden', opacity: s.comingSoon ? 0.75 : 1 }}>
               {s.comingSoon && <div style={{ position: 'absolute', top: 12, left: -26, background: '#ef4444', color: '#fff', padding: '4px 30px', transform: 'rotate(-45deg)', fontSize: 11, fontWeight: 800, boxShadow: '0 2px 4px rgba(0,0,0,0.2)', zIndex: 10, letterSpacing: '0.05em' }}>בקרוב</div>}
               <div style={{ fontSize: 26, marginBottom: 6 }}>{s.icon}</div>
-              <div style={{ fontSize: 13, fontWeight: 900, color: active ? '#0d9e6e' : '#1a2e2a', marginBottom: 3 }}>{s.label}</div>
+              <div style={{ fontSize: 13, fontWeight: 800, color: active ? '#0d9e6e' : '#1a2e2a', marginBottom: 3 }}>{s.label}</div>
               <div style={{ fontSize: 11, fontWeight: 700, color: active ? '#0d9e6e' : '#64748b', marginBottom: 6 }}>{s.description}</div>
               <div style={{ fontSize: 10, color: '#94a3b8', lineHeight: 1.5 }}>{s.detail}</div>
-              {active && <div style={{ marginTop: 8, padding: '3px 10px', borderRadius: 20, background: '#0d9e6e', color: '#fff', fontSize: 10, fontWeight: 800, display: 'inline-block' }}>✓ נבחר</div>}
+              {active && <div style={{ marginTop: 8, padding: '3px 10px', borderRadius: 16, background: '#0d9e6e', color: '#fff', fontSize: 10, fontWeight: 800, display: 'inline-block' }}>✓ נבחר</div>}
             </button>
           );
         })}
@@ -538,7 +539,7 @@ function Step1Content({
         ))}
       </div>
       <div style={{ fontSize: 11, color: '#94a3b8', textAlign: 'center', marginBottom: 14 }}>גרור כדי לשנות סדר · לחץ על × כדי להסיר</div>
-      <button onClick={onNext} disabled={count < 2} style={{ width: '100%', padding: '15px', border: 'none', borderRadius: 18, background: count >= 2 ? 'linear-gradient(135deg, #0d9e6e, #0bba7e)' : '#e2e8f0', color: count >= 2 ? '#fff' : '#94a3b8', fontSize: 15, fontWeight: 900, cursor: count >= 2 ? 'pointer' : 'not-allowed', fontFamily: 'Heebo, sans-serif', boxShadow: count >= 2 ? '0 6px 20px rgba(13,158,110,0.22)' : 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 24 }}>
+      <button onClick={onNext} disabled={count < 2} style={{ width: '100%', padding: '15px', border: 'none', borderRadius: 18, background: count >= 2 ? 'linear-gradient(135deg, #0d9e6e, #0bba7e)' : '#e2e8f0', color: count >= 2 ? '#fff' : '#94a3b8', fontSize: 15, fontWeight: 800, cursor: count >= 2 ? 'pointer' : 'not-allowed', fontFamily: 'Heebo, sans-serif', boxShadow: count >= 2 ? '0 6px 20px rgba(13,158,110,0.22)' : 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 24 }}>
         {count >= 2 ? <>בחר אסטרטגיית בנייה <span style={{ marginRight: 8 }}>←</span></> : 'הוסף לפחות 2 מיקומים כדי להמשיך'}
       </button>
     </>
@@ -564,9 +565,9 @@ function Step2Content({
   const buildLabel = buildMode === 'smart' ? '🤖' : '📍';
   let buildButtonContent: React.ReactNode;
   if (isGenerating) {
-    buildButtonContent = <><span style={{ fontSize: 18 }}>⏳</span>{buildMode === 'smart' ? 'מערכת ה-AI מתכננת את המסלול שלך...' : 'מייעל מסלול...'}</>;
+    buildButtonContent = <><span style={{ fontSize: 18 }}><Glyph e="⏳" /></span>{buildMode === 'smart' ? 'מערכת ה-AI מתכננת את המסלול שלך...' : 'מייעל מסלול...'}</>;
   } else if (userLocation === null) {
-    buildButtonContent = <>📍 זהה מיקום כדי להמשיך</>;
+    buildButtonContent = <>זהה מיקום כדי להמשיך</>;
   } else if (buildMode === null) {
     buildButtonContent = <>בחר אסטרטגיה למעלה</>;
   } else {
@@ -578,9 +579,9 @@ function Step2Content({
       <LocationStartPoint location={userLocation} onDetected={onDetected} />
       <StrategyCards selected={buildMode} onSelect={onSelectMode} />
       {generationError && (
-        <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 12, padding: '10px 14px', marginBottom: 12, fontSize: 13, color: '#dc2626' }}>⚠️ {generationError}</div>
+        <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 12, padding: '10px 14px', marginBottom: 12, fontSize: 13, color: '#dc2626' }}><Glyph e="⚠️" /> {generationError}</div>
       )}
-      <button onClick={onBuild} disabled={!canBuild} style={{ width: '100%', padding: '16px', border: 'none', borderRadius: 18, background: canBuild ? 'linear-gradient(135deg, #0d9e6e, #0bba7e)' : '#e2e8f0', color: canBuild ? '#fff' : '#94a3b8', fontSize: 16, fontWeight: 900, cursor: canBuild ? 'pointer' : 'not-allowed', fontFamily: 'Heebo, sans-serif', boxShadow: canBuild ? '0 6px 24px rgba(13,158,110,0.25)' : 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, transition: 'all 0.2s', marginBottom: 24 }}>
+      <button onClick={onBuild} disabled={!canBuild} style={{ width: '100%', padding: '16px', border: 'none', borderRadius: 18, background: canBuild ? 'linear-gradient(135deg, #0d9e6e, #0bba7e)' : '#e2e8f0', color: canBuild ? '#fff' : '#94a3b8', fontSize: 16, fontWeight: 800, cursor: canBuild ? 'pointer' : 'not-allowed', fontFamily: 'Heebo, sans-serif', boxShadow: canBuild ? '0 6px 24px rgba(13,158,110,0.25)' : 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, transition: 'all 0.2s', marginBottom: 24 }}>
         {buildButtonContent}
       </button>
     </>
@@ -661,7 +662,7 @@ export default function TripBucketSheet() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ fontSize: 20 }}>🎒</span>
             <div>
-              <div style={{ fontWeight: 900, fontSize: 16, color: '#1a2e2a' }}>סל המסלול</div>
+              <div style={{ fontWeight: 800, fontSize: 16, color: '#1a2e2a' }}>סל המסלול</div>
               <div style={{ fontSize: 11, color: '#94a3b8' }}>{count === 1 ? 'מיקום 1 נשמר' : `${count} מיקומים נשמרו`}</div>
             </div>
           </div>

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
+import Glyph from '../components/Glyph';
 
 type Status = 'loading' | 'success' | 'expired' | 'invalid' | 'no_token';
 
@@ -47,8 +48,8 @@ export default function VerifyEmail() {
 
   const card = (icon: string, title: string, body: React.ReactNode) => (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#f0f4f3', gap: 16, direction: 'rtl', padding: 24 }}>
-      <div style={{ fontSize: 64 }}>{icon}</div>
-      <div style={{ fontSize: 22, fontWeight: 900, color: '#1a2e2a', textAlign: 'center' }}>{title}</div>
+      <div style={{ fontSize: 64 }}><Glyph e={icon} /></div>
+      <div style={{ fontSize: 22, fontWeight: 800, color: '#1a2e2a', textAlign: 'center' }}>{title}</div>
       {body}
     </div>
   );

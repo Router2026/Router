@@ -32,9 +32,9 @@ export default function TripExportButtons({ trip }: Readonly<{ trip: Trip }>) {
     <div style={{ marginTop: 12 }}>
       <div style={{ display: 'flex', gap: 8 }}>
         {hasCoords && (
-          <button type="button" onClick={exportGpx} style={btn} title="ייצוא למפות ניווט וטיולים">🗺️ ייצוא GPX</button>
+          <button type="button" onClick={exportGpx} style={btn} title="ייצוא למפות ניווט וטיולים">ייצוא GPX</button>
         )}
-        <button type="button" onClick={() => setPickingDate(v => !v)} aria-expanded={pickingDate} style={btn}>📅 הוספה ליומן</button>
+        <button type="button" onClick={() => setPickingDate(v => !v)} aria-expanded={pickingDate} style={btn}>הוספה ליומן</button>
       </div>
       {pickingDate && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, background: '#f8fafc', borderRadius: 14, padding: '10px 12px', direction: 'rtl' }}>

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
+import Glyph from '../components/Glyph';
 
 async function submitReset(
   accessToken: string,
@@ -64,8 +65,8 @@ export default function ResetPassword() {
   if (!accessToken || !refreshToken) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#f0f4f3', gap: 16, direction: 'rtl' }}>
-        <div style={{ fontSize: 64 }}>❌</div>
-        <div style={{ fontSize: 20, fontWeight: 900, color: '#1a2e2a' }}>קישור לא תקין</div>
+        <div style={{ fontSize: 64 }}><Glyph e="❌" /></div>
+        <div style={{ fontSize: 20, fontWeight: 800, color: '#1a2e2a' }}>קישור לא תקין</div>
         <button onClick={() => navigate('/ForgotPassword')} style={{ padding: '12px 24px', background: '#0d9e6e', color: '#fff', border: 'none', borderRadius: 12, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
           בקש קישור חדש
         </button>
@@ -76,8 +77,8 @@ export default function ResetPassword() {
   if (success) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#f0f4f3', gap: 16, direction: 'rtl' }}>
-        <div style={{ fontSize: 64 }}>✅</div>
-        <div style={{ fontSize: 22, fontWeight: 900, color: '#0d9e6e' }}>הסיסמה עודכנה!</div>
+        <div style={{ fontSize: 64 }}><Glyph e="✅" /></div>
+        <div style={{ fontSize: 22, fontWeight: 800, color: '#0d9e6e' }}>הסיסמה עודכנה!</div>
         <div style={{ color: '#64748b' }}>מועבר לדף הבית...</div>
       </div>
     );
@@ -99,13 +100,13 @@ export default function ResetPassword() {
   return (
     <div style={{ background: '#f0f4f3', minHeight: '100vh', direction: 'rtl' }}>
       <div style={{ background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)', padding: '40px 24px 56px', textAlign: 'center' }}>
-        <div style={{ fontSize: 44, marginBottom: 8 }}>🔑</div>
-        <div style={{ fontSize: 24, fontWeight: 900, color: '#fff' }}>איפוס סיסמה</div>
+        <div style={{ fontSize: 44, marginBottom: 8 }}><Glyph e="🔑" /></div>
+        <div style={{ fontSize: 24, fontWeight: 800, color: '#fff' }}>איפוס סיסמה</div>
         <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.7)', marginTop: 6 }}>בחר סיסמה חדשה לחשבון שלך</div>
       </div>
 
       <div style={{ maxWidth: 420, margin: '-28px auto 0', padding: '0 20px 100px', position: 'relative', zIndex: 10 }}>
-        <div style={{ background: '#fff', borderRadius: 24, boxShadow: '0 8px 40px rgba(0,0,0,0.1)', padding: '28px 24px 24px' }}>
+        <div style={{ background: '#fff', borderRadius: 16, boxShadow: '0 8px 40px rgba(0,0,0,0.1)', padding: '28px 24px 24px' }}>
 
           <div style={{ marginBottom: 4 }}>
             <label htmlFor="rp-new-password" style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#64748b', textAlign: 'right', marginBottom: 6 }}>סיסמה חדשה *</label>
@@ -131,20 +132,20 @@ export default function ResetPassword() {
                 type={showPass ? 'text' : 'password'}
                 style={{ ...inputBase, paddingRight: 44, borderColor: confirmBorderColor }}
               />
-              {confirm && <div style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 16 }}>{confirm === password ? '✅' : '❌'}</div>}
+              {confirm && <div style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 16 }}>{confirm === password ? <Glyph e="✅" /> : <Glyph e="❌" />}</div>}
             </div>
             {confirm && confirm !== password && <div style={{ fontSize: 11, color: '#ef4444', textAlign: 'right', marginTop: 4 }}>הסיסמאות אינן תואמות</div>}
           </div>
 
           {error && (
             <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 12, padding: '12px 16px', color: '#dc2626', fontSize: 13, fontWeight: 600, marginBottom: 16, textAlign: 'center' }}>
-              ⚠️ {error}
+              <Glyph e="⚠️" /> {error}
             </div>
           )}
 
           <button onClick={handleSubmit} disabled={loading}
-            style={{ width: '100%', padding: '16px', border: 'none', borderRadius: 16, background: loading ? '#e2e8f0' : 'linear-gradient(135deg, #0f172a, #1e293b)', color: loading ? '#94a3b8' : '#fff', fontSize: 16, fontWeight: 900, cursor: loading ? 'not-allowed' : 'pointer', fontFamily: 'Heebo, sans-serif', transition: 'all 0.2s' }}>
-            {loading ? 'מעדכן...' : '🔑 עדכן סיסמה'}
+            style={{ width: '100%', padding: '16px', border: 'none', borderRadius: 16, background: loading ? '#e2e8f0' : 'linear-gradient(135deg, #0f172a, #1e293b)', color: loading ? '#94a3b8' : '#fff', fontSize: 16, fontWeight: 800, cursor: loading ? 'not-allowed' : 'pointer', fontFamily: 'Heebo, sans-serif', transition: 'all 0.2s' }}>
+            {loading ? 'מעדכן...' : 'עדכן סיסמה'}
           </button>
         </div>
       </div>

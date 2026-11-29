@@ -6,8 +6,9 @@
 import { useState } from 'react';
 import RouteMap from './RouteMap';
 import { googleMapsRouteUrl, type Schedule } from '../utils/routeSchedule';
+import Glyph from './Glyph';
 
-export const TRIP_TYPES = [['יחיד', '🚶 יחיד'], ['זוג', '👫 זוג'], ['משפחה', '👨‍👩‍👧‍👦 משפחה'], ['חברים', '👥 חברים']] as const;
+export const TRIP_TYPES = [['יחיד', 'יחיד'], ['זוג', 'זוג'], ['משפחה', 'משפחה'], ['חברים', 'חברים']] as const;
 export const TRIP_STYLES = ['טבע', 'היסטוריה', 'מים', 'נוף', 'מסלולים', 'חופים', 'גיאולוגיה', 'יין ואוכל'] as const;
 export const TRIP_DIFFICULTIES = [['קל - משפחות', '#16a34a'], ['בינוני', '#d97706'], ['קשה', '#dc2626'], ['מאתגר', '#7c3aed']] as const;
 
@@ -18,12 +19,12 @@ export interface RouteDetails {
 }
 
 const C = { ink: '#1a2e2a', muted: '#64748b', faint: '#94a3b8', line: '#e2e8f0', accent: '#0d9e6e', soft: '#f0fdf8', deep: '#065f46' };
-const card: React.CSSProperties = { background: '#fff', borderRadius: 20, padding: '16px', marginBottom: 14, boxShadow: '0 2px 10px rgba(0,0,0,0.05)', direction: 'rtl' };
+const card: React.CSSProperties = { background: '#fff', borderRadius: 16, padding: '16px', marginBottom: 14, boxShadow: '0 2px 10px rgba(0,0,0,0.05)', direction: 'rtl' };
 
 function Chip({ active, color = C.accent, onClick, children }: Readonly<{ active: boolean; color?: string; onClick: () => void; children: React.ReactNode }>) {
   return (
     <button type="button" onClick={onClick} aria-pressed={active}
-      style={{ padding: '6px 14px', borderRadius: 20, border: `2px solid ${active ? color : C.line}`, background: active ? `${color}15` : '#fff', color: active ? color : C.muted, fontFamily: 'Heebo, sans-serif', fontWeight: active ? 700 : 500, fontSize: 12, cursor: 'pointer' }}>
+      style={{ padding: '6px 14px', borderRadius: 16, border: `2px solid ${active ? color : C.line}`, background: active ? `${color}15` : '#fff', color: active ? color : C.muted, fontFamily: 'Heebo, sans-serif', fontWeight: active ? 700 : 500, fontSize: 12, cursor: 'pointer' }}>
       {children}
     </button>
   );
@@ -62,7 +63,7 @@ export default function RouteReview({
       <div style={{ ...card, paddingBottom: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
           <span style={{ fontSize: 11, fontWeight: 800, borderRadius: 999, padding: '3px 10px', background: schedule.planned ? C.soft : '#f1f5f9', color: schedule.planned ? C.deep : C.muted }}>
-            {schedule.planned ? '🤖 תוכנן ע״י הסוכנים' : '✋ מסלול שבנית · זמנים משוערים'}
+            {schedule.planned ? '🤖 תוכנן ע״י הסוכנים' : 'מסלול שבנית · זמנים משוערים'}
           </span>
           {onEdit && (
             <button type="button" onClick={onEdit} style={{ background: 'none', border: 'none', color: C.accent, fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
@@ -72,7 +73,7 @@ export default function RouteReview({
         </div>
         <label htmlFor="route-name" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>שם המסלול</label>
         <input id="route-name" value={routeName} onChange={e => onRouteName(e.target.value)} placeholder="שם המסלול..."
-          style={{ width: '100%', border: 'none', borderBottom: `2px dashed ${C.line}`, outline: 'none', fontSize: 19, fontWeight: 900, color: C.ink, textAlign: 'right', fontFamily: 'Heebo, sans-serif', background: 'transparent', padding: '4px 0', boxSizing: 'border-box' }} />
+          style={{ width: '100%', border: 'none', borderBottom: `2px dashed ${C.line}`, outline: 'none', fontSize: 19, fontWeight: 800, color: C.ink, textAlign: 'right', fontFamily: 'Heebo, sans-serif', background: 'transparent', padding: '4px 0', boxSizing: 'border-box' }} />
         {overview && <p style={{ fontSize: 14, color: '#334155', lineHeight: 1.7, margin: '10px 0 0' }}>{overview}</p>}
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', textAlign: 'center', marginTop: 14, gap: 4 }}>
@@ -83,7 +84,7 @@ export default function RouteReview({
             [distanceKm.toFixed(1), 'ק"מ'],
           ].map(([v, l]) => (
             <div key={l}>
-              <bdi dir="ltr" style={{ display: 'block', fontSize: 16, fontWeight: 900, color: C.accent, fontVariantNumeric: 'tabular-nums' }}>{v}</bdi>
+              <bdi dir="ltr" style={{ display: 'block', fontSize: 16, fontWeight: 800, color: C.accent, fontVariantNumeric: 'tabular-nums' }}>{v}</bdi>
               <div style={{ fontSize: 11, color: C.faint }}>{l}</div>
             </div>
           ))}
@@ -93,14 +94,14 @@ export default function RouteReview({
       {/* Why */}
       {why && (
         <div style={{ ...card, background: C.soft, border: '1px solid #bbf7d0' }}>
-          <div style={{ fontSize: 13, fontWeight: 900, color: C.deep, marginBottom: 4 }}>🧭 למה בניתי את המסלול ככה</div>
+          <div style={{ fontSize: 13, fontWeight: 800, color: C.deep, marginBottom: 4 }}>למה בניתי את המסלול ככה</div>
           <div style={{ fontSize: 14, color: C.deep, lineHeight: 1.7 }}>{why}</div>
         </div>
       )}
 
       {warnings.length > 0 && (
         <div role="note" style={{ ...card, background: '#fffbeb', border: '1px solid #fde68a' }}>
-          <div style={{ fontSize: 13, fontWeight: 900, color: '#92400e', marginBottom: 6 }}>⚠️ שימו לב</div>
+          <div style={{ fontSize: 13, fontWeight: 800, color: '#92400e', marginBottom: 6 }}>שימו לב</div>
           <ul style={{ margin: 0, paddingInlineStart: 18, display: 'grid', gap: 4 }}>
             {warnings.map(w => <li key={w} style={{ fontSize: 13, color: '#92400e', lineHeight: 1.5 }}>{w}</li>)}
           </ul>
@@ -120,7 +121,7 @@ export default function RouteReview({
 
       {/* Timeline */}
       <div style={card}>
-        <div style={{ fontSize: 15, fontWeight: 900, color: C.ink, marginBottom: 12 }}>לוח הזמנים</div>
+        <div style={{ fontSize: 15, fontWeight: 800, color: C.ink, marginBottom: 12 }}>לוח הזמנים</div>
         {start && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6, fontSize: 13, fontWeight: 700, color: '#2563eb' }}>
             <span aria-hidden="true" style={{ width: 14, height: 14, borderRadius: 7, background: '#2563eb', border: '3px solid #dbeafe' }} />
@@ -133,11 +134,11 @@ export default function RouteReview({
             return (
               <li key={s.poi.id}>
                 {(i > 0 || start) && s.driveMinutesFromPrev > 0 && (
-                  <div style={{ fontSize: 12, color: C.faint, padding: '4px 30px 6px 0' }}>🚗 {s.driveMinutesFromPrev} דק' נסיעה</div>
+                  <div style={{ fontSize: 12, color: C.faint, padding: '4px 30px 6px 0' }}><Glyph e="🚗" /> {s.driveMinutesFromPrev} דק' נסיעה</div>
                 )}
                 <div role="button" tabIndex={0} onClick={() => setActiveId(s.poi.id)} onKeyDown={e => { if (e.key === 'Enter') setActiveId(s.poi.id); }}
                   style={{ display: 'flex', gap: 12, padding: 10, borderRadius: 14, cursor: 'pointer', background: active ? C.soft : 'transparent', outline: active ? `2px solid ${C.accent}` : 'none' }}>
-                  <div style={{ width: 28, height: 28, borderRadius: '50%', background: C.accent, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 900, flexShrink: 0 }}>{i + 1}</div>
+                  <div style={{ width: 28, height: 28, borderRadius: '50%', background: C.accent, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 800, flexShrink: 0 }}>{i + 1}</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline' }}>
                       <span style={{ fontSize: 15, fontWeight: 800, color: C.ink }}>{s.poi.name}</span>
@@ -146,8 +147,8 @@ export default function RouteReview({
                     <div style={{ fontSize: 11, color: C.faint, marginTop: 1 }}>
                       {[s.poi.category, s.slotLabel, `${s.durationMinutes} דק'`].filter(Boolean).join(' · ')}
                     </div>
-                    {s.reason && <div style={{ marginTop: 6, fontSize: 12.5, color: C.deep, background: C.soft, borderRadius: 10, padding: '5px 9px', lineHeight: 1.5 }}>🧭 {s.reason}</div>}
-                    {s.tip && <div style={{ marginTop: 5, fontSize: 12.5, color: '#92400e', background: '#fffbeb', borderRadius: 10, padding: '5px 9px', lineHeight: 1.5 }}>💡 {s.tip}</div>}
+                    {s.reason && <div style={{ marginTop: 6, fontSize: 12.5, color: C.deep, background: C.soft, borderRadius: 10, padding: '5px 9px', lineHeight: 1.5 }}><Glyph e="🧭" /> {s.reason}</div>}
+                    {s.tip && <div style={{ marginTop: 5, fontSize: 12.5, color: '#92400e', background: '#fffbeb', borderRadius: 10, padding: '5px 9px', lineHeight: 1.5 }}><Glyph e="💡" /> {s.tip}</div>}
                   </div>
                   {onRemove && (
                     <button type="button" aria-label={`הסר את ${s.poi.name}`} onClick={e => { e.stopPropagation(); onRemove(s.poi.id); }}
@@ -194,18 +195,18 @@ export default function RouteReview({
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <button type="button" onClick={onSave} disabled={saving || stops.length === 0}
           style={{ width: '100%', padding: '16px', border: 'none', borderRadius: 18, background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: '#fff', fontSize: 16, fontWeight: 800, cursor: saving ? 'default' : 'pointer', fontFamily: 'Heebo, sans-serif', opacity: saving ? 0.7 : 1, boxShadow: '0 8px 24px rgba(13,158,110,0.25)' }}>
-          {saving ? 'שומר...' : '💾 שמור מסלול'}
+          {saving ? 'שומר...' : 'שמור מסלול'}
         </button>
         <div style={{ display: 'flex', gap: 10 }}>
           {mapsUrl && (
             <a href={mapsUrl} target="_blank" rel="noopener noreferrer"
               style={{ flex: 1, padding: '13px', border: `2px solid ${C.accent}`, borderRadius: 16, background: '#fff', color: C.accent, fontSize: 14, fontWeight: 800, textAlign: 'center', textDecoration: 'none', fontFamily: 'Heebo, sans-serif' }}>
-              🚗 נווט בכל המסלול
+              נווט בכל המסלול
             </a>
           )}
           <button type="button" onClick={onPublish} disabled={saving}
             style={{ flex: 1, padding: '13px', border: '2px solid #7c3aed', borderRadius: 16, background: '#faf5ff', color: '#7c3aed', fontSize: 14, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
-            🌐 פרסם לכולם
+            פרסם לכולם
           </button>
         </div>
       </div>

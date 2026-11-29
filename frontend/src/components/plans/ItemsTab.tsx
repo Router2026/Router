@@ -62,9 +62,9 @@ export default function ItemsTab({ state, act, busy }: Readonly<{ state: PlanSta
 
       <section style={card} aria-labelledby="items-title">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-          <h3 id="items-title" style={{ margin: 0, fontSize: 16, fontWeight: 900, color: C.ink }}>מי מביא מה</h3>
+          <h3 id="items-title" style={{ margin: 0, fontSize: 16, fontWeight: 800, color: C.ink }}>מי מביא מה</h3>
           {state.items.length > 0 && <span style={{ fontSize: 12, color: free ? C.amber : C.accent, fontWeight: 700 }}>
-            {free ? `${free} עוד בלי מישהו` : 'הכל מחולק 🎉'} · {doneCount}/{state.items.length} מוכן
+            {free ? `${free} עוד בלי מישהו` : 'הכל מחולק'} · {doneCount}/{state.items.length} מוכן
           </span>}
         </div>
         {state.items.length === 0

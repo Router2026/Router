@@ -5,6 +5,7 @@
 import React, { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import Glyph from './Glyph';
 
 const FEATURE_PERKS: Record<string, { icon: string; perks: string[] }> = {
   'הוספה לסל המסלול': {
@@ -82,14 +83,14 @@ export default function GuestUpgradePrompt({ feature, onClose }: Readonly<Props>
       <dialog
         open
         aria-labelledby="guest-upgrade-title"
-        style={{ position: 'relative', zIndex: 1, background: '#fff', borderRadius: 24, padding: '28px 22px 22px', maxWidth: 360, width: '100%', boxShadow: '0 24px 64px rgba(0,0,0,0.22)', border: 'none' }}
+        style={{ position: 'relative', zIndex: 1, background: '#fff', borderRadius: 16, padding: '28px 22px 22px', maxWidth: 360, width: '100%', boxShadow: '0 24px 64px rgba(0,0,0,0.22)', border: 'none' }}
       >
         {/* Icon */}
         <div style={{ width: 56, height: 56, borderRadius: 18, background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 28, margin: '0 auto 14px', boxShadow: '0 8px 20px rgba(13,158,110,0.25)' }}>
-          {icon}
+          <Glyph e={icon} color="#fff" />
         </div>
 
-        <h2 id="guest-upgrade-title" style={{ fontSize: 18, fontWeight: 900, color: '#1a2e2a', textAlign: 'center', marginBottom: 6, marginTop: 0 }}>
+        <h2 id="guest-upgrade-title" style={{ fontSize: 18, fontWeight: 800, color: '#1a2e2a', textAlign: 'center', marginBottom: 6, marginTop: 0 }}>
           {feature ? `${feature} — דרוש חשבון` : 'דרוש חשבון'}
         </h2>
         <p style={{ fontSize: 13, color: '#64748b', textAlign: 'center', marginBottom: 18, lineHeight: 1.6 }}>
@@ -114,14 +115,14 @@ export default function GuestUpgradePrompt({ feature, onClose }: Readonly<Props>
           onClick={handleRegister}
           style={{ width: '100%', padding: '14px', border: 'none', borderRadius: 14, background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: '#fff', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 9, boxShadow: '0 6px 18px rgba(13,158,110,0.3)' }}
         >
-          🚀 הרשמה חינמית — 30 שניות
+          הרשמה חינמית — 30 שניות
         </button>
 
         <button
           onClick={handleLogin}
           style={{ width: '100%', padding: '12px', border: '2px solid #0d9e6e', borderRadius: 14, background: '#fff', color: '#0d9e6e', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 9 }}
         >
-          🔑 כבר יש לי חשבון
+          כבר יש לי חשבון
         </button>
 
         {onClose && (

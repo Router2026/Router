@@ -51,7 +51,7 @@ export default function CommunityVideos() {
             העלאה
           </button>
           <div style={{ textAlign: 'right' }}>
-            <h1 style={{ color: '#fff', fontSize: 24, fontWeight: 900, marginBottom: 4 }}>וידאו קהילתי</h1>
+            <h1 style={{ color: '#fff', fontSize: 24, fontWeight: 800, marginBottom: 4 }}>וידאו קהילתי</h1>
             <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>שתפו את החוויות שלכם</p>
           </div>
         </div>
@@ -68,7 +68,7 @@ export default function CommunityVideos() {
                 key={tag}
                 onClick={() => setSelectedTag(tag)}
                 style={{
-                  flexShrink: 0, padding: '6px 16px', borderRadius: 20,
+                  flexShrink: 0, padding: '6px 16px', borderRadius: 16,
                   border: `2px solid ${selectedTag === tag ? '#7c3aed' : '#e2e8f0'}`,
                   background: selectedTag === tag ? '#faf5ff' : '#fff',
                   color: selectedTag === tag ? '#7c3aed' : '#64748b',
@@ -87,7 +87,7 @@ export default function CommunityVideos() {
         <div style={{ padding: '8px 16px 24px' }}>
           {videos.map(video => (
             <div key={video.id} style={{
-              background: '#fff', borderRadius: 20,
+              background: '#fff', borderRadius: 16,
               boxShadow: '0 2px 12px rgba(0,0,0,0.05)', marginBottom: 16, overflow: 'hidden',
             }}>
               {/* Thumbnail */}

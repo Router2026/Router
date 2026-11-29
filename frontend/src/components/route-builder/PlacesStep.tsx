@@ -4,6 +4,7 @@
 import { useMemo, useState } from 'react';
 import type { POI, Region } from '../../api';
 import PlacePickerMap from '../PlacePickerMap';
+import Glyph from '../Glyph';
 
 const C = { ink: '#1a2e2a', muted: '#64748b', faint: '#94a3b8', line: '#e2e8f0', accent: '#0d9e6e', soft: '#f0fdf8' };
 
@@ -12,9 +13,9 @@ export const SMART_BUILD_MAX = 15;
 
 type Attr = 'water' | 'shade' | 'accessible';
 const ATTRS: { key: Attr; label: string; test: (p: POI) => boolean }[] = [
-  { key: 'water', label: '💧 מים', test: p => !!p.has_water },
-  { key: 'shade', label: '🌳 צל', test: p => !!p.has_shade },
-  { key: 'accessible', label: '♿ נגיש', test: p => !!p.accessible },
+  { key: 'water', label: 'מים', test: p => !!p.has_water },
+  { key: 'shade', label: 'צל', test: p => !!p.has_shade },
+  { key: 'accessible', label: 'נגיש', test: p => !!p.accessible },
 ];
 
 const chip = (active: boolean): React.CSSProperties => ({
@@ -67,7 +68,7 @@ export default function PlacesStep({
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, marginBottom: 12 }}>
         <div>
-          <div style={{ fontSize: 17, fontWeight: 900, color: C.ink }}>בחרו מקומות ב{region?.name}</div>
+          <div style={{ fontSize: 17, fontWeight: 800, color: C.ink }}>בחרו מקומות ב{region?.name}</div>
           <div style={{ fontSize: 12, color: C.muted }}>{loading ? 'טוען מקומות...' : `${places.length} מקומות באזור · לחצו על המפה או ברשימה`}</div>
         </div>
         <button type="button" onClick={onChangeRegion}
@@ -128,22 +129,22 @@ export default function PlacesStep({
                     <div style={{ width: 56, height: 56, borderRadius: 12, overflow: 'hidden', flexShrink: 0, background: '#e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22 }}>
                       {p.main_image
                         ? <img src={p.main_image} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={e => { e.currentTarget.style.display = 'none'; }} />
-                        : <span aria-hidden="true">🌿</span>}
+                        : <span aria-hidden="true"><Glyph e="🌿" /></span>}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 14, fontWeight: 800, color: C.ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</div>
                       <div style={{ fontSize: 11, color: C.faint, marginTop: 2 }}>{meta}</div>
                       <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>
-                        {[p.has_water && '💧', p.has_shade && '🌳', p.accessible && '♿'].filter(Boolean).join(' ')}
-                        {p.average_rating > 0 && <span> ⭐ {p.average_rating.toFixed(1)}</span>}
+                        {p.has_water && <Glyph e="💧" />}{p.has_shade && <> <Glyph e="🌳" /></>}{p.accessible && <> <Glyph e="♿" /></>}
+                        {p.average_rating > 0 && <span> <Glyph e="⭐" /> {p.average_rating.toFixed(1)}</span>}
                       </div>
                     </div>
-                    <span aria-hidden="true" style={{ width: 30, height: 30, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: sel ? 13 : 18, fontWeight: 900, background: sel ? C.accent : '#f1f5f9', color: sel ? '#fff' : C.accent }}>
+                    <span aria-hidden="true" style={{ width: 30, height: 30, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: sel ? 13 : 18, fontWeight: 800, background: sel ? C.accent : '#f1f5f9', color: sel ? '#fff' : C.accent }}>
                       {sel ? n : '+'}
                     </span>
                   </button>
                   <button type="button" onClick={() => setFocus(p)} aria-label={`הצג את ${p.name} על המפה`} title="הצג על המפה"
-                    style={{ width: 32, height: 32, borderRadius: 10, border: `1.5px solid ${C.line}`, background: '#fff', cursor: 'pointer', flexShrink: 0, fontSize: 14 }}>📍</button>
+                    style={{ width: 32, height: 32, borderRadius: 10, border: `1.5px solid ${C.line}`, background: '#fff', cursor: 'pointer', flexShrink: 0, fontSize: 14 }}><Glyph e="📍" /></button>
                 </div>
               </li>
             );
@@ -157,13 +158,13 @@ export default function PlacesStep({
       {/* Bottom bar: what's picked + build */}
       {/* Sits just above the app's bottom nav (Layout: 72px + safe area). */}
       <div style={{ position: 'fixed', bottom: 'calc(80px + env(safe-area-inset-bottom, 0px))', left: 0, right: 0, zIndex: 1500, padding: '0 12px', pointerEvents: 'none' }}>
-        <div style={{ maxWidth: 576, margin: '0 auto', background: '#fff', borderRadius: 20, boxShadow: '0 -4px 30px rgba(0,0,0,0.15)', padding: 12, pointerEvents: 'auto', direction: 'rtl' }}>
+        <div style={{ maxWidth: 576, margin: '0 auto', background: '#fff', borderRadius: 16, boxShadow: '0 -4px 30px rgba(0,0,0,0.15)', padding: 12, pointerEvents: 'auto', direction: 'rtl' }}>
           {picked.length === 0 ? (
             <div style={{ fontSize: 13, color: C.muted, textAlign: 'center', padding: '4px 0' }}>בחרו לפחות 2 מקומות כדי לבנות מסלול</div>
           ) : (
             <>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-                <span style={{ fontSize: 13, fontWeight: 900, color: C.ink, flexShrink: 0 }}>{picked.length} נבחרו</span>
+                <span style={{ fontSize: 13, fontWeight: 800, color: C.ink, flexShrink: 0 }}>{picked.length} נבחרו</span>
                 <div style={{ display: 'flex', gap: 6, overflowX: 'auto', flex: 1 }}>
                   {picked.map((p, i) => (
                     <span key={p.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: C.soft, color: C.accent, borderRadius: 999, padding: '3px 4px 3px 10px', fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap', flexShrink: 0 }}>
@@ -178,13 +179,13 @@ export default function PlacesStep({
               <div style={{ display: 'flex', gap: 8 }}>
                 <button type="button" onClick={onBuildSmart} disabled={smartDisabled}
                   title={picked.length > SMART_BUILD_MAX ? `בנייה חכמה עד ${SMART_BUILD_MAX} מקומות` : 'הסוכנים יסדרו לפי שעות היום ומזג האוויר'}
-                  style={{ flex: 3, padding: '12px', border: 'none', borderRadius: 14, background: smartDisabled ? C.line : 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: smartDisabled ? C.faint : '#fff', fontSize: 14, fontWeight: 900, cursor: smartDisabled ? 'not-allowed' : 'pointer', fontFamily: 'Heebo, sans-serif' }}>
+                  style={{ flex: 3, padding: '12px', border: 'none', borderRadius: 14, background: smartDisabled ? C.line : 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: smartDisabled ? C.faint : '#fff', fontSize: 14, fontWeight: 800, cursor: smartDisabled ? 'not-allowed' : 'pointer', fontFamily: 'Heebo, sans-serif' }}>
                   🤖 בנייה חכמה
                 </button>
                 <button type="button" onClick={onBuildDistance} disabled={!canBuild}
                   title="הסדר הקצר ביותר בנסיעה"
                   style={{ flex: 2, padding: '12px', border: `2px solid ${canBuild ? C.accent : C.line}`, borderRadius: 14, background: '#fff', color: canBuild ? C.accent : C.faint, fontSize: 14, fontWeight: 800, cursor: canBuild ? 'pointer' : 'not-allowed', fontFamily: 'Heebo, sans-serif' }}>
-                  📍 לפי מרחק
+                  לפי מרחק
                 </button>
               </div>
               <div style={{ fontSize: 11, color: C.faint, marginTop: 6, textAlign: 'center' }}>

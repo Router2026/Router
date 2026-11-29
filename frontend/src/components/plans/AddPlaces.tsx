@@ -11,6 +11,7 @@ import { useTripBucket } from '../../context/TripBucketContext';
 import { useFavorites } from '../../context/FavoritesContext';
 import { C, btn, card, chip, input, label, primaryBtn, showError } from './ui';
 import type { Act } from './types';
+import Glyph from '../Glyph';
 
 type Mode = 'browse' | 'search' | 'mine';
 const PAGE = 12;
@@ -33,9 +34,9 @@ export default function AddPlaces({ state, act, busy }: Readonly<{ state: PlanSt
 
   return (
     <section style={card} aria-labelledby="add-place-title">
-      <h3 id="add-place-title" style={{ margin: '0 0 10px', fontSize: 16, fontWeight: 900, color: C.ink }}>להוסיף מקומות לרשימה</h3>
+      <h3 id="add-place-title" style={{ margin: '0 0 10px', fontSize: 16, fontWeight: 800, color: C.ink }}>להוסיף מקומות לרשימה</h3>
       <div role="tablist" aria-label="איך להוסיף" style={{ display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
-        {([['browse', '🧭 לפי אזור'], ['search', '🔎 חיפוש או רעיון'], ['mine', '🧺 מהסל והמועדפים']] as const).map(([m, text]) => (
+        {([['browse', 'לפי אזור'], ['search', 'חיפוש או רעיון'], ['mine', 'מהסל והמועדפים']] as const).map(([m, text]) => (
           <button key={m} type="button" role="tab" aria-selected={mode === m} style={chip(mode === m)} onClick={() => setMode(m)}>{text}</button>
         ))}
       </div>
@@ -53,14 +54,14 @@ export default function AddPlaces({ state, act, busy }: Readonly<{ state: PlanSt
  * for several at once (the locations API takes a comma-separated list).
  */
 const KINDS_OF_PLACE = [
-  { key: 'water', label: '💧 מים ומעיינות', cats: ['מים', 'מעיין', 'נחל'] },
-  { key: 'nature', label: '🌿 טבע ושמורות', cats: ['טבע', 'שמורת טבע', 'יער'] },
-  { key: 'trails', label: '🥾 מסלולי הליכה', cats: ['מסלול', 'נחל'] },
-  { key: 'views', label: '👀 נוף ותצפיות', cats: ['נוף', 'מצפה'] },
-  { key: 'history', label: '🏛️ היסטוריה', cats: ['היסטוריה', 'אתר היסטורי'] },
-  { key: 'beach', label: '🏖️ חופים', cats: ['חוף'] },
-  { key: 'geology', label: '🪨 גיאולוגיה', cats: ['גיאולוגיה'] },
-  { key: 'food', label: '🍽️ אוכל', cats: ['אוכל'] },
+  { key: 'water', label: 'מים ומעיינות', cats: ['מים', 'מעיין', 'נחל'] },
+  { key: 'nature', label: 'טבע ושמורות', cats: ['טבע', 'שמורת טבע', 'יער'] },
+  { key: 'trails', label: 'מסלולי הליכה', cats: ['מסלול', 'נחל'] },
+  { key: 'views', label: 'נוף ותצפיות', cats: ['נוף', 'מצפה'] },
+  { key: 'history', label: 'היסטוריה', cats: ['היסטוריה', 'אתר היסטורי'] },
+  { key: 'beach', label: 'חופים', cats: ['חוף'] },
+  { key: 'geology', label: 'גיאולוגיה', cats: ['גיאולוגיה'] },
+  { key: 'food', label: 'אוכל', cats: ['אוכל'] },
 ] as const;
 
 let regionsCache: Region[] | null = null;
@@ -136,7 +137,7 @@ function PlaceTile({ o, taken, busy, onAdd }: Readonly<{ o: Option; taken: boole
       <a href={`/POIDetail?id=${o.id}`} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none', color: 'inherit' }} title="פרטים על המקום">
         {o.image
           ? <img src={o.image} alt="" loading="lazy" style={{ width: '100%', height: 92, objectFit: 'cover', display: 'block' }} />
-          : <div aria-hidden="true" style={{ height: 92, background: C.soft, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26 }}>📍</div>}
+          : <div aria-hidden="true" style={{ height: 92, background: C.soft, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26 }}><Glyph e="📍" /></div>}
         <div style={{ padding: '7px 9px 0' }}>
           <div style={{ fontSize: 13, fontWeight: 800, color: C.ink, lineHeight: 1.3 }}>{o.name}</div>
           <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>
@@ -200,7 +201,7 @@ function Search({ planId, onList, busy, act, onAdd }: Readonly<{
               );
             })}
             <li style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 0' }}>
-              <span style={{ flex: 1, fontSize: 13, color: C.muted }}>💡 להוסיף בתור רעיון: “{query.trim()}”</span>
+              <span style={{ flex: 1, fontSize: 13, color: C.muted }}>להוסיף בתור רעיון: “{query.trim()}”</span>
               <button type="button" disabled={busy === 'idea'} style={btn}
                 onClick={() => act('idea', () => api.plans.addPlace(planId, { custom_name: query.trim(), note: note.trim() || undefined }), { done: clear, success: 'הרעיון נוסף' })}>+ רעיון</button>
             </li>
@@ -264,7 +265,7 @@ function Mine({ planId, onList, busy, act }: Readonly<{ planId: number; onList: 
                       style={{ width: 20, height: 20, accentColor: C.accent, flexShrink: 0 }} />
                     {o.image
                       ? <img src={o.image} alt="" loading="lazy" style={{ width: 40, height: 40, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }} />
-                      : <span aria-hidden="true" style={{ width: 40, height: 40, borderRadius: 10, background: C.soft, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>📍</span>}
+                      : <span aria-hidden="true" style={{ width: 40, height: 40, borderRadius: 10, background: C.soft, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Glyph e="📍" /></span>}
                     <span style={{ flex: 1, minWidth: 0 }}>
                       <span style={{ display: 'block', fontSize: 14, fontWeight: 700, color: C.ink }}>{o.name}</span>
                       <span style={{ display: 'block', fontSize: 11, color: C.muted }}>{taken ? 'כבר ברשימה' : [o.category, o.region].filter(Boolean).join(' · ')}</span>
@@ -280,8 +281,8 @@ function Mine({ planId, onList, busy, act }: Readonly<{ planId: number; onList: 
 
   return (
     <>
-      {group('🧺 סל המסלול שלי', sources.fromBucket, 'הסל ריק. אפשר להוסיף לסל מקומות מהמפה ומדף הגילוי.')}
-      {group('❤️ המועדפים שלי', sources.fromFavs, loading ? 'טוען…' : 'אין מועדפים (או שאתם לא מחוברים).')}
+      {group('סל המסלול שלי', sources.fromBucket, 'הסל ריק. אפשר להוסיף לסל מקומות מהמפה ומדף הגילוי.')}
+      {group('המועדפים שלי', sources.fromFavs, loading ? 'טוען…' : 'אין מועדפים (או שאתם לא מחוברים).')}
       {addable.length > 0 && (
         <div style={{ display: 'flex', gap: 8, marginTop: 12, alignItems: 'center', flexWrap: 'wrap' }}>
           <button type="button" style={primaryBtn} disabled={!pickedList.length || busy === 'import'} onClick={importPicked}>

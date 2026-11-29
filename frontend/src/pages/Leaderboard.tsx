@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { base44 } from '../api';
+import Glyph from '../components/Glyph';
 
 const MEDALS = ['🥇', '🥈', '🥉'];
 const LEVEL_COLORS: Record<string, string> = {
@@ -29,15 +30,15 @@ export default function Leaderboard() {
         background: 'linear-gradient(160deg, #d97706 0%, #f59e0b 100%)',
         padding: '48px 20px 60px', textAlign: 'center',
       }}>
-        <div style={{ fontSize: 40, marginBottom: 8 }}>🏆</div>
-        <h1 style={{ color: '#fff', fontSize: 24, fontWeight: 900, marginBottom: 4 }}>טבלת מובילים</h1>
+        <div style={{ fontSize: 40, marginBottom: 8 }}><Glyph e="🏆" /></div>
+        <h1 style={{ color: '#fff', fontSize: 24, fontWeight: 800, marginBottom: 4 }}>טבלת מובילים</h1>
         <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>המטיילים הפעילים ביותר</p>
       </div>
 
       {/* My Rank Card */}
       <div style={{ padding: '0 16px', marginTop: -28, position: 'relative', zIndex: 10, marginBottom: 16 }}>
         <div style={{
-          background: '#fff', borderRadius: 20,
+          background: '#fff', borderRadius: 16,
           boxShadow: '0 8px 32px rgba(0,0,0,0.10)', padding: '20px',
         }}>
           <div style={{ fontSize: 12, color: '#94a3b8', fontWeight: 600, marginBottom: 4, textAlign: 'right' }}>המיקום שלך</div>
@@ -68,7 +69,7 @@ export default function Leaderboard() {
             {/* Rank */}
             <div style={{ width: 32, textAlign: 'center', flexShrink: 0 }}>
               {i < 3 ? (
-                <span style={{ fontSize: 22 }}>{MEDALS[i]}</span>
+                <span style={{ fontSize: 22 }}><Glyph e={MEDALS[i]} /></span>
               ) : (
                 <span style={{ fontSize: 16, fontWeight: 800, color: '#94a3b8' }}>#{i + 1}</span>
               )}

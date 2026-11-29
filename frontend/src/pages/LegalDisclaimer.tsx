@@ -1,5 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
+import Glyph from '../components/Glyph';
 
 export default function LegalDisclaimer() {
   const navigate = useNavigate();
@@ -7,7 +8,7 @@ export default function LegalDisclaimer() {
   const section = (emoji: string, title: string, children: React.ReactNode) => (
     <div style={{ background: '#fff', borderRadius: 14, padding: '18px 20px', marginBottom: 16, boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-        <span style={{ fontSize: 22 }}>{emoji}</span>
+        <span style={{ fontSize: 22 }}><Glyph e={emoji} /></span>
         <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#1a2e2a', fontFamily: 'Heebo, sans-serif' }}>{title}</h2>
       </div>
       <div style={{ fontSize: 14, color: '#4a5568', lineHeight: 1.8, fontFamily: 'Heebo, sans-serif' }}>
@@ -36,7 +37,7 @@ export default function LegalDisclaimer() {
         {/* Primary disclaimer box */}
         <div style={{ background: '#fff7ed', border: '2px solid #f97316', borderRadius: 14, padding: '20px', marginBottom: 24 }}>
           <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-            <span style={{ fontSize: 28, flexShrink: 0 }}>⚠️</span>
+            <span style={{ fontSize: 28, flexShrink: 0 }}><Glyph e="⚠️" /></span>
             <div>
               <h2 style={{ margin: '0 0 10px', fontSize: 17, fontWeight: 800, color: '#9a3412', fontFamily: 'Heebo, sans-serif' }}>
                 הצהרת אחריות כללית

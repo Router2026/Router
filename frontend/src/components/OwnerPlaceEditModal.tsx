@@ -20,6 +20,7 @@ import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import { api, type POI } from '../api';
 import { CATEGORIES } from '../utils/constants';
+import Glyph from './Glyph';
 
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl;
 L.Icon.Default.mergeOptions({ iconUrl: markerIcon, iconRetinaUrl: markerIcon2x, shadowUrl: markerShadow });
@@ -208,14 +209,14 @@ export default function OwnerPlaceEditModal({ poi, communityPoiId, onClose, onSa
   // ── render ──────────────────────────────────────────────────────────────────
 
   let saveButtonLabel: string;
-  if (saving) { saveButtonLabel = '⏳ שומר...'; }
-  else if (success) { saveButtonLabel = '✅ נשמר!'; }
-  else { saveButtonLabel = '💾 שמור שינויים'; }
+  if (saving) { saveButtonLabel = 'שומר...'; }
+  else if (success) { saveButtonLabel = 'נשמר!'; }
+  else { saveButtonLabel = 'שמור שינויים'; }
 
   const tabs: { key: Section; label: string }[] = [
-    { key: 'details', label: '📝 פרטים' },
-    { key: 'photos',  label: `📸 תמונות (${photos.length})` },
-    { key: 'location', label: '📍 מיקום' },
+    { key: 'details', label: 'פרטים' },
+    { key: 'photos',  label: `תמונות (${photos.length})` },
+    { key: 'location', label: 'מיקום' },
   ];
 
   return (
@@ -239,7 +240,7 @@ export default function OwnerPlaceEditModal({ poi, communityPoiId, onClose, onSa
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 20px 10px' }}>
           <div>
-            <div style={{ fontSize: 18, fontWeight: 900, color: '#0f172a' }}>✏️ עריכת מקום</div>
+            <div style={{ fontSize: 18, fontWeight: 800, color: '#0f172a' }}>עריכת מקום</div>
             <div style={{ fontSize: 13, color: '#64748b', marginTop: 2 }}>{poi.name}</div>
           </div>
           <button onClick={onClose} style={{ background: '#f1f5f9', border: 'none', borderRadius: 10, width: 36, height: 36, cursor: 'pointer', fontSize: 18, color: '#64748b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>×</button>
@@ -276,12 +277,12 @@ export default function OwnerPlaceEditModal({ poi, communityPoiId, onClose, onSa
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
                   {CATEGORIES.map(c => (
                     <button key={c.id} onClick={() => setCategory(c.id)} style={{
-                      padding: '6px 12px', borderRadius: 20, border: '1.5px solid',
+                      padding: '6px 12px', borderRadius: 16, border: '1.5px solid',
                       borderColor: category === c.id ? '#0d9e6e' : '#e2e8f0',
                       background: category === c.id ? '#f0fdf4' : '#fff',
                       color: category === c.id ? '#0d9e6e' : '#64748b',
                       fontFamily: 'Heebo, sans-serif', fontWeight: 700, fontSize: 13, cursor: 'pointer',
-                    }}>{c.icon} {c.label}</button>
+                    }}><Glyph e={c.icon} /> {c.label}</button>
                   ))}
                 </div>
               </div>
@@ -310,9 +311,9 @@ export default function OwnerPlaceEditModal({ poi, communityPoiId, onClose, onSa
               <div>
                 <Label>מאפיינים</Label>
                 <div style={{ background: '#f8fafc', borderRadius: 12, padding: '4px 14px' }}>
-                  <Toggle label="💧 יש מים"  value={hasWater}   onChange={setHasWater} />
-                  <Toggle label="🌳 יש צל"   value={hasShade}   onChange={setHasShade} />
-                  <Toggle label="♿ נגיש"    value={accessible} onChange={setAccessible} />
+                  <Toggle label="יש מים"  value={hasWater}   onChange={setHasWater} />
+                  <Toggle label="יש צל"   value={hasShade}   onChange={setHasShade} />
+                  <Toggle label="נגיש"    value={accessible} onChange={setAccessible} />
                 </div>
               </div>
 
@@ -337,7 +338,7 @@ export default function OwnerPlaceEditModal({ poi, communityPoiId, onClose, onSa
                     color: uploadingPhoto || photos.length >= 5 ? '#94a3b8' : '#fff',
                     fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif',
                   }}>
-                  {uploadingPhoto ? '⏳ מעלה...' : '+ הוסף תמונה'}
+                  {uploadingPhoto ? 'מעלה...' : '+ הוסף תמונה'}
                 </button>
               </div>
               <input ref={fileRef} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={handlePhotoUpload} />
@@ -364,7 +365,7 @@ export default function OwnerPlaceEditModal({ poi, communityPoiId, onClose, onSa
               )}
 
               <div style={{ marginTop: 14, background: '#f0fdf4', borderRadius: 12, padding: '10px 14px', fontSize: 13, color: '#065f46', border: '1px solid #d1fae5' }}>
-                💡 גרור את התמונה הראשונה בסדר — היא תהיה תמונת הראשי של המקום.
+                גרור את התמונה הראשונה בסדר — היא תהיה תמונת הראשי של המקום.
               </div>
             </div>
           )}
@@ -374,7 +375,7 @@ export default function OwnerPlaceEditModal({ poi, communityPoiId, onClose, onSa
             <div>
               {/* Warning banner */}
               <div style={{ background: '#fffbeb', border: '1.5px solid #fde68a', borderRadius: 14, padding: '14px 16px', marginBottom: 16 }}>
-                <div style={{ fontWeight: 800, color: '#92400e', fontSize: 14, marginBottom: 6 }}>⚠️ שינוי מיקום דורש בדיקה מחדש</div>
+                <div style={{ fontWeight: 800, color: '#92400e', fontSize: 14, marginBottom: 6 }}>שינוי מיקום דורש בדיקה מחדש</div>
                 <div style={{ fontSize: 13, color: '#78350f', lineHeight: 1.6 }}>
                   שינוי הקואורדינטות יסומן לבדיקה על ידי הצוות שלנו.
                   המקום <strong>ימשיך להיות מוצג במפה</strong> עם המיקום החדש תוך כדי הבדיקה.
@@ -406,7 +407,7 @@ export default function OwnerPlaceEditModal({ poi, communityPoiId, onClose, onSa
 
               {locationChanged && (
                 <div style={{ background: '#fef3c7', borderRadius: 10, padding: '10px 14px', marginTop: 10, fontSize: 13, color: '#92400e', fontWeight: 600 }}>
-                  📍 המיקום שונה — יישלח לבדיקה לאחר השמירה
+                  המיקום שונה — יישלח לבדיקה לאחר השמירה
                 </div>
               )}
             </div>
@@ -415,12 +416,12 @@ export default function OwnerPlaceEditModal({ poi, communityPoiId, onClose, onSa
           {/* Error / success */}
           {error && (
             <div style={{ marginTop: 14, background: '#fee2e2', borderRadius: 12, padding: '10px 14px', color: '#dc2626', fontSize: 14, fontWeight: 600 }}>
-              ⚠️ {error}
+              <Glyph e="⚠️" /> {error}
             </div>
           )}
           {success && (
             <div style={{ marginTop: 14, background: '#dcfce7', borderRadius: 12, padding: '10px 14px', color: '#166534', fontSize: 14, fontWeight: 700, textAlign: 'center' }}>
-              ✅ נשמר בהצלחה!
+              נשמר בהצלחה!
             </div>
           )}
         </div>
@@ -435,7 +436,7 @@ export default function OwnerPlaceEditModal({ poi, communityPoiId, onClose, onSa
           <button onClick={handleSave} disabled={saving || success} style={{
             padding: '13px 0', flex: 1, border: 'none', borderRadius: 14,
             background: saving || success ? '#a7f3d0' : 'linear-gradient(135deg,#0d9e6e,#0bba7e)',
-            color: '#fff', fontSize: 15, fontWeight: 900,
+            color: '#fff', fontSize: 15, fontWeight: 800,
             cursor: saving || success ? 'default' : 'pointer', fontFamily: 'Heebo, sans-serif',
             boxShadow: '0 4px 14px rgba(13,158,110,0.28)',
           }}>

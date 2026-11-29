@@ -7,8 +7,8 @@ import { Avatar } from './Avatar';
 import type { Act } from './types';
 
 const RSVP: { value: Rsvp; label: string; color: string }[] = [
-  { value: 'yes', label: 'מגיע/ה 🙌', color: C.accent },
-  { value: 'maybe', label: 'אולי 🤔', color: C.amber },
+  { value: 'yes', label: 'מגיע/ה', color: C.accent },
+  { value: 'maybe', label: 'אולי', color: C.amber },
   { value: 'no', label: 'לא הפעם', color: C.muted },
 ];
 const rsvpText = (m: PlanMember) =>
@@ -32,7 +32,7 @@ export default function PeopleTab({ state, act, busy, onLeft }: Readonly<{ state
     <>
       {self && (
         <section style={card} aria-labelledby="my-rsvp">
-          <h3 id="my-rsvp" style={{ margin: '0 0 10px', fontSize: 16, fontWeight: 900, color: C.ink }}>אני...</h3>
+          <h3 id="my-rsvp" style={{ margin: '0 0 10px', fontSize: 16, fontWeight: 800, color: C.ink }}>אני...</h3>
           <div role="group" aria-label="האם אני מגיע/ה" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {RSVP.map(r => (
               <button key={r.value} type="button" aria-pressed={self.rsvp === r.value} disabled={busy === 'rsvp'}
@@ -47,7 +47,7 @@ export default function PeopleTab({ state, act, busy, onLeft }: Readonly<{ state
               <span style={{ fontSize: 13, color: '#334155', fontWeight: 700 }}>מביא/ה איתי עוד</span>
               <button type="button" style={btn} aria-label="פחות" disabled={self.plus_count <= 0 || busy === 'plus'}
                 onClick={() => act('plus', () => api.plans.updateMe(plan.id, { plus_count: self.plus_count - 1 }))}>−</button>
-              <span style={{ fontSize: 16, fontWeight: 900, minWidth: 20, textAlign: 'center' }} aria-live="polite">{self.plus_count}</span>
+              <span style={{ fontSize: 16, fontWeight: 800, minWidth: 20, textAlign: 'center' }} aria-live="polite">{self.plus_count}</span>
               <button type="button" style={btn} aria-label="יותר" disabled={self.plus_count >= 20 || busy === 'plus'}
                 onClick={() => act('plus', () => api.plans.updateMe(plan.id, { plus_count: self.plus_count + 1 }))}>+</button>
             </div>
@@ -70,7 +70,7 @@ export default function PeopleTab({ state, act, busy, onLeft }: Readonly<{ state
 
       <section style={card} aria-labelledby="people-title">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-          <h3 id="people-title" style={{ margin: 0, fontSize: 16, fontWeight: 900, color: C.ink }}>מי בתוכנית ({state.members.length})</h3>
+          <h3 id="people-title" style={{ margin: 0, fontSize: 16, fontWeight: 800, color: C.ink }}>מי בתוכנית ({state.members.length})</h3>
           <span style={{ fontSize: 12, color: C.muted }}>{state.going} מגיעים · {counts.maybe} אולי · {counts.none} לא ענו</span>
         </div>
         <ul style={{ listStyle: 'none', padding: 0, margin: '8px 0 0' }}>

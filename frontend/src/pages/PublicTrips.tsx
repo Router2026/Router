@@ -20,6 +20,11 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { api, type PublicTrip, type RouteComment } from '../api';
 import { useAuth } from '../context/AuthContext';
+import {
+  Camera, Clock, Image as ImageIcon, Map as MapIcon, MapPin, MessageCircle, Mountain, Pencil,
+  RefreshCw, Star, Users, Video,
+} from 'lucide-react';
+import IconText from '../components/IconText';
 import { usePublicTripsInfinite, type PublicTripFilters } from '../hooks/useTrips';
 
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -37,9 +42,9 @@ const DIFF_COLOR: Record<string, string> = {
   'קל - משפחות': '#16a34a', 'קל': '#16a34a',
   'בינוני': '#d97706', 'קשה': '#dc2626', 'מאתגר': '#7c3aed',
 };
-const GROUP_ICON: Record<string, string> = {
-  solo: '🚶', couple: '👫', family: '👨‍👩‍👧‍👦', friends: '👥',
-  יחיד: '🚶', זוג: '👫', משפחה: '👨‍👩‍👧‍👦', חברים: '👥',
+const GROUP_LABEL: Record<string, string> = {
+  solo: 'יחיד', couple: 'זוג', family: 'משפחה', friends: 'חברים',
+  יחיד: 'יחיד', זוג: 'זוג', משפחה: 'משפחה', חברים: 'חברים',
 };
 
 function FitBounds({ points }: { points: [number, number][] }) {
@@ -59,7 +64,7 @@ const RouteMapCard = memo(function RouteMapCard({ trip }: { trip: PublicTrip }) 
   const stops = trip.locations.filter(l => l.latitude && l.longitude);
   if (!stops.length) return (
     <div style={{ height: 240, background: 'linear-gradient(135deg,#f0fdf4,#dcfce7)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 8 }}>
-      <span style={{ fontSize: 32 }}>🗺️</span>
+      <MapIcon size={32} color="#86efac" strokeWidth={1.5} aria-hidden="true" />
       <span style={{ fontSize: 13, color: '#94a3b8', fontWeight: 600 }}>אין מיקומים במסלול</span>
     </div>
   );
@@ -91,8 +96,8 @@ const RouteMapCard = memo(function RouteMapCard({ trip }: { trip: PublicTrip }) 
         })}
         <FitBounds points={points} />
       </MapContainer>
-      <div style={{ position: 'absolute', top: 10, right: 10, zIndex: 1000, background: 'rgba(0,0,0,0.6)', color: '#fff', fontSize: 11, fontWeight: 700, borderRadius: 20, padding: '3px 10px', backdropFilter: 'blur(4px)' }}>
-        📍 {stops.length} עצירות
+      <div style={{ position: 'absolute', top: 10, right: 10, zIndex: 1000, background: 'rgba(0,0,0,0.6)', color: '#fff', fontSize: 11, fontWeight: 700, borderRadius: 16, padding: '3px 10px', backdropFilter: 'blur(4px)' }}>
+        <IconText icon={MapPin} size={11} gap={4}>{stops.length} עצירות</IconText>
       </div>
       <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 40, background: 'linear-gradient(transparent, rgba(0,0,0,0.08))', zIndex: 500, pointerEvents: 'none' }} />
     </div>
@@ -167,20 +172,19 @@ function CommentsPanel({ tripId, isOpen, onClose, currentUser, onCountChange }: 
         </div>
         <div style={{ padding: '8px 20px 14px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ fontWeight: 800, fontSize: 16, color: '#111' }}>
-            💬 תגובות {comments.length > 0 && <span style={{ color: '#94a3b8', fontWeight: 500, fontSize: 14 }}>({comments.length})</span>}
+            תגובות {comments.length > 0 && <span style={{ color: '#94a3b8', fontWeight: 500, fontSize: 14 }}>({comments.length})</span>}
           </div>
           <button onClick={onClose} style={{ border: 'none', background: '#f1f5f9', borderRadius: '50%', width: 32, height: 32, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b', fontSize: 18, fontWeight: 600 }}>×</button>
         </div>
         <div style={{ flex: 1, overflowY: 'auto', padding: '12px 20px' }}>
           {loading && (
             <div style={{ textAlign: 'center', color: '#94a3b8', padding: 32 }}>
-              <div style={{ fontSize: 24, marginBottom: 8 }}>⏳</div>
               <div>טוען תגובות...</div>
             </div>
           )}
           {!loading && !comments.length && (
             <div style={{ textAlign: 'center', padding: '40px 20px' }}>
-              <div style={{ fontSize: 40, marginBottom: 12 }}>💬</div>
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><MessageCircle size={40} color="#94a3b8" strokeWidth={1.6} aria-hidden="true" /></div>
               <div style={{ fontWeight: 700, color: '#374151', marginBottom: 4 }}>אין תגובות עדיין</div>
               <div style={{ fontSize: 13, color: '#94a3b8' }}>היה הראשון להגיב!</div>
             </div>
@@ -212,7 +216,7 @@ function CommentsPanel({ tripId, isOpen, onClose, currentUser, onCountChange }: 
               onChange={e => setText(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && send()}
               placeholder="הוסף תגובה..."
-              style={{ flex: 1, padding: '10px 16px', borderRadius: 22, border: '1.5px solid #e2e8f0', fontSize: 14, fontFamily: 'Heebo, sans-serif', outline: 'none', background: '#f8fafc', transition: 'border-color 0.2s' }}
+              style={{ flex: 1, padding: '10px 16px', borderRadius: 16, border: '1.5px solid #e2e8f0', fontSize: 14, fontFamily: 'Heebo, sans-serif', outline: 'none', background: '#f8fafc', transition: 'border-color 0.2s' }}
               onFocus={e => e.currentTarget.style.borderColor = '#0d9e6e'}
               onBlur={e => e.currentTarget.style.borderColor = '#e2e8f0'}
             />
@@ -257,8 +261,8 @@ function RatingModal({ tripId, isOpen, onClose, currentRating, onRated }: {
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', direction: 'rtl', padding: 20 }}>
       <button type="button" aria-label="סגור" onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.55)', border: 'none', cursor: 'default', padding: 0 }} />
-      <div style={{ background: '#fff', borderRadius: 24, padding: '28px 32px', width: '100%', maxWidth: 340, textAlign: 'center', boxShadow: '0 20px 60px rgba(0,0,0,0.2)', position: 'relative', zIndex: 1 }}>
-        <div style={{ fontSize: 36, marginBottom: 8 }}>⭐</div>
+      <div style={{ background: '#fff', borderRadius: 16, padding: '28px 32px', width: '100%', maxWidth: 340, textAlign: 'center', boxShadow: '0 20px 60px rgba(0,0,0,0.2)', position: 'relative', zIndex: 1 }}>
+        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><Star size={36} color="#f59e0b" fill="#fde68a" strokeWidth={1.6} aria-hidden="true" /></div>
         <div style={{ fontWeight: 800, fontSize: 18, color: '#111', marginBottom: 4 }}>דרג את המסלול</div>
         <div style={{ fontSize: 13, color: '#94a3b8', marginBottom: 24 }}>כמה כוכבים מגיע למסלול הזה?</div>
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 24 }}>
@@ -283,11 +287,8 @@ function getRankBorder(rank: number): string {
   return 'transparent';
 }
 
-function getRankEmoji(rank: number): string | null {
-  if (rank === 1) return '🥇';
-  if (rank === 2) return '🥈';
-  if (rank === 3) return '🥉';
-  return null;
+function getRankLabel(rank: number): string | null {
+  return rank <= 3 ? `#${rank}` : null;
 }
 
 type MediaTab = 'map' | 'image' | 'video';
@@ -344,7 +345,7 @@ function UploadSaveButton({ saving, onSave }: Readonly<{ saving: boolean; onSave
   return (
     <button onClick={onSave} disabled={saving}
       style={{ width: '100%', padding: '15px 0', borderRadius: 16, border: 'none', background: saving ? '#94a3b8' : 'linear-gradient(135deg,#0d9e6e,#059669)', color: '#fff', fontWeight: 800, fontSize: 15, cursor: saving ? 'default' : 'pointer', fontFamily: 'Heebo, sans-serif', boxShadow: saving ? 'none' : '0 4px 14px rgba(13,158,110,0.3)', transition: 'all 0.2s' }}>
-      {saving ? '⏳ שומר...' : '💾 שמור שינויים'}
+      {saving ? 'שומר...' : 'שמור שינויים'}
     </button>
   );
 }
@@ -386,10 +387,10 @@ function MediaUploadPanel({ trip, isOpen, onClose, onUpdated, currentUser }: Rea
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', direction: 'rtl', padding: 16 }}>
       <button type="button" aria-label="סגור" onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.65)', border: 'none', cursor: 'default', padding: 0 }} />
-      <div style={{ background: '#fff', borderRadius: 24, width: '100%', maxWidth: 520, maxHeight: '92vh', overflowY: 'auto', boxShadow: '0 24px 64px rgba(0,0,0,0.28)', position: 'relative', zIndex: 1 }}>
+      <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 520, maxHeight: '92vh', overflowY: 'auto', boxShadow: '0 24px 64px rgba(0,0,0,0.28)', position: 'relative', zIndex: 1 }}>
         <div style={{ padding: '18px 22px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, background: '#fff', zIndex: 10, borderRadius: '24px 24px 0 0' }}>
           <div>
-            <div style={{ fontWeight: 800, fontSize: 17, color: '#111' }}>✏️ ערוך את המסלול שלך</div>
+            <div style={{ fontWeight: 800, fontSize: 17, color: '#111' }}>ערוך את המסלול שלך</div>
             <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>הוסף תמונה, סרטון ותיאור</div>
           </div>
           <button onClick={onClose} style={{ border: 'none', background: '#f1f5f9', borderRadius: '50%', width: 36, height: 36, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b', fontSize: 20 }}>×</button>
@@ -397,7 +398,7 @@ function MediaUploadPanel({ trip, isOpen, onClose, onUpdated, currentUser }: Rea
         <div style={{ padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 20 }}>
           <div>
             <label htmlFor="pt-edit-desc" style={{ fontWeight: 700, fontSize: 14, color: '#374151', display: 'block', marginBottom: 8 }}>
-              📝 תיאור אישי <span style={{ fontWeight: 400, color: '#94a3b8' }}>(מה היה מיוחד? מה כדאי לדעת?)</span>
+              תיאור אישי <span style={{ fontWeight: 400, color: '#94a3b8' }}>(מה היה מיוחד? מה כדאי לדעת?)</span>
             </label>
             <textarea
               id="pt-edit-desc"
@@ -412,15 +413,15 @@ function MediaUploadPanel({ trip, isOpen, onClose, onUpdated, currentUser }: Rea
             <div style={{ fontSize: 12, color: '#94a3b8', textAlign: 'left', marginTop: 4 }}>{desc.length} תווים</div>
           </div>
           <div>
-            <div style={{ fontWeight: 700, fontSize: 14, color: '#374151', display: 'block', marginBottom: 8 }}>🖼️ תמונה ראשית</div>
+            <div style={{ fontWeight: 700, fontSize: 14, color: '#374151', display: 'block', marginBottom: 8 }}>תמונה ראשית</div>
             <input ref={imageRef} type="file" accept="image/*" onChange={e => onFileInputChange(e, handleImage)} style={{ display: 'none' }} />
             {imagePreview ? (
               <div style={{ position: 'relative', borderRadius: 16, overflow: 'hidden' }}>
                 <img src={imagePreview} style={{ width: '100%', height: 180, objectFit: 'cover', display: 'block' }} alt="" />
                 <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, transparent 50%, rgba(0,0,0,0.5))' }} />
                 <button onClick={() => imageRef.current?.click()}
-                  style={{ position: 'absolute', bottom: 12, left: '50%', transform: 'translateX(-50%)', background: 'rgba(255,255,255,0.95)', color: '#374151', border: 'none', borderRadius: 20, padding: '7px 18px', fontSize: 13, cursor: 'pointer', fontWeight: 700, backdropFilter: 'blur(4px)' }}>
-                  🔄 החלף תמונה
+                  style={{ position: 'absolute', bottom: 12, left: '50%', transform: 'translateX(-50%)', background: 'rgba(255,255,255,0.95)', color: '#374151', border: 'none', borderRadius: 16, padding: '7px 18px', fontSize: 13, cursor: 'pointer', fontWeight: 700, backdropFilter: 'blur(4px)' }}>
+                  <IconText icon={RefreshCw} size={13}>החלף תמונה</IconText>
                 </button>
               </div>
             ) : (
@@ -430,14 +431,14 @@ function MediaUploadPanel({ trip, isOpen, onClose, onUpdated, currentUser }: Rea
                 onDrop={e => handleImageDrop(e, setDragOver, handleImage)}
                 onClick={() => imageRef.current?.click()}
                 style={{ border: `2px dashed ${dragOver === 'image' ? '#0d9e6e' : '#d1d5db'}`, borderRadius: 16, padding: '32px 20px', textAlign: 'center', background: dragOver === 'image' ? '#f0fdf4' : '#fafafa', cursor: 'pointer', transition: 'all 0.2s', width: '100%' }}>
-                <div style={{ fontSize: 36, marginBottom: 8 }}>📷</div>
+                <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><Camera size={36} color="#94a3b8" strokeWidth={1.6} aria-hidden="true" /></div>
                 <div style={{ fontWeight: 700, color: '#374151', fontSize: 14 }}>גרור תמונה או לחץ להעלאה</div>
                 <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>JPG, PNG, WEBP עד 10MB</div>
               </button>
             )}
           </div>
           <div>
-            <div style={{ fontWeight: 700, fontSize: 14, color: '#374151', display: 'block', marginBottom: 8 }}>🎥 סרטון מסלול</div>
+            <div style={{ fontWeight: 700, fontSize: 14, color: '#374151', display: 'block', marginBottom: 8 }}>סרטון מסלול</div>
             <input ref={videoRef} type="file" accept="video/*" onChange={e => onFileInputChange(e, handleVideo)} style={{ display: 'none' }} />
             {videoPreview ? (
               <div style={{ position: 'relative', borderRadius: 16, overflow: 'hidden', background: '#000' }}>
@@ -446,7 +447,7 @@ function MediaUploadPanel({ trip, isOpen, onClose, onUpdated, currentUser }: Rea
                 </video>
                 <button onClick={() => videoRef.current?.click()}
                   style={{ position: 'absolute', top: 10, left: 10, background: 'rgba(0,0,0,0.7)', color: '#fff', border: 'none', borderRadius: 10, padding: '5px 14px', fontSize: 12, cursor: 'pointer', fontWeight: 700 }}>
-                  🔄 החלף
+                  <IconText icon={RefreshCw} size={12}>החלף</IconText>
                 </button>
               </div>
             ) : (
@@ -456,7 +457,7 @@ function MediaUploadPanel({ trip, isOpen, onClose, onUpdated, currentUser }: Rea
                 onDrop={e => handleVideoDrop(e, setDragOver, handleVideo)}
                 onClick={() => videoRef.current?.click()}
                 style={{ border: `2px dashed ${dragOver === 'video' ? '#7c3aed' : '#d1d5db'}`, borderRadius: 16, padding: '28px 20px', textAlign: 'center', background: dragOver === 'video' ? '#faf5ff' : '#fafafa', cursor: 'pointer', transition: 'all 0.2s', width: '100%' }}>
-                <div style={{ fontSize: 36, marginBottom: 8 }}>🎬</div>
+                <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><Video size={36} color="#94a3b8" strokeWidth={1.6} aria-hidden="true" /></div>
                 <div style={{ fontWeight: 700, color: '#374151', fontSize: 14 }}>גרור סרטון או לחץ להעלאה</div>
                 <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>MP4, MOV עד 100MB</div>
               </button>
@@ -469,10 +470,10 @@ function MediaUploadPanel({ trip, isOpen, onClose, onUpdated, currentUser }: Rea
   );
 }
 
-function getTabLabel(tab: MediaTab): string {
-  if (tab === 'map') return '🗺️ מפה';
-  if (tab === 'image') return '🖼️ תמונה';
-  return '🎥 סרטון';
+function getTabLabel(tab: MediaTab) {
+  if (tab === 'map') return <IconText icon={MapIcon} size={13}>מפה</IconText>;
+  if (tab === 'image') return <IconText icon={ImageIcon} size={13}>תמונה</IconText>;
+  return <IconText icon={Video} size={13}>סרטון</IconText>;
 }
 
 function getLikeTransform(likeAnim: boolean, liked: boolean): string {
@@ -521,7 +522,7 @@ const TripMediaViewer = memo(function TripMediaViewer({ trip, mediaTab, setMedia
           </div>
         )}
         {(!hasMedia || mediaTab === 'map') && (
-          <div style={{ position: 'absolute', bottom: 10, left: '50%', transform: 'translateX(-50%)', background: 'rgba(255,255,255,0.92)', borderRadius: 20, padding: '5px 14px', fontSize: 12, fontWeight: 700, color: '#374151', backdropFilter: 'blur(4px)', zIndex: 600, whiteSpace: 'nowrap' }}>
+          <div style={{ position: 'absolute', bottom: 10, left: '50%', transform: 'translateX(-50%)', background: 'rgba(255,255,255,0.92)', borderRadius: 16, padding: '5px 14px', fontSize: 12, fontWeight: 700, color: '#374151', backdropFilter: 'blur(4px)', zIndex: 600, whiteSpace: 'nowrap' }}>
             לחץ לצפייה במסלול ›
           </div>
         )}
@@ -573,9 +574,9 @@ function TripSocialBar({ liked, likesCount, likeLoading, likeTransform, toggleLi
         {ratingsCount > 0 && <span style={{ fontSize: 11, color: '#94a3b8' }}>({ratingsCount})</span>}
       </button>
       <div style={{ marginRight: 'auto', display: 'flex', alignItems: 'center', gap: 5 }}>
-        <span style={{ fontSize: 12, color: '#94a3b8' }}>📍 {locationCount} עצירות</span>
+        <IconText icon={MapPin} size={12} gap={4} style={{ fontSize: 12, color: '#94a3b8' }}>{locationCount} עצירות</IconText>
         {totalDurationHours && (
-          <span style={{ fontSize: 12, color: '#94a3b8' }}>· ⏱ {totalDurationHours} שע'</span>
+          <IconText icon={Clock} size={12} gap={4} style={{ fontSize: 12, color: '#94a3b8' }}>· {totalDurationHours} שע'</IconText>
         )}
       </div>
     </div>
@@ -652,7 +653,7 @@ function TripCard({ trip: initialTrip, rank, currentUser, navigate }: Readonly<T
   };
 
   const rankBorder = getRankBorder(rank);
-  const rankEmoji = getRankEmoji(rank);
+  const rankLabel = getRankLabel(rank);
   const isOwner = isOwnerOfTrip(currentUser, trip.user_id);
   const hasImage = !!trip.image_url;
   const hasVideo = !!trip.video_url;
@@ -664,7 +665,7 @@ function TripCard({ trip: initialTrip, rank, currentUser, navigate }: Readonly<T
     <>
       <div style={{
         background: '#fff',
-        borderRadius: 20,
+        borderRadius: 14,
         overflow: 'hidden',
         boxShadow: rank <= 3 && avgRating > 0
           ? `0 4px 24px ${rankBorder}30`
@@ -687,8 +688,8 @@ function TripCard({ trip: initialTrip, rank, currentUser, navigate }: Readonly<T
                 style={{ fontWeight: 800, fontSize: 14, color: '#111827', cursor: 'pointer', background: 'none', border: 'none', padding: 0 }}>
                 {trip.creator_username}
               </button>
-              {rankEmoji && avgRating > 0 && (
-                <span style={{ fontSize: 16 }} title={`מקום #${rank}`}>{rankEmoji}</span>
+              {rankLabel && avgRating > 0 && (
+                <span style={{ fontSize: 10, fontWeight: 700, color: '#fff', background: rankBorder, borderRadius: 6, padding: '1px 6px', lineHeight: 1.5 }} title={`מקום #${rank}`}>{rankLabel}</span>
               )}
             </div>
             <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 1 }}>
@@ -705,7 +706,7 @@ function TripCard({ trip: initialTrip, rank, currentUser, navigate }: Readonly<T
             {isOwner && (
               <div style={{ display: 'flex', gap: 5 }}>
                 <button onClick={() => setShowMediaUpload(true)}
-                  style={{ border: 'none', background: '#f1f5f9', borderRadius: 10, padding: '6px 10px', cursor: 'pointer', fontSize: 14, lineHeight: 1 }} title="ערוך תוכן">✏️</button>
+                  style={{ border: 'none', background: '#f1f5f9', borderRadius: 10, padding: '6px 10px', cursor: 'pointer', lineHeight: 1, display: 'flex', alignItems: 'center', color: '#475569' }} title="ערוך תוכן" aria-label="ערוך תוכן"><Pencil size={14} aria-hidden="true" /></button>
                 <button onClick={() => navigate(`/trips/${trip.id}`)}
                   style={{ border: 'none', background: '#ede9fe', borderRadius: 10, padding: '6px 10px', cursor: 'pointer', fontSize: 12, fontWeight: 700, color: '#7c3aed', lineHeight: 1, fontFamily: 'Heebo, sans-serif', whiteSpace: 'nowrap' }} title="ערוך מסלול">ערוך</button>
               </div>
@@ -714,7 +715,7 @@ function TripCard({ trip: initialTrip, rank, currentUser, navigate }: Readonly<T
         </div>
 
         <div style={{ paddingInline: 15, paddingBottom: 8 }}>
-          <div style={{ fontSize: 16, fontWeight: 900, color: '#0f172a', lineHeight: 1.3 }}>{trip.title}</div>
+          <div style={{ fontSize: 16, fontWeight: 800, color: '#0f172a', lineHeight: 1.3 }}>{trip.title}</div>
         </div>
 
         <TripMediaViewer trip={trip} mediaTab={mediaTab} setMediaTab={setMediaTab} hasMedia={hasMedia} hasImage={hasImage} hasVideo={hasVideo} navigate={navigate} />
@@ -776,7 +777,7 @@ function TripCard({ trip: initialTrip, rank, currentUser, navigate }: Readonly<T
         {(trip.style || trip.group_type) && (
           <div style={{ display: 'flex', gap: 6, paddingInline: 15, paddingBottom: 10, flexWrap: 'wrap' }}>
             {trip.style && <span style={{ fontSize: 11, background: '#f8fafc', color: '#475569', borderRadius: 8, padding: '3px 9px', fontWeight: 600, border: '1px solid #e2e8f0' }}>{trip.style}</span>}
-            {trip.group_type && GROUP_ICON[trip.group_type] && <span style={{ fontSize: 11, background: '#f8fafc', color: '#475569', borderRadius: 8, padding: '3px 9px', fontWeight: 600, border: '1px solid #e2e8f0' }}>{GROUP_ICON[trip.group_type]}</span>}
+            {trip.group_type && GROUP_LABEL[trip.group_type] && <span style={{ fontSize: 11, background: '#f8fafc', color: '#475569', borderRadius: 8, padding: '3px 9px', fontWeight: 600, border: '1px solid #e2e8f0' }}><IconText icon={Users} size={11} gap={4}>{GROUP_LABEL[trip.group_type]}</IconText></span>}
           </div>
         )}
 
@@ -830,10 +831,10 @@ export default function PublicTrips() {
   const DIFFICULTIES = ['קל', 'קל - משפחות', 'בינוני', 'קשה', 'מאתגר'];
   const STYLES = ['טבע', 'היסטוריה', 'ספורט', 'רכב שטח', 'אופניים', 'ים', 'הרים'];
   const GROUP_TYPES = [
-    { key: 'solo', label: '🚶 יחיד' },
-    { key: 'couple', label: '👫 זוג' },
-    { key: 'family', label: '👨‍👩‍👧‍👦 משפחה' },
-    { key: 'friends', label: '👥 חברים' },
+    { key: 'solo', label: 'יחיד' },
+    { key: 'couple', label: 'זוג' },
+    { key: 'family', label: 'משפחה' },
+    { key: 'friends', label: 'חברים' },
   ];
 
   const filters: PublicTripFilters = useMemo(() => ({
@@ -932,8 +933,8 @@ export default function PublicTrips() {
         <div style={{ position: 'absolute', top: 30, right: 60, width: 80, height: 80, borderRadius: '50%', background: 'rgba(255,255,255,0.04)' }} />
         <div style={{ maxWidth: 640, margin: '0 auto', position: 'relative' }}>
           <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.7)', marginBottom: 4, fontWeight: 600, letterSpacing: 1.5, textTransform: 'uppercase' }}>קהילת מטיילים</div>
-          <div style={{ fontSize: 28, fontWeight: 900, color: '#fff', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 10 }}>
-            🗺️ מסלולים ציבוריים
+          <div style={{ fontSize: 28, fontWeight: 800, color: '#fff', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 10 }}>
+            מסלולים ציבוריים
           </div>
           <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.8)' }}>
             מדורג לפי ציוני הקהילה
@@ -943,7 +944,7 @@ export default function PublicTrips() {
       </div>
 
       <div style={{ maxWidth: 640, margin: '-40px auto 20px', padding: '0 16px', position: 'relative', zIndex: 10 }}>
-        <div style={{ background: '#fff', borderRadius: 20, boxShadow: '0 4px 24px rgba(0,0,0,0.13)', padding: '14px 16px' }}>
+        <div style={{ background: '#fff', borderRadius: 14, boxShadow: '0 4px 24px rgba(0,0,0,0.13)', padding: '14px 16px' }}>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 12 }}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2.5" style={{ flexShrink: 0 }}>
               <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
@@ -956,18 +957,18 @@ export default function PublicTrips() {
             />
             {activeFilters > 0 && (
               <button onClick={clearFilters}
-                style={{ border: 'none', background: '#fee2e2', borderRadius: 20, padding: '4px 12px', cursor: 'pointer', color: '#ef4444', fontSize: 12, fontWeight: 700, flexShrink: 0, fontFamily: 'Heebo, sans-serif' }}>
+                style={{ border: 'none', background: '#fee2e2', borderRadius: 16, padding: '4px 12px', cursor: 'pointer', color: '#ef4444', fontSize: 12, fontWeight: 700, flexShrink: 0, fontFamily: 'Heebo, sans-serif' }}>
                 נקה ({activeFilters})
               </button>
             )}
           </div>
           {allRegions.length > 0 && (
             <div style={{ marginBottom: 10 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', marginBottom: 6 }}>📍 אזור</div>
+              <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', marginBottom: 6 }}>אזור</div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {allRegions.map(r => (
                   <button key={r} onClick={() => setSelRegion(selRegion === r ? '' : r)}
-                    style={{ padding: '5px 12px', borderRadius: 20, border: `1.5px solid ${selRegion === r ? '#0d9e6e' : '#e2e8f0'}`, background: selRegion === r ? '#0d9e6e' : '#fff', color: selRegion === r ? '#fff' : '#475569', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', transition: 'all 0.15s' }}>
+                    style={{ padding: '5px 12px', borderRadius: 16, border: `1.5px solid ${selRegion === r ? '#0d9e6e' : '#e2e8f0'}`, background: selRegion === r ? '#0d9e6e' : '#fff', color: selRegion === r ? '#fff' : '#475569', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', transition: 'all 0.15s' }}>
                     {r}
                   </button>
                 ))}
@@ -975,11 +976,11 @@ export default function PublicTrips() {
             </div>
           )}
           <div style={{ marginBottom: 10 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', marginBottom: 6 }}>💪 קושי</div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', marginBottom: 6 }}>קושי</div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               {DIFFICULTIES.map(d => (
                 <button key={d} onClick={() => setSelDifficulty(selDifficulty === d ? '' : d)}
-                  style={{ padding: '5px 12px', borderRadius: 20, border: `1.5px solid ${selDifficulty === d ? DIFF_COLOR[d] || '#64748b' : '#e2e8f0'}`, background: selDifficulty === d ? (DIFF_COLOR[d] || '#64748b') : '#fff', color: selDifficulty === d ? '#fff' : '#475569', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', transition: 'all 0.15s' }}>
+                  style={{ padding: '5px 12px', borderRadius: 16, border: `1.5px solid ${selDifficulty === d ? DIFF_COLOR[d] || '#64748b' : '#e2e8f0'}`, background: selDifficulty === d ? (DIFF_COLOR[d] || '#64748b') : '#fff', color: selDifficulty === d ? '#fff' : '#475569', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', transition: 'all 0.15s' }}>
                   {d}
                 </button>
               ))}
@@ -987,11 +988,11 @@ export default function PublicTrips() {
           </div>
           <div style={{ display: 'flex', gap: 16 }}>
             <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', marginBottom: 6 }}>🏕️ סגנון</div>
+              <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', marginBottom: 6 }}>סגנון</div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {STYLES.map(s => (
                   <button key={s} onClick={() => setSelStyle(selStyle === s ? '' : s)}
-                    style={{ padding: '5px 10px', borderRadius: 20, border: `1.5px solid ${selStyle === s ? '#7c3aed' : '#e2e8f0'}`, background: selStyle === s ? '#7c3aed' : '#fff', color: selStyle === s ? '#fff' : '#475569', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', transition: 'all 0.15s' }}>
+                    style={{ padding: '5px 10px', borderRadius: 16, border: `1.5px solid ${selStyle === s ? '#7c3aed' : '#e2e8f0'}`, background: selStyle === s ? '#7c3aed' : '#fff', color: selStyle === s ? '#fff' : '#475569', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', transition: 'all 0.15s' }}>
                     {s}
                   </button>
                 ))}
@@ -999,7 +1000,7 @@ export default function PublicTrips() {
             </div>
           </div>
           <div style={{ marginTop: 10 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', marginBottom: 6 }}>👥 סוג קבוצה</div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', marginBottom: 6 }}>סוג קבוצה</div>
             <div style={{ display: 'flex', gap: 6 }}>
               {GROUP_TYPES.map(g => (
                 <button key={g.key} onClick={() => setSelGroupType(selGroupType === g.key ? '' : g.key)}
@@ -1025,7 +1026,7 @@ export default function PublicTrips() {
 
         {!loading && !trips.length && (
           <div style={{ textAlign: 'center', padding: '60px 20px' }}>
-            <div style={{ fontSize: 56, marginBottom: 16 }}>🏔️</div>
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}><Mountain size={48} color="#cbd5e1" strokeWidth={1.5} aria-hidden="true" /></div>
             <div style={{ fontSize: 20, fontWeight: 800, color: '#1a2e2a', marginBottom: 8 }}>אין מסלולים עדיין</div>
             <div style={{ color: '#94a3b8', marginBottom: 28, fontSize: 14 }}>
               {(searchText || activeFilters > 0) ? `לא נמצאו מסלולים עבור "${searchText || activeFilters > 0}"` : 'היה ראשון ליצור מסלול ולשתף אותו!'}

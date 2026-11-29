@@ -265,10 +265,10 @@ function OverlayFilter({ open, onClose, categories, selCats, setSelCats, selDiff
   });
 
   return (
-    <div ref={containerRef} style={{ position: 'absolute', top: 60, left: 10, right: 10, zIndex: 1500, background: '#fff', borderRadius: 20, boxShadow: '0 8px 40px rgba(0,0,0,0.18)', padding: '20px', direction: 'rtl', maxHeight: '60vh', overflowY: 'auto' }}>
+    <div ref={containerRef} style={{ position: 'absolute', top: 60, left: 10, right: 10, zIndex: 1500, background: '#fff', borderRadius: 16, boxShadow: '0 8px 40px rgba(0,0,0,0.18)', padding: '20px', direction: 'rtl', maxHeight: '60vh', overflowY: 'auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <button onClick={() => { setSelCats([]); setSelDiffs([]); setHasWater(false); setHasShade(false); setAccessible(false); }} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 12, color: '#64748b', fontFamily: 'Heebo, sans-serif' }}>נקה</button>
-        <div style={{ fontSize: 16, fontWeight: 900, color: '#1a2e2a' }}>סינון מפה</div>
+        <div style={{ fontSize: 16, fontWeight: 800, color: '#1a2e2a' }}>סינון מפה</div>
         <button onClick={onClose} style={{ background: '#f1f5f9', border: 'none', borderRadius: '50%', width: 28, height: 28, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
         </button>
@@ -286,7 +286,7 @@ function OverlayFilter({ open, onClose, categories, selCats, setSelCats, selDiff
         </div>
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {[{ label: '💧 מים', state: hasWater, set: setHasWater }, { label: '🌿 צל', state: hasShade, set: setHasShade }, { label: '♿ נגיש', state: accessible, set: setAccessible }].map(f => (
+        {[{ label: 'מים', state: hasWater, set: setHasWater }, { label: 'צל', state: hasShade, set: setHasShade }, { label: 'נגיש', state: accessible, set: setAccessible }].map(f => (
           <button key={f.label} onClick={() => f.set(!f.state)} style={chip(f.state)}>{f.label}</button>
         ))}
       </div>
@@ -406,7 +406,7 @@ export default function MapView() {
           <>
             <div style={{ width: 12, height: 12, borderRadius: '50%', background: selectedRegion.color, flexShrink: 0 }} />
             <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 17, fontWeight: 900, color: '#1a2e2a' }}>{selectedRegion.name}</div>
+              <div style={{ fontSize: 17, fontWeight: 800, color: '#1a2e2a' }}>{selectedRegion.name}</div>
               <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 1 }}>
                 {isLoading ? 'טוען...' : `${pois.length} אתרים`}
                 {activeFilterCount > 0 ? ` (${activeFilterCount} פילטרים)` : ''}
@@ -478,7 +478,7 @@ export default function MapView() {
       {selectedPOI && (() => {
         const inBucket = hasPoi(selectedPOI.id);
         return (
-          <div style={{ position: 'absolute', bottom: 90, left: '50%', transform: 'translateX(-50%)', zIndex: 1200, width: 330, background: '#fff', borderRadius: 20, boxShadow: '0 8px 40px rgba(0,0,0,0.18)', overflow: 'hidden', direction: 'rtl' }}>
+          <div style={{ position: 'absolute', bottom: 90, left: '50%', transform: 'translateX(-50%)', zIndex: 1200, width: 330, background: '#fff', borderRadius: 16, boxShadow: '0 8px 40px rgba(0,0,0,0.18)', overflow: 'hidden', direction: 'rtl' }}>
             <button onClick={() => setSelectedPOI(null)} style={{ position: 'absolute', top: 10, right: 10, zIndex: 10, background: 'rgba(0,0,0,0.4)', border: 'none', borderRadius: '50%', width: 30, height: 30, cursor: 'pointer', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
             </button>
@@ -508,7 +508,7 @@ export default function MapView() {
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="#f59e0b"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
                   <span style={{ fontSize: 14, fontWeight: 800, color: '#f59e0b' }}>{selectedPOI.average_rating}</span>
                 </div>
-                <div style={{ fontSize: 17, fontWeight: 900, color: '#1a2e2a' }}>{selectedPOI.name}</div>
+                <div style={{ fontSize: 17, fontWeight: 800, color: '#1a2e2a' }}>{selectedPOI.name}</div>
               </div>
               <div style={{ fontSize: 12, color: '#94a3b8', textAlign: 'right', marginBottom: 14 }}>{selectedPOI.category}</div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
@@ -532,13 +532,13 @@ export default function MapView() {
       <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 1100, background: 'rgba(255,255,255,0.97)', backdropFilter: 'blur(12px)', padding: '10px 16px 12px', boxShadow: '0 -4px 20px rgba(0,0,0,0.06)' }}>
         <div style={{ display: 'flex', gap: 8, overflowX: 'auto', scrollbarWidth: 'none', msOverflowStyle: 'none', alignItems: 'center' }}>
           {selectedRegion && (
-            <button onClick={resetView} style={{ flexShrink: 0, padding: '7px 14px', borderRadius: 20, border: '2px solid #e2e8f0', background: '#f8fafc', color: '#64748b', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', whiteSpace: 'nowrap' }}>כל האזורים</button>
+            <button onClick={resetView} style={{ flexShrink: 0, padding: '7px 14px', borderRadius: 16, border: '2px solid #e2e8f0', background: '#f8fafc', color: '#64748b', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', whiteSpace: 'nowrap' }}>כל האזורים</button>
           )}
           {regions.map(region => {
             const active = selectedRegion?.id === region.id;
             return (
               <button key={region.id} onClick={() => handleRegionClick(region)}
-                style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 5, padding: '7px 14px', borderRadius: 20, border: `2px solid ${active ? region.color : '#e2e8f0'}`, background: active ? region.color : '#fff', color: active ? '#fff' : '#64748b', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', whiteSpace: 'nowrap', transition: 'all 0.15s ease' }}>
+                style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 5, padding: '7px 14px', borderRadius: 16, border: `2px solid ${active ? region.color : '#e2e8f0'}`, background: active ? region.color : '#fff', color: active ? '#fff' : '#64748b', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', whiteSpace: 'nowrap', transition: 'all 0.15s ease' }}>
                 <div style={{ width: 8, height: 8, borderRadius: '50%', background: active ? 'rgba(255,255,255,0.75)' : region.color, flexShrink: 0 }} />
                 {region.name}
               </button>

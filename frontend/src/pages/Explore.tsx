@@ -10,6 +10,7 @@ import TripBucketSheet from '../components/TripBucketSheet';
 import AssistantLauncher from '../components/assistant/AssistantLauncher';
 import { useGuestLock } from '../components/LockedFeature';
 import { mapRawToPoi } from '../utils/poiMapper';
+import Glyph from '../components/Glyph';
 
 // ── Persistence ──────────────────────────────────────────────────────────────
 
@@ -212,7 +213,7 @@ function TagGrid({ items, selected, onToggle }: Readonly<{
         const active = selected.includes(item);
         return (
           <button key={item} onClick={() => onToggle(item)} style={{
-            padding: '6px 12px', borderRadius: 20,
+            padding: '6px 12px', borderRadius: 16,
             border: `2px solid ${active ? '#0d9e6e' : '#e2e8f0'}`,
             background: active ? '#0d9e6e' : '#fff',
             color: active ? '#fff' : '#64748b',
@@ -261,7 +262,7 @@ function FilterPanel({
           }} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, color: '#64748b', fontFamily: 'Heebo, sans-serif' }}>
             נקה הכל
           </button>
-          <div style={{ fontSize: 18, fontWeight: 900, color: '#1a2e2a' }}>סינון ומיון</div>
+          <div style={{ fontSize: 18, fontWeight: 800, color: '#1a2e2a' }}>סינון ומיון</div>
           <button onClick={onClose} style={{ background: '#f1f5f9', border: 'none', borderRadius: '50%', width: 32, height: 32, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
           </button>
@@ -289,7 +290,7 @@ function FilterPanel({
               {sortByProximity && <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>}
             </div>
           </button>
-          {geoError && <div style={{ marginTop: 8, fontSize: 12, color: '#ef4444', fontWeight: 600 }}>⚠️ {geoError}</div>}
+          {geoError && <div style={{ marginTop: 8, fontSize: 12, color: '#ef4444', fontWeight: 600 }}><Glyph e="⚠️" /> {geoError}</div>}
         </FilterSection>
 
         <FilterSection title="אזור">
@@ -360,7 +361,7 @@ const POICard = React.memo(function POICard({ poi, onDelete, onBeforeNavigate }:
 
   return (
     <button type="button" onClick={() => { onBeforeNavigate?.(); navigate(`/POIDetail?id=${poi.id}`); }}
-      style={{ background: '#fff', borderRadius: 20, overflow: 'hidden', boxShadow: '0 2px 16px rgba(0,0,0,0.07)', cursor: 'pointer', transition: 'transform 0.15s ease', border: 'none', padding: 0, textAlign: 'right', display: 'block', width: '100%' }}>
+      style={{ background: '#fff', borderRadius: 16, overflow: 'hidden', boxShadow: '0 2px 16px rgba(0,0,0,0.07)', cursor: 'pointer', transition: 'transform 0.15s ease', border: 'none', padding: 0, textAlign: 'right', display: 'block', width: '100%' }}>
       <div style={{ position: 'relative', height: 160 }}>
         <img src={poi.thumbnail || poi.main_image || RouterLogo} alt={poi.name}
           loading="lazy" decoding="async"
@@ -398,7 +399,7 @@ const POICard = React.memo(function POICard({ poi, onDelete, onBeforeNavigate }:
             <svg width="14" height="14" viewBox="0 0 24 24" fill="#f59e0b"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
             <span style={{ fontWeight: 800, color: '#f59e0b', fontSize: 14 }}>{poi.average_rating}</span>
           </div>
-          <span style={{ fontSize: 16, fontWeight: 900, color: '#1a2e2a', fontFamily: 'Heebo, sans-serif' }}>{poi.name}</span>
+          <span style={{ fontSize: 16, fontWeight: 800, color: '#1a2e2a', fontFamily: 'Heebo, sans-serif' }}>{poi.name}</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#94a3b8' }}>
@@ -407,14 +408,14 @@ const POICard = React.memo(function POICard({ poi, onDelete, onBeforeNavigate }:
           </div>
           {poi.distance_meters !== undefined && (
             <span style={{ fontSize: 11, fontWeight: 700, color: '#0d9e6e', background: '#f0fdf4', borderRadius: 8, padding: '2px 8px', border: '1px solid #bbf7d0', display: 'flex', alignItems: 'center', gap: 3, }}>
-              📍 {formatDistance(poi.distance_meters)}
+              <Glyph e="📍" /> {formatDistance(poi.distance_meters)}
             </span>
           )}
         </div>
         <div style={{ display: 'flex', gap: 10, marginTop: 10, justifyContent: 'flex-end', alignItems: 'center' }}>
           {poi.duration_minutes && <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#94a3b8', fontSize: 11 }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>{poi.duration_minutes} דק'</div>}
-          {poi.has_water && <div style={{ color: '#0284c7', fontSize: 11, fontWeight: 600 }}>💧 מים</div>}
-          {poi.has_shade && <div style={{ color: '#16a34a', fontSize: 11, fontWeight: 600 }}>🌿 צל</div>}
+          {poi.has_water && <div style={{ color: '#0284c7', fontSize: 11, fontWeight: 600 }}>מים</div>}
+          {poi.has_shade && <div style={{ color: '#16a34a', fontSize: 11, fontWeight: 600 }}>צל</div>}
         </div>
         {(() => {
           const addLabel = inBucket ? <>✓ נוסף לסל המסלול</> : <>+ הוספה מהירה למסלול</>;
@@ -907,27 +908,27 @@ export default function Explore() {
         {/* Status badges */}
         <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           {citySearching && search.trim() && (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#fefce8', color: '#ca8a04', borderRadius: 20, padding: '4px 12px', fontSize: 12, fontWeight: 700, border: '1.5px solid #fde68a' }}>🔍 מחפש יישוב...</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#fefce8', color: '#ca8a04', borderRadius: 16, padding: '4px 12px', fontSize: 12, fontWeight: 700, border: '1.5px solid #fde68a' }}>מחפש יישוב...</span>
           )}
           {cityResult && search.trim() && !citySearching && (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#eff6ff', color: '#2563eb', borderRadius: 20, padding: '4px 12px', fontSize: 12, fontWeight: 700, border: '1.5px solid #bfdbfe' }}>
-              <span>📍 אתרים קרוב ל-{cityResult.name}</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#eff6ff', color: '#2563eb', borderRadius: 16, padding: '4px 12px', fontSize: 12, fontWeight: 700, border: '1.5px solid #bfdbfe' }}>
+              <span>אתרים קרוב ל-{cityResult.name}</span>
               <button onClick={() => setSearch('')} aria-label="נקה חיפוש עיר" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#2563eb', padding: 0, display: 'flex', alignItems: 'center' }}>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
               </button>
             </span>
           )}
           {sortByProximity && (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#f0fdf8', color: '#0d9e6e', borderRadius: 20, padding: '4px 12px', fontSize: 12, fontWeight: 700, border: '1.5px solid #0d9e6e' }}>
-              <span>📍 מיון לפי קרבה</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#f0fdf8', color: '#0d9e6e', borderRadius: 16, padding: '4px 12px', fontSize: 12, fontWeight: 700, border: '1.5px solid #0d9e6e' }}>
+              <span>מיון לפי קרבה</span>
               <button onClick={handleProximityToggle} aria-label="הסר מיון לפי קרבה" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#0d9e6e', padding: 0, display: 'flex', alignItems: 'center' }}>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
               </button>
             </span>
           )}
-          {geoError && <span style={{ fontSize: 12, color: '#ef4444', fontWeight: 600, background: '#fef2f2', borderRadius: 20, padding: '4px 12px', border: '1.5px solid #fca5a5' }}>⚠️ {geoError}</span>}
+          {geoError && <span style={{ fontSize: 12, color: '#ef4444', fontWeight: 600, background: '#fef2f2', borderRadius: 16, padding: '4px 12px', border: '1.5px solid #fca5a5' }}><Glyph e="⚠️" /> {geoError}</span>}
           {selCats.map(c => (
-            <span key={c} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#f0fdf8', color: '#0d9e6e', borderRadius: 20, padding: '4px 12px', fontSize: 12, fontWeight: 700, border: '1.5px solid #0d9e6e' }}>
+            <span key={c} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#f0fdf8', color: '#0d9e6e', borderRadius: 16, padding: '4px 12px', fontSize: 12, fontWeight: 700, border: '1.5px solid #0d9e6e' }}>
               <span>{c}</span>
               <button onClick={() => setSelCats(prev => prev.filter(x => x !== c))} aria-label={`הסר קטגוריה ${c}`} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#0d9e6e', padding: 0, display: 'flex', alignItems: 'center' }}>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
@@ -953,7 +954,7 @@ export default function Explore() {
         })}
         {!loading && displayedPois.length === 0 && (
           <div style={{ textAlign: 'center', padding: '60px 20px', color: '#94a3b8', gridColumn: '1 / -1' }}>
-            <div style={{ fontSize: 40, marginBottom: 12 }}>🔍</div>
+            <div style={{ fontSize: 40, marginBottom: 12 }}><Glyph e="🔍" /></div>
             <div style={{ fontWeight: 700 }}>
               {cityResult ? `לא נמצאו אתרים בקרבת ${cityResult.name}` : 'לא נמצאו אתרים תואמים לחיפוש שלך'}
             </div>

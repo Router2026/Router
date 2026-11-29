@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
 import type { CommunityPoiAdmin, EditModalProps, PoiStatus, Tab } from '../utils/types';
+import Glyph from '../components/Glyph';
 
 // Mask email so it's identifiable but not fully readable in screenshots.
 // e.g. "omrihalifa0106@gmail.com" → "om***@gm***.com"
@@ -81,11 +82,11 @@ function EditModal({ poi, onClose, onSaved }: EditModalProps) {
     }}>
       <button type="button" aria-label="סגור" onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.45)', border: 'none', cursor: 'default', padding: 0 }} />
       <div style={{
-        background: '#fff', borderRadius: 20, padding: 24, width: '100%', maxWidth: 420,
+        background: '#fff', borderRadius: 16, padding: 24, width: '100%', maxWidth: 420,
         direction: 'rtl', position: 'relative', zIndex: 1,
       }}>
-        <h3 style={{ fontSize: 16, fontWeight: 900, color: '#1a2e2a', marginBottom: 16 }}>
-          ✏️ ערוך מיקום
+        <h3 style={{ fontSize: 16, fontWeight: 800, color: '#1a2e2a', marginBottom: 16 }}>
+          ערוך מיקום
         </h3>
 
         {[
@@ -261,14 +262,14 @@ function CommunityPoisTab() {
                 justifyContent: 'space-between', marginBottom: 8,
               }}>
                 <span style={{
-                  padding: '3px 10px', borderRadius: 20, fontSize: 11, fontWeight: 800,
+                  padding: '3px 10px', borderRadius: 16, fontSize: 11, fontWeight: 800,
                   background: `${statusColors[poi.status]}1a`,
                   color: statusColors[poi.status],
                 }}>
                   {statusLabels[poi.status]}
                 </span>
                 <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: 15, fontWeight: 900, color: '#1a2e2a' }}>
+                  <div style={{ fontSize: 15, fontWeight: 800, color: '#1a2e2a' }}>
                     {poi.name}
                   </div>
                   <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
@@ -279,16 +280,16 @@ function CommunityPoisTab() {
 
               {/* Coordinates + region + description */}
               <div style={{ fontSize: 12, color: '#64748b', textAlign: 'right', marginBottom: 4 }}>
-                📍 {Number.parseFloat(poi.latitude).toFixed(5)}, {Number.parseFloat(poi.longitude).toFixed(5)}
+                <Glyph e="📍" /> {Number.parseFloat(poi.latitude).toFixed(5)}, {Number.parseFloat(poi.longitude).toFixed(5)}
                 {(poi as Record<string, unknown>).region && (
                   <span style={{ marginRight: 8, background: '#f0fdf8', color: '#0d9e6e', borderRadius: 6, padding: '1px 7px', fontWeight: 700 }}>
-                    🗺️ {(poi as Record<string, unknown>).region as string}
+                    <Glyph e="🗺️" /> {(poi as Record<string, unknown>).region as string}
                   </span>
                 )}
               </div>
               {poi.submitter_username && (
                 <div style={{ fontSize: 11, color: '#94a3b8', textAlign: 'right', marginBottom: 6 }}>
-                  👤 הועלה על ידי: <strong>{poi.submitter_username}</strong>
+                  הועלה על ידי: <strong>{poi.submitter_username}</strong>
                   {poi.submitter_email && ` (${maskEmail(poi.submitter_email)})`}
                 </div>
               )}
@@ -353,7 +354,7 @@ function CommunityPoisTab() {
                       color: '#475569', fontWeight: 700, fontSize: 13,
                       cursor: 'pointer', fontFamily: 'Heebo, sans-serif',
                     }}>
-                    ✏️ ערוך
+                    ערוך
                   </button>
 
                   {/* Approve */}
@@ -384,10 +385,10 @@ function CommunityPoisTab() {
         }}>
           <button type="button" aria-label="סגור" onClick={() => setRejectNote(null)} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.45)', border: 'none', cursor: 'default', padding: 0 }} />
           <div style={{
-            background: '#fff', borderRadius: 20, padding: 24,
+            background: '#fff', borderRadius: 16, padding: 24,
             width: '100%', maxWidth: 380, direction: 'rtl', position: 'relative', zIndex: 1,
           }}>
-            <h3 style={{ fontSize: 16, fontWeight: 900, color: '#1a2e2a', marginBottom: 12 }}>
+            <h3 style={{ fontSize: 16, fontWeight: 800, color: '#1a2e2a', marginBottom: 12 }}>
               דחיית מיקום
             </h3>
             <label htmlFor="ap-reject-note" style={{ fontSize: 13, color: '#64748b', display: 'block', marginBottom: 8 }}>
@@ -461,7 +462,7 @@ function TabBtn({ t, label, urgent, tab, stats, navigate, setTab }: Readonly<Tab
           position: 'absolute', top: 4, right: 4,
           width: 18, height: 18, borderRadius: '50%',
           background: '#ef4444', color: '#fff',
-          fontSize: 10, fontWeight: 900,
+          fontSize: 10, fontWeight: 800,
           display: 'flex', alignItems: 'center', justifyContent: 'center',
         }}>{stats.pending_pois}</span>
       )}
@@ -548,8 +549,8 @@ export default function AdminPanel() {
                 fontWeight: 700, fontFamily: 'Heebo, sans-serif',
               }}>← חזרה</button>
             <div style={{ textAlign: 'right' }}>
-              <h1 style={{ color: '#fff', fontSize: 22, fontWeight: 900, marginBottom: 4 }}>
-                🛡 פאנל ניהול
+              <h1 style={{ color: '#fff', fontSize: 22, fontWeight: 800, marginBottom: 4 }}>
+                פאנל ניהול
               </h1>
               <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: 13 }}>
                 ברוך הבא, {user?.username}
@@ -572,9 +573,9 @@ export default function AdminPanel() {
                 flex: 1, background: 'rgba(255,255,255,0.08)',
                 borderRadius: 16, padding: '16px', textAlign: 'center',
               }}>
-                <div style={{ fontSize: 24 }}>{s.icon}</div>
+                <div style={{ fontSize: 24 }}><Glyph e={s.icon} /></div>
                 <div style={{
-                  fontSize: 26, fontWeight: 900, color: '#fff', marginTop: 4,
+                  fontSize: 26, fontWeight: 800, color: '#fff', marginTop: 4,
                   ...(s.label === 'ממתין אישור' && s.value > 0
                     ? { color: '#fbbf24' } : {}),
                 }}>{s.value}</div>
@@ -599,10 +600,10 @@ export default function AdminPanel() {
           display: 'flex', gap: 4, marginBottom: 20,
           boxShadow: '0 4px 16px rgba(0,0,0,0.06)',
         }}>
-          <TabBtn t="community_pois" label="📍 מיקומי קהילה" urgent tab={tab} stats={stats} navigate={navigate} setTab={setTab} />
-          <TabBtn t="places" label="🗺️ כל המקומות" tab={tab} stats={stats} navigate={navigate} setTab={setTab} />
-          <TabBtn t="users" label={`👥 משתמשים (${users.length})`} tab={tab} stats={stats} navigate={navigate} setTab={setTab} />
-          <TabBtn t="routes" label={`🗺️ מסלולים (${routes.length})`} tab={tab} stats={stats} navigate={navigate} setTab={setTab} />
+          <TabBtn t="community_pois" label="מיקומי קהילה" urgent tab={tab} stats={stats} navigate={navigate} setTab={setTab} />
+          <TabBtn t="places" label="כל המקומות" tab={tab} stats={stats} navigate={navigate} setTab={setTab} />
+          <TabBtn t="users" label={`משתמשים (${users.length})`} tab={tab} stats={stats} navigate={navigate} setTab={setTab} />
+          <TabBtn t="routes" label={`מסלולים (${routes.length})`} tab={tab} stats={stats} navigate={navigate} setTab={setTab} />
         </div>
 
         {/* Community POIs tab */}
@@ -635,7 +636,7 @@ export default function AdminPanel() {
                   background: u.is_admin ? '#0f172a' : '#f0fdf8',
                   display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18,
                 }}>
-                  {u.is_admin ? '🛡' : '👤'}
+                  {u.is_admin ? <Glyph e="🛡" /> : <Glyph e="👤" />}
                 </div>
                 <div style={{ flex: 1, textAlign: 'right' }}>
                   <div style={{ fontWeight: 800, fontSize: 15, color: '#1a2e2a' }}>
@@ -671,7 +672,7 @@ export default function AdminPanel() {
                       color: confirmDelete === String(u.id) ? '#fff' : '#ef4444',
                       fontFamily: 'Heebo, sans-serif',
                     }}>
-                    {deleteUserBtnLabel}
+                    <Glyph e={deleteUserBtnLabel} />
                   </button>
                 </div>
               </div>
@@ -704,7 +705,7 @@ export default function AdminPanel() {
                   width: 42, height: 42, borderRadius: 12, flexShrink: 0,
                   background: '#f0fdf8', display: 'flex',
                   alignItems: 'center', justifyContent: 'center', fontSize: 20,
-                }}>🗺️</div>
+                }}><Glyph e="🗺️" /></div>
                 <button type="button" style={{ flex: 1, textAlign: 'right', cursor: 'pointer', background: 'none', border: 'none', padding: 0 }}
                   onClick={() => navigate(`/TripDetail?id=${r.id}`)}>
                   <div style={{ fontWeight: 800, fontSize: 15, color: '#1a2e2a' }}>{r.name}</div>
@@ -721,7 +722,7 @@ export default function AdminPanel() {
                     color: confirmDelete === String(r.id) ? '#fff' : '#ef4444',
                     fontFamily: 'Heebo, sans-serif',
                   }}>
-                  {deleteRouteBtnLabel}
+                  <Glyph e={deleteRouteBtnLabel} />
                 </button>
               </div>
               );

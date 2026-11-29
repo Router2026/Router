@@ -25,6 +25,7 @@ import 'leaflet/dist/leaflet.css';
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
+import Glyph from '../components/Glyph';
 
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl;
 L.Icon.Default.mergeOptions({ iconUrl: markerIcon, iconRetinaUrl: markerIcon2x, shadowUrl: markerShadow });
@@ -371,12 +372,12 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
     };
 
     const SECTIONS = [
-        { id: 'basic', label: '📋 פרטים' },
-        { id: 'location', label: '🗺️ מיקום' },
-        { id: 'flags', label: '🏷️ תכונות' },
-        { id: 'images', label: '🖼️ תמונות' },
-        { id: 'meta', label: '⚙️ מטא' },
-        { id: 'danger', label: '🗑️ מחיקה' },
+        { id: 'basic', label: 'פרטים' },
+        { id: 'location', label: 'מיקום' },
+        { id: 'flags', label: 'תכונות' },
+        { id: 'images', label: 'תמונות' },
+        { id: 'meta', label: 'מטא' },
+        { id: 'danger', label: 'מחיקה' },
     ];
 
     return (
@@ -388,7 +389,7 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
             <div style={{
                 position: 'relative', width: '100%', maxWidth: 620,
                 maxHeight: '94dvh', margin: '0 16px',
-                background: '#f8fafc', borderRadius: 24,
+                background: '#f8fafc', borderRadius: 16,
                 display: 'flex', flexDirection: 'column',
                 boxShadow: '0 24px 80px rgba(0,0,0,0.35)',
                 direction: 'rtl', overflow: 'hidden',
@@ -401,7 +402,7 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
                             onError={e => { (e.target as HTMLImageElement).src = RouterLogo; }} />
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontWeight: 900, fontSize: 16, color: '#1a2e2a', lineHeight: 1.2 }}>{poi.name}</div>
+                        <div style={{ fontWeight: 800, fontSize: 16, color: '#1a2e2a', lineHeight: 1.2 }}>{poi.name}</div>
                         <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 3 }}>
                             {poi.category} · {poi.region} · ID {poi.id}
                         </div>
@@ -462,7 +463,7 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
                                             display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
                                             transition: 'all 0.15s',
                                         }}>
-                                            <span style={{ fontSize: 20 }}>{cat.icon}</span>
+                                            <span style={{ fontSize: 20 }}><Glyph e={cat.icon} /></span>
                                             <span style={{ fontSize: 10, fontWeight: 700, color: edit.category === cat.id ? '#0d9e6e' : '#64748b' }}>{cat.label}</span>
                                         </button>
                                     ))}
@@ -488,7 +489,7 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
                                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                                     {DIFFICULTIES.map(d => (
                                         <button key={d} onClick={() => set('difficulty', d)} style={{
-                                            padding: '7px 14px', borderRadius: 20, border: '2px solid',
+                                            padding: '7px 14px', borderRadius: 16, border: '2px solid',
                                             borderColor: edit.difficulty === d ? (DIFF_COLOR[d] || '#0d9e6e') : '#e2e8f0',
                                             background: edit.difficulty === d ? (DIFF_COLOR[d] || '#0d9e6e') + '18' : '#fff',
                                             color: edit.difficulty === d ? (DIFF_COLOR[d] || '#0d9e6e') : '#64748b',
@@ -540,7 +541,7 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
                                         onBlur={e => e.target.style.borderColor = '#e2e8f0'}
                                     />
                                     <button onClick={handleGeoSearch} disabled={geoLoading} style={{ padding: '10px 16px', background: geoLoading ? '#94a3b8' : '#3b82f6', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 800, cursor: geoLoading ? 'not-allowed' : 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 13, flexShrink: 0 }}>
-                                        {geoLoading ? '⏳' : '🔍 חפש'}
+                                        {geoLoading ? <Glyph e="⏳" /> : 'חפש'}
                                     </button>
                                 </div>
                                 {geoError && <div style={{ fontSize: 12, color: '#dc2626', marginTop: 6 }}>{geoError}</div>}
@@ -563,7 +564,7 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
                                                 onMouseEnter={e => (e.currentTarget.style.background = '#eff6ff')}
                                                 onMouseLeave={e => (e.currentTarget.style.background = '#fff')}
                                             >
-                                                <span style={{ fontWeight: 700, color: '#1d4ed8' }}>📍 </span>
+                                                <span style={{ fontWeight: 700, color: '#1d4ed8' }}><Glyph e="📍" /> </span>
                                                 {r.display_name.length > 80 ? r.display_name.slice(0, 80) + '…' : r.display_name}
                                                 <span style={{ display: 'block', fontSize: 10, color: '#64748b', marginTop: 2 }}>
                                                     {Number.parseFloat(r.lat).toFixed(5)}, {Number.parseFloat(r.lon).toFixed(5)}
@@ -605,13 +606,13 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
                     {activeSection === 'flags' && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                             <div style={{ background: '#fff', borderRadius: 16, padding: '16px 18px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 16 }}>
-                                <Toggle label="🌟 מומלץ (is_featured)" checked={edit.is_featured} onChange={v => set('is_featured', v)} />
+                                <Toggle label="מומלץ (is_featured)" checked={edit.is_featured} onChange={v => set('is_featured', v)} />
                                 <div style={{ height: 1, background: '#f1f5f9' }} />
-                                <Toggle label="💧 יש מים" checked={edit.has_water} onChange={v => set('has_water', v)} />
+                                <Toggle label="יש מים" checked={edit.has_water} onChange={v => set('has_water', v)} />
                                 <div style={{ height: 1, background: '#f1f5f9' }} />
-                                <Toggle label="🌳 יש צל" checked={edit.has_shade} onChange={v => set('has_shade', v)} />
+                                <Toggle label="יש צל" checked={edit.has_shade} onChange={v => set('has_shade', v)} />
                                 <div style={{ height: 1, background: '#f1f5f9' }} />
-                                <Toggle label="♿ נגיש לעגלות" checked={edit.accessible} onChange={v => set('accessible', v)} />
+                                <Toggle label="נגיש לעגלות" checked={edit.accessible} onChange={v => set('accessible', v)} />
                             </div>
                         </div>
                     )}
@@ -648,17 +649,17 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
                                                 disabled={mainImageUploading}
                                                 style={{ padding: '6px 12px', border: '1.5px solid #0d9e6e', borderRadius: 8, background: '#f0fdf8', color: '#0d9e6e', fontSize: 12, fontWeight: 700, cursor: mainImageUploading ? 'wait' : 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', gap: 5 }}
                                             >
-                                                {mainImageUploading ? '⏳ מעלה...' : '📁 העלה קובץ'}
+                                                {mainImageUploading ? 'מעלה...' : 'העלה קובץ'}
                                             </button>
                                             {edit.main_image && (
                                                 <button onClick={() => set('main_image', '')}
                                                     style={{ padding: '6px 10px', border: '1px solid #fecaca', borderRadius: 8, background: 'transparent', color: '#ef4444', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
-                                                    🗑 מחק
+                                                    מחק
                                                 </button>
                                             )}
                                         </div>
                                         {mainImageUploadError && (
-                                            <div style={{ marginTop: 4, fontSize: 12, color: '#ef4444', fontWeight: 600 }}>⚠️ {mainImageUploadError}</div>
+                                            <div style={{ marginTop: 4, fontSize: 12, color: '#ef4444', fontWeight: 600 }}><Glyph e="⚠️" /> {mainImageUploadError}</div>
                                         )}
                                     </div>
                                 </div>
@@ -686,7 +687,7 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
                                                         style={{ padding: '4px 8px', border: '1px solid #bbf7d0', borderRadius: 8, background: 'transparent', color: '#0d9e6e', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>ראשית</button>
                                                 )}
                                                 <button onClick={() => removeImage(url)}
-                                                    style={{ padding: '4px 8px', border: '1px solid #fecaca', borderRadius: 8, background: 'transparent', color: '#ef4444', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>🗑</button>
+                                                    style={{ padding: '4px 8px', border: '1px solid #fecaca', borderRadius: 8, background: 'transparent', color: '#ef4444', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}><Glyph e="🗑" /></button>
                                             </div>
                                         </div>
                                     ))}
@@ -736,8 +737,8 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
                     {activeSection === 'danger' && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                             <div style={{ background: '#fef2f2', borderRadius: 16, padding: '20px', border: '1.5px solid #fecaca' }}>
-                                <div style={{ fontSize: 28, textAlign: 'center', marginBottom: 12 }}>⚠️</div>
-                                <div style={{ fontSize: 16, fontWeight: 900, color: '#7f1d1d', textAlign: 'center', marginBottom: 8 }}>מחיקת מקום</div>
+                                <div style={{ fontSize: 28, textAlign: 'center', marginBottom: 12 }}><Glyph e="⚠️" /></div>
+                                <div style={{ fontSize: 16, fontWeight: 800, color: '#7f1d1d', textAlign: 'center', marginBottom: 8 }}>מחיקת מקום</div>
                                 <p style={{ fontSize: 13, color: '#991b1b', textAlign: 'center', lineHeight: 1.6, marginBottom: 20 }}>
                                     מחיקת <strong>{poi.name}</strong> תמחק את כל הנתונים הקשורים אליו לצמיתות. פעולה זו אינה ניתנת לביטול.
                                 </p>
@@ -747,7 +748,7 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
                                     color: confirmDelete ? '#fff' : '#dc2626',
                                     fontWeight: 800, fontSize: 15, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', transition: 'all 0.15s',
                                 }}>
-                                    {deleting ? '⏳ מוחק...' : confirmDelete ? '⚠️ לחץ שוב לאישור סופי' : '🗑 מחק מקום לצמיתות'}
+                                    {deleting ? 'מוחק...' : confirmDelete ? 'לחץ שוב לאישור סופי' : 'מחק מקום לצמיתות'}
                                 </button>
                                 {confirmDelete && (
                                     <button onClick={() => setConfirmDelete(false)}
@@ -777,7 +778,7 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
                         color: '#fff', fontWeight: 800, cursor: saving ? 'not-allowed' : 'pointer',
                         fontFamily: 'Heebo, sans-serif', fontSize: 14, transition: 'background 0.15s',
                     }}>
-                        {saving ? '⏳ שומר...' : '✓ שמור שינויים'}
+                        {saving ? 'שומר...' : '✓ שמור שינויים'}
                     </button>
                 </div>
             </div>

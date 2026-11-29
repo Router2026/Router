@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, type PlanBuildResult, type PlanState } from '../../api';
 import { C, btn, card, formatDay, primaryBtn, showError } from './ui';
+import Glyph from '../Glyph';
 
 const MAX_PLACES = 7;
 const STEPS = ['בודקים מזג אוויר ובטיחות…', 'מסדרים את הסדר והשעות…', 'כותבים את ההסבר לקבוצה…'];
@@ -56,7 +57,7 @@ export default function PlanRouteCard({ state, reload }: Readonly<{ state: PlanS
     return (
       <section style={{ ...card, background: 'linear-gradient(135deg, #f5f3ff, #f0fdf8)', textAlign: 'center', padding: '22px 18px' }} aria-live="polite">
         <div style={{ fontSize: 34 }} aria-hidden="true">🤖</div>
-        <div style={{ fontSize: 16, fontWeight: 900, color: C.ink, marginTop: 6 }}>הסוכנים בונים את היום</div>
+        <div style={{ fontSize: 16, fontWeight: 800, color: C.ink, marginTop: 6 }}>הסוכנים בונים את היום</div>
         <div style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>{STEPS[step]}</div>
       </section>
     );
@@ -67,7 +68,7 @@ export default function PlanRouteCard({ state, reload }: Readonly<{ state: PlanS
       {route ? (
         <>
           <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-            <h3 id="plan-route-title" style={{ margin: 0, fontSize: 16, fontWeight: 900, color: C.ink }}>🗺️ {route.name}</h3>
+            <h3 id="plan-route-title" style={{ margin: 0, fontSize: 16, fontWeight: 800, color: C.ink }}><Glyph e="🗺️" /> {route.name}</h3>
             <span style={{ fontSize: 12, color: C.muted }}>
               {[route.stops.length ? `${route.stops.length} עצירות` : null,
                 route.total_duration_hours ? `${route.total_duration_hours} שעות` : null,
@@ -77,7 +78,7 @@ export default function PlanRouteCard({ state, reload }: Readonly<{ state: PlanS
           <ol style={{ listStyle: 'none', padding: 0, margin: '10px 0 0' }}>
             {route.stops.map((s, i) => (
               <li key={`${i}-${s.name}`} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}>
-                <span style={{ width: 24, height: 24, borderRadius: '50%', background: C.accent, color: '#fff', fontSize: 12, fontWeight: 900, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{i + 1}</span>
+                <span style={{ width: 24, height: 24, borderRadius: '50%', background: C.accent, color: '#fff', fontSize: 12, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{i + 1}</span>
                 <span style={{ flex: 1, fontSize: 14, fontWeight: 700, color: C.ink }}>{s.name}</span>
                 {s.arrival_time && <span style={{ fontSize: 12, color: C.muted, direction: 'ltr' }}>{s.arrival_time.slice(0, 5)}</span>}
               </li>
@@ -91,7 +92,7 @@ export default function PlanRouteCard({ state, reload }: Readonly<{ state: PlanS
         </>
       ) : (
         <>
-          <h3 id="plan-route-title" style={{ margin: 0, fontSize: 16, fontWeight: 900, color: C.ink }}>🤖 לבנות מסלול מהתוכנית</h3>
+          <h3 id="plan-route-title" style={{ margin: 0, fontSize: 16, fontWeight: 800, color: C.ink }}>🤖 לבנות מסלול מהתוכנית</h3>
           <p style={{ fontSize: 13, color: '#334155', lineHeight: 1.6, margin: '6px 0 10px' }}>
             {count >= 2
               ? <>הסוכנים ייקחו {count} מקומות {fromLikes ? 'הכי אהובים ברשימה' : 'שבחרתם'}, יבדקו מזג אוויר {plan.chosen_date ? `ל${formatDay(plan.chosen_date)}` : 'להיום'}, יסדרו סדר ושעות, ויכתבו הסבר לפי ההערות של הקבוצה.</>
@@ -103,8 +104,8 @@ export default function PlanRouteCard({ state, reload }: Readonly<{ state: PlanS
 
       {result && (result.warnings.length > 0 || result.ideas.length > 0) && (
         <div role="status" style={{ marginTop: 12, background: C.amberSoft, borderRadius: 12, padding: '8px 12px', fontSize: 12, color: C.amber, lineHeight: 1.6 }}>
-          {result.warnings.map(w => <div key={w}>⚠️ {w}</div>)}
-          {result.ideas.length > 0 && <div>💡 רעיונות שלא נכנסו כעצירות: {result.ideas.join(', ')}</div>}
+          {result.warnings.map(w => <div key={w}><Glyph e="⚠️" /> {w}</div>)}
+          {result.ideas.length > 0 && <div>רעיונות שלא נכנסו כעצירות: {result.ideas.join(', ')}</div>}
         </div>
       )}
     </section>

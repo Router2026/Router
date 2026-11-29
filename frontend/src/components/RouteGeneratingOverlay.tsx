@@ -30,7 +30,7 @@ export default function RouteGeneratingOverlay({ phase, keys, state, startedAt, 
       }}
     >
       <div style={{
-        background: '#fff', borderRadius: 24, padding: '22px 20px 18px', width: '100%', maxWidth: 420, maxHeight: '90vh', overflowY: 'auto',
+        background: '#fff', borderRadius: 16, padding: '22px 20px 18px', width: '100%', maxWidth: 420, maxHeight: '90vh', overflowY: 'auto',
         boxShadow: '0 20px 60px rgba(0,0,0,0.25)', fontFamily: 'Heebo, sans-serif',
       }}>
         <AgentWorkflow

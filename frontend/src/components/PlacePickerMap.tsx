@@ -89,7 +89,7 @@ export default function PlacePickerMap({
   const center: [number, number] = fallback ? [fallback.lat, fallback.lng] : [31.8, 35.0];
 
   return (
-    <div style={{ height, borderRadius: 20, overflow: 'hidden', position: 'relative', isolation: 'isolate', boxShadow: '0 4px 20px rgba(0,0,0,0.1)' }}>
+    <div style={{ height, borderRadius: 16, overflow: 'hidden', position: 'relative', isolation: 'isolate', boxShadow: '0 4px 20px rgba(0,0,0,0.1)' }}>
       <style>{`.picker-label{background:rgba(255,255,255,.96);border:none;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.18);padding:2px 7px;font:700 11px Heebo,Arial;color:#1a2e2a;direction:rtl;white-space:nowrap}.picker-label:before{display:none}`}</style>
       <MapContainer center={center} zoom={fallback?.zoom ?? 9} style={{ height: '100%', width: '100%' }} scrollWheelZoom={false}>
         <BaseTileLayer />

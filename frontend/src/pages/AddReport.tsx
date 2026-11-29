@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, type POI } from '../api';
 import { useAuth } from '../context/AuthContext';
+import Glyph from '../components/Glyph';
 
 // ── Location Selector ──────────────────────────────────────────────────────────
 
@@ -197,8 +198,8 @@ export default function AddReport() {
           gap: 16,
         }}
       >
-        <div style={{ fontSize: 56 }}>✅</div>
-        <div style={{ fontSize: 20, fontWeight: 900, color: "#0d9e6e" }}>
+        <div style={{ fontSize: 56 }}><Glyph e="✅" /></div>
+        <div style={{ fontSize: 20, fontWeight: 800, color: "#0d9e6e" }}>
           הדיווח נשלח!
         </div>
       </div>
@@ -218,7 +219,7 @@ export default function AddReport() {
           <h1
             style={{
               fontSize: 18,
-              fontWeight: 900,
+              fontWeight: 800,
               color: "#1a2e2a",
               flex: 1,
               textAlign: "right",
@@ -234,7 +235,7 @@ export default function AddReport() {
 
         {/* Location selector card */}
         <div style={{
-          background: '#fff', borderRadius: 20, padding: '20px',
+          background: '#fff', borderRadius: 16, padding: '20px',
           marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
         }}>
           <h3 style={{ fontSize: 15, fontWeight: 800, color: '#1a2e2a', marginBottom: 14, textAlign: 'right', marginTop: 0 }}>
@@ -264,7 +265,7 @@ export default function AddReport() {
         <div
           style={{
             background: "#fff",
-            borderRadius: 20,
+            borderRadius: 16,
             padding: "20px",
             marginBottom: 16,
             boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
@@ -319,7 +320,7 @@ export default function AddReport() {
         <div
           style={{
             background: "#fff",
-            borderRadius: 20,
+            borderRadius: 16,
             padding: "20px",
             marginBottom: 16,
             boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
@@ -368,7 +369,7 @@ export default function AddReport() {
         <div
           style={{
             background: "#fff",
-            borderRadius: 20,
+            borderRadius: 16,
             padding: "20px",
             marginBottom: 16,
             boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
@@ -415,7 +416,7 @@ export default function AddReport() {
           <div
             style={{
               background: "#fff",
-              borderRadius: 20,
+              borderRadius: 16,
               padding: "20px",
               marginBottom: 16,
               boxShadow: "0 2px 8px rgba(0,0,0,0.04)",

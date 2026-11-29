@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { api, type AppStats, type Region } from '../api';
 import { roundToThousands } from '../utils/helper';
+import Glyph from '../components/Glyph';
 
 function StrengthBar({ password }: { password: string }) {
   const score = [/.{6,}/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter(r => r.test(password)).length;
@@ -142,8 +143,8 @@ export default function Register() {
 
   if (success) return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#f0f4f3', gap: 16, direction: 'rtl', padding: 24 }}>
-      <div style={{ fontSize: 72 }}>📧</div>
-      <div style={{ fontSize: 24, fontWeight: 900, color: '#0d9e6e' }}>בדוק את האימייל שלך!</div>
+      <div style={{ fontSize: 72 }}><Glyph e="📧" /></div>
+      <div style={{ fontSize: 24, fontWeight: 800, color: '#0d9e6e' }}>בדוק את האימייל שלך!</div>
       <div style={{ fontSize: 15, color: '#64748b', textAlign: 'center', maxWidth: 320 }}>
         שלחנו קישור אימות לכתובת <strong>{email}</strong>.<br />לחץ על הקישור כדי להפעיל את החשבון שלך.
       </div>
@@ -164,12 +165,12 @@ export default function Register() {
       <div style={{ background: 'linear-gradient(135deg, #0d9e6e 0%, #059669 100%)', padding: '40px 24px 76px', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
         <div style={{ position: 'absolute', top: -30, right: -30, width: 120, height: 120, borderRadius: '50%', background: 'rgba(255,255,255,0.08)' }} />
         <div style={{ position: 'absolute', bottom: -20, left: -20, width: 80, height: 80, borderRadius: '50%', background: 'rgba(255,255,255,0.06)' }} />
-        <div style={{ fontSize: 44, marginBottom: 8 }}>🧭</div>
-        <div style={{ fontSize: 26, fontWeight: 900, color: '#fff', letterSpacing: -0.5 }}>הצטרף ל-Router</div>
+        <div style={{ fontSize: 44, marginBottom: 8 }}><Glyph e="🧭" /></div>
+        <div style={{ fontSize: 26, fontWeight: 800, color: '#fff', letterSpacing: -0.5 }}>הצטרף ל-Router</div>
         <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.82)', marginTop: 6 }}>גלה מסלולים, שתף חוויות וצור מסלולים חדשים</div>
         <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 18, flexWrap: 'wrap' }}>
-          {['📍 דיווחים בזמן אמת', '🗺️ שמור מסלולים', '⭐ כתוב ביקורות'].map(b => (
-            <span key={b} style={{ background: 'rgba(255,255,255,0.18)', color: '#fff', borderRadius: 20, padding: '4px 12px', fontSize: 12, fontWeight: 600 }}>{b}</span>
+          {['דיווחים בזמן אמת', 'שמור מסלולים', 'כתוב ביקורות'].map(b => (
+            <span key={b} style={{ background: 'rgba(255,255,255,0.18)', color: '#fff', borderRadius: 16, padding: '4px 12px', fontSize: 12, fontWeight: 600 }}>{b}</span>
           ))}
         </div>
       </div>
@@ -178,23 +179,23 @@ export default function Register() {
 
         {/* ── Quick Stats ── */}
         <div style={{ marginTop: -40, marginBottom: 24, zIndex: 10 }}>
-          <div style={{ background: '#fff', borderRadius: 20, padding: '18px 20px', boxShadow: '0 8px 30px rgba(0,0,0,0.12)', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', textAlign: 'center' }}>
+          <div style={{ background: '#fff', borderRadius: 16, padding: '18px 20px', boxShadow: '0 8px 30px rgba(0,0,0,0.12)', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', textAlign: 'center' }}>
             {[
               { value: totalLocations > 0 ? `${totalLocations}+` : '...', label: 'מסלולים', icon: '🗺️' },
               { value: totalRegions > 0 ? String(totalRegions) : '...', label: 'אזורים', icon: '📍' },
               { value: avgRating > 0 ? `${avgRating}★` : '...', label: 'דירוג ממוצע', icon: '⭐' },
             ].map(s => (
               <div key={s.label}>
-                <div style={{ fontSize: 22, marginBottom: 4 }}>{s.icon}</div>
-                <div style={{ fontSize: 20, fontWeight: 900, color: '#0d9e6e' }}>{s.value}</div>
+                <div style={{ fontSize: 22, marginBottom: 4 }}><Glyph e={s.icon} /></div>
+                <div style={{ fontSize: 20, fontWeight: 800, color: '#0d9e6e' }}>{s.value}</div>
                 <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>{s.label}</div>
               </div>
             ))}
           </div>
         </div>
 
-        <div style={{ background: '#fff', borderRadius: 24, boxShadow: '0 8px 40px rgba(0,0,0,0.06)', padding: '28px 24px 24px', position: 'relative', zIndex: 10 }}>
-          <div style={{ fontSize: 18, fontWeight: 900, color: '#1a2e2a', textAlign: 'right', marginBottom: 22 }}>יצירת חשבון חדש</div>
+        <div style={{ background: '#fff', borderRadius: 16, boxShadow: '0 8px 40px rgba(0,0,0,0.06)', padding: '28px 24px 24px', position: 'relative', zIndex: 10 }}>
+          <div style={{ fontSize: 18, fontWeight: 800, color: '#1a2e2a', textAlign: 'right', marginBottom: 22 }}>יצירת חשבון חדש</div>
 
           {/* Username */}
           <div style={{ marginBottom: 12 }}>
@@ -209,7 +210,7 @@ export default function Register() {
               />
               {usernameStatus !== 'idle' && (
                 <div style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 16 }}>
-                  {usernameStatusIcon}
+                  <Glyph e={usernameStatusIcon} />
                 </div>
               )}
             </div>
@@ -258,7 +259,7 @@ export default function Register() {
                 style={{ ...inputBase, paddingRight: 44, borderColor: confirmBorderColor }}
                 onFocus={e => { if (!confirm || confirm === password) { e.target.style.borderColor = '#0d9e6e'; } }}
                 onBlur={e => { e.target.style.borderColor = confirmBorderColor; }} />
-              {confirm && <div style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 16 }}>{confirm === password ? '✅' : '❌'}</div>}
+              {confirm && <div style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 16 }}>{confirm === password ? <Glyph e="✅" /> : <Glyph e="❌" />}</div>}
             </div>
             {confirm && confirm !== password && <div style={{ fontSize: 11, color: '#ef4444', textAlign: 'right', marginTop: 4 }}>הסיסמאות אינן תואמות</div>}
           </div>
@@ -282,15 +283,15 @@ export default function Register() {
 
           {error && (
             <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 12, padding: '12px 16px', color: '#dc2626', fontSize: 13, fontWeight: 600, marginBottom: 16, textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-              <span>⚠️</span> {error}
+              <span><Glyph e="⚠️" /></span> {error}
             </div>
           )}
 
           <button onClick={handleSubmit} disabled={loading || usernameStatus === 'taken' || usernameStatus === 'checking'}
-            style={{ width: '100%', padding: '16px', border: 'none', borderRadius: 16, background: loading ? '#e2e8f0' : 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: loading ? '#94a3b8' : '#fff', fontSize: 16, fontWeight: 900, cursor: loading ? 'not-allowed' : 'pointer', fontFamily: 'Heebo, sans-serif', boxShadow: loading ? 'none' : '0 8px 20px rgba(13,158,110,0.3)', transition: 'all 0.2s' }}>
+            style={{ width: '100%', padding: '16px', border: 'none', borderRadius: 16, background: loading ? '#e2e8f0' : 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: loading ? '#94a3b8' : '#fff', fontSize: 16, fontWeight: 800, cursor: loading ? 'not-allowed' : 'pointer', fontFamily: 'Heebo, sans-serif', boxShadow: loading ? 'none' : '0 8px 20px rgba(13,158,110,0.3)', transition: 'all 0.2s' }}>
             {loading
               ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ animation: 'spin 1s linear infinite' }}><path d="M21 12a9 9 0 1 1-6.219-8.56" /></svg>יוצר חשבון...</span>
-              : '🚀 יצירת חשבון'}
+              : 'יצירת חשבון'}
           </button>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '18px 0' }}>

@@ -6,36 +6,37 @@ import RouteGeneratingOverlay, { type GeneratingPhase } from '../components/Rout
 import { useAgentRun } from '../hooks/useAgentRun';
 import { FORM_AGENTS } from '../utils/agents';
 import { describeRouteError, isAbortError, saveDraft, takeDraft, type RouteErrorInfo } from '../utils/aiRoutePlanner';
+import {
+  Baby, Camera, Droplets, FerrisWheel, Footprints, Gem, Heart, House, KeyRound, Landmark, MapPin,
+  Mountain, PenLine, Search, Sparkles, TriangleAlert, User, Users, Waves, Wine, type LucideIcon,
+} from 'lucide-react';
+import IconText from '../components/IconText';
+import { REGION_ICONS } from '../utils/regionIcons';
 
 // These stay local — UI-only choices not stored in backend
 const GROUP_TYPES = [
-  { id: 'solo',    name: 'יחיד',           emoji: '🚶' },
-  { id: 'couple',  name: 'זוג',             emoji: '👫' },
-  { id: 'family',  name: 'משפחה',           emoji: '👨‍👩‍👧‍👦' },
-  { id: 'friends', name: 'חברים',           emoji: '👥' },
+  { id: 'solo',    name: 'יחיד',           icon: User },
+  { id: 'couple',  name: 'זוג',             icon: Heart },
+  { id: 'family',  name: 'משפחה',           icon: Baby },
+  { id: 'friends', name: 'חברים',           icon: Users },
 ];
 
-const STYLES = [
-  { id: 'history', name: 'היסטוריה ותרבות', icon: '🕌' },
-  { id: 'water',   name: 'מים ומעיינות',    icon: '💧' },
-  { id: 'photo',   name: 'צילום ונוף',      icon: '📷' },
-  { id: 'nature',  name: 'נופים ומצפים',    icon: '⛰️' },
-  { id: 'hiking',  name: 'טיולים ומסלולים', icon: '🥾' },
-  { id: 'beach',   name: 'חופים וים',       icon: '🏖️' },
-  { id: 'geology', name: 'גיאולוגיה',       icon: '🪨' },
-  { id: 'wine',    name: 'יין ואוכל',       icon: '🍷' },
-  { id: 'village', name: 'כפרים ומסורת',    icon: '🏡' },
-  { id: 'family_activities', name: 'פעילויות לילדים', icon: '🎠' },
+const STYLES: { id: string; name: string; icon: LucideIcon }[] = [
+  { id: 'history', name: 'היסטוריה ותרבות', icon: Landmark },
+  { id: 'water',   name: 'מים ומעיינות',    icon: Droplets },
+  { id: 'photo',   name: 'צילום ונוף',      icon: Camera },
+  { id: 'nature',  name: 'נופים ומצפים',    icon: Mountain },
+  { id: 'hiking',  name: 'טיולים ומסלולים', icon: Footprints },
+  { id: 'beach',   name: 'חופים וים',       icon: Waves },
+  { id: 'geology', name: 'גיאולוגיה',       icon: Gem },
+  { id: 'wine',    name: 'יין ואוכל',       icon: Wine },
+  { id: 'village', name: 'כפרים ומסורת',    icon: House },
+  { id: 'family_activities', name: 'פעילויות לילדים', icon: FerrisWheel },
 ];
 
 const STOP_COUNTS = ['3', '5', '7'];
 const STEPS = ['אזור', 'הרכב', 'סגנון', 'פרטים'];
 
-const REGION_ICONS: Record<string, string> = {
-  'גולן': '⛰️', 'גליל עליון': '⛰️', 'גליל תחתון': '💧', 'כרמל': '🌲',
-  'מרכז': '📍', 'ירושלים': '🕐', 'דרום': '⛰️', 'אילת': '💧',
-  'עמק יזרעאל': '🌾', 'שרון': '🌸', 'נגב': '🏜️', 'ערבה': '🌵',
-};
 
 export default function TripPlanner() {
   const navigate = useNavigate();
@@ -72,7 +73,7 @@ export default function TripPlanner() {
   useEffect(() => () => abortRef.current?.abort(), []);
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [locationLoading, setLocationLoading] = useState(false);
-  const [apiRegions, setApiRegions] = useState<Array<{ id: string; name: string; icon: string }>>([]);
+  const [apiRegions, setApiRegions] = useState<Array<{ id: string; name: string; icon: LucideIcon }>>([]);
 
   useEffect(() => {
     if (navigator.geolocation) {
@@ -90,15 +91,15 @@ export default function TripPlanner() {
 
   useEffect(() => {
     api.regions.list().then(regions => {
-      setApiRegions(regions.map(r => ({ id: r.slug || String(r.id), name: r.name, icon: REGION_ICONS[r.name] || '📍' })));
+      setApiRegions(regions.map(r => ({ id: r.slug || String(r.id), name: r.name, icon: REGION_ICONS[r.name] || MapPin })));
     }).catch(() => {
       // Fallback if regions fail to load
       setApiRegions([
-        { id: 'golan', name: 'גולן', icon: '⛰️' }, { id: 'galil_u', name: 'גליל עליון', icon: '⛰️' },
-        { id: 'galil_t', name: 'גליל תחתון', icon: '💧' }, { id: 'carmel', name: 'כרמל', icon: '🌲' },
-        { id: 'mercaz', name: 'מרכז', icon: '📍' }, { id: 'jeru', name: 'ירושלים', icon: '🕐' },
-        { id: 'darom', name: 'דרום', icon: '⛰️' }, { id: 'eilat', name: 'אילת', icon: '💧' },
-      ]);
+        { id: 'golan', name: 'גולן' }, { id: 'galil_u', name: 'גליל עליון' },
+        { id: 'galil_t', name: 'גליל תחתון' }, { id: 'carmel', name: 'כרמל' },
+        { id: 'mercaz', name: 'מרכז' }, { id: 'jeru', name: 'ירושלים' },
+        { id: 'darom', name: 'דרום' }, { id: 'eilat', name: 'אילת' },
+      ].map(r => ({ ...r, icon: REGION_ICONS[r.name] || MapPin })));
     });
   }, []);
 
@@ -213,12 +214,12 @@ export default function TripPlanner() {
 
           <div style={{
             display: 'inline-flex', alignItems: 'center', gap: 6,
-            background: 'rgba(255,255,255,0.2)', borderRadius: 20,
+            background: 'rgba(255,255,255,0.2)', borderRadius: 16,
             padding: '5px 14px', marginBottom: 12, fontSize: 12, fontWeight: 600, color: '#fff',
           }}>
-            ✨ מתכנן מסלול חכם
+            <Sparkles size={13} aria-hidden="true" /> מתכנן מסלול חכם
           </div>
-          <h1 style={{ fontSize: 26, fontWeight: 900, color: '#fff', marginBottom: 6 }}>בוא ניצור לך מסלול</h1>
+          <h1 style={{ fontSize: 26, fontWeight: 800, color: '#fff', marginBottom: 6 }}>בוא ניצור לך מסלול</h1>
           <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.85)', fontWeight: 500 }}>
             ענה על כמה שאלות ונבנה לך יום מושלם
           </p>
@@ -230,7 +231,7 @@ export default function TripPlanner() {
 
         {/* Stepper */}
         <div style={{
-          background: '#fff', borderRadius: 20,
+          background: '#fff', borderRadius: 16,
           boxShadow: '0 8px 32px rgba(0,0,0,0.08)', padding: '20px 16px',
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
           marginBottom: 24,
@@ -271,22 +272,22 @@ export default function TripPlanner() {
             onClick={() => navigate('/AgentPlanner')}
             style={{
               width: '100%', display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14, padding: '12px 16px',
-              background: '#f0fdf8', border: '1.5px dashed #6ee7b7', borderRadius: 18, cursor: 'pointer',
+              background: '#f0fdf8', border: '1.5px dashed #6ee7b7', borderRadius: 14, cursor: 'pointer',
               fontFamily: 'Heebo, sans-serif', direction: 'rtl', textAlign: 'right',
             }}
           >
-            <span style={{ fontSize: 24 }} aria-hidden="true">✍️</span>
+            <PenLine size={22} color="#0d9e6e" aria-hidden="true" style={{ flexShrink: 0 }} />
             <span style={{ flex: 1 }}>
               <span style={{ display: 'block', fontSize: 14, fontWeight: 800, color: '#065f46' }}>מעדיפים לכתוב במילים שלכם?</span>
               <span style={{ display: 'block', fontSize: 12, color: '#047857' }}>למשל "טיול קל עם ילדים בגליל עם מים, מחר מ-9" — והסוכנים יבנו את היום</span>
             </span>
-            <span aria-hidden="true" style={{ color: '#0d9e6e', fontWeight: 900 }}>←</span>
+            <span aria-hidden="true" style={{ color: '#0d9e6e', fontWeight: 800 }}>←</span>
           </button>
         )}
 
         {/* Step Content */}
         <div style={{
-          background: '#fff', borderRadius: 24,
+          background: '#fff', borderRadius: 16,
           boxShadow: '0 4px 20px rgba(0,0,0,0.05)',
           padding: '32px 20px',
           marginBottom: 24,
@@ -294,7 +295,7 @@ export default function TripPlanner() {
           {/* STEP 0: Region */}
           {step === 0 && (
             <>
-              <h2 style={{ fontSize: 22, fontWeight: 900, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>לאן נוסעים?</h2>
+              <h2 style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>לאן נוסעים?</h2>
               <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, textAlign: 'center' }}>בחר את האזור לטיול</p>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 16 }}>
                 {REGIONS.map(r => (
@@ -305,7 +306,7 @@ export default function TripPlanner() {
                     alignItems: 'center', gap: 12, transition: 'all 0.2s ease',
                     boxShadow: region === r.id ? '0 4px 12px rgba(13, 158, 110, 0.15)' : 'none'
                   }}>
-                    <span style={{ fontSize: 32 }}>{r.icon}</span>
+                    <IconText icon={r.icon} size={30} color={region === r.id ? '#0d9e6e' : '#64748b'} />
                     <span style={{ fontSize: 15, fontWeight: 800, color: region === r.id ? '#0d9e6e' : '#334155' }}>{r.name}</span>
                   </button>
                 ))}
@@ -316,7 +317,7 @@ export default function TripPlanner() {
           {/* STEP 1: Group type */}
           {step === 1 && (
             <>
-              <h2 style={{ fontSize: 22, fontWeight: 900, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>עם מי הטיול?</h2>
+              <h2 style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>עם מי הטיול?</h2>
               <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, textAlign: 'center' }}>זה יעזור לנו להתאים את המסלול</p>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 16 }}>
                 {GROUP_TYPES.map(g => (
@@ -327,7 +328,7 @@ export default function TripPlanner() {
                     alignItems: 'center', gap: 12, transition: 'all 0.2s ease',
                     boxShadow: groupType === g.id ? '0 4px 12px rgba(13, 158, 110, 0.15)' : 'none'
                   }}>
-                    <span style={{ fontSize: 40 }}>{g.emoji}</span>
+                    <IconText icon={g.icon} size={34} color={groupType === g.id ? '#0d9e6e' : '#64748b'} />
                     <span style={{ fontSize: 16, fontWeight: 800, color: groupType === g.id ? '#0d9e6e' : '#334155' }}>{g.name}</span>
                   </button>
                 ))}
@@ -338,7 +339,7 @@ export default function TripPlanner() {
           {/* STEP 2: Styles */}
           {step === 2 && (
             <>
-              <h2 style={{ fontSize: 22, fontWeight: 900, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>מה מעניין אותך?</h2>
+              <h2 style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>מה מעניין אותך?</h2>
               <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, textAlign: 'center' }}>אפשר לבחור כמה אפשרויות</p>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 16 }}>
                 {STYLES.map(st => {
@@ -351,7 +352,7 @@ export default function TripPlanner() {
                       alignItems: 'center', gap: 12, transition: 'all 0.2s ease',
                       boxShadow: active ? '0 4px 12px rgba(13, 158, 110, 0.15)' : 'none'
                     }}>
-                      <span style={{ fontSize: 32 }}>{st.icon}</span>
+                      <IconText icon={st.icon} size={30} color={active ? '#0d9e6e' : '#64748b'} />
                       <span style={{ fontSize: 14, fontWeight: 800, color: active ? '#0d9e6e' : '#334155', textAlign: 'center' }}>{st.name}</span>
                     </button>
                   );
@@ -363,7 +364,7 @@ export default function TripPlanner() {
           {/* STEP 3: Details */}
           {step === 3 && (
             <div style={{ maxWidth: 400, margin: '0 auto' }}>
-              <h2 style={{ fontSize: 22, fontWeight: 900, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>פרטים אחרונים</h2>
+              <h2 style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>פרטים אחרונים</h2>
               <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, textAlign: 'center' }}>כמעט סיימנו!</p>
 
               <label htmlFor="tp-date" style={{ fontSize: 14, fontWeight: 800, color: '#475569', display: 'block', marginBottom: 8, textAlign: 'right' }}>
@@ -420,7 +421,7 @@ export default function TripPlanner() {
                     <span style={{ fontSize: 13, color: userLocation ? '#0d9e6e' : '#94a3b8', fontWeight: 700 }}>
                       {locationStatusText}
                     </span>
-                    <span style={{ fontSize: 18 }}>{userLocation ? '📍' : '🔍'}</span>
+                    <IconText icon={userLocation ? MapPin : Search} size={17} color={userLocation ? '#0d9e6e' : '#94a3b8'} />
                   </div>
                 );
               })()}
@@ -499,7 +500,7 @@ export default function TripPlanner() {
                 transition: 'all 0.2s ease'
               }}
             >
-              {needsLogin ? '🔑 התחבר כדי לתכנן מסלול' : '✨ צור מסלול'}
+              <IconText icon={needsLogin ? KeyRound : Sparkles} size={18} gap={8}>{needsLogin ? 'התחבר כדי לתכנן מסלול' : 'צור מסלול'}</IconText>
             </button>
           )}
         </div>
@@ -512,7 +513,7 @@ export default function TripPlanner() {
 
         {genError && (
           <div role="alert" style={{ margin: '12px 0', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 12, padding: '12px 16px', color: '#dc2626', fontSize: 13, fontWeight: 600, textAlign: 'center', direction: 'rtl' }}>
-            ⚠️ {genError.message}
+            <IconText icon={TriangleAlert} size={15} gap={6}>{genError.message}</IconText>
             {(genError.canRetry || genError.kind === 'auth') && (
               <div style={{ marginTop: 10 }}>
                 <button

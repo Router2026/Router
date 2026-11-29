@@ -11,6 +11,11 @@
  */
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
+import {
+  Backpack, Compass, Flag, LockOpen, Map as MapIcon, MapPin, Plus, Radar, Route, Search, Sparkles,
+  Users, type LucideIcon,
+} from 'lucide-react';
+import IconText from './IconText';
 
 const TOUR_KEY = 'router_onboarding_done_v3';
 
@@ -33,10 +38,10 @@ function IllustrationCard({ children }: Readonly<{ children: React.ReactNode }>)
 // ── Illustrations ─────────────────────────────────────────────────────────────
 function WhatInsideIllustration() {
   const items = [
-    { icon: '🗺️', label: 'מאות מסלולי טבע וטיול' },
-    { icon: '📍', label: 'אתרים לפי מיקום וקטגוריה' },
-    { icon: '🎒', label: 'בנאי מסלול אישי חכם' },
-    { icon: '👥', label: 'קהילה ודיווחים בזמן אמת' },
+    { icon: MapIcon, label: 'מאות מסלולי טבע וטיול' },
+    { icon: MapPin, label: 'אתרים לפי מיקום וקטגוריה' },
+    { icon: Backpack, label: 'בנאי מסלול אישי חכם' },
+    { icon: Users, label: 'קהילה ודיווחים בזמן אמת' },
   ];
   return (
     <IllustrationCard>
@@ -46,7 +51,7 @@ function WhatInsideIllustration() {
           padding: '5px 0',
           borderBottom: i < items.length - 1 ? `1px solid ${GREEN_LIGHT}` : 'none',
         }}>
-          <span style={{ fontSize: 16, flexShrink: 0 }}>{item.icon}</span>
+          <IconText icon={item.icon} size={16} color={GREEN} />
           <span style={{ fontSize: 12, fontWeight: 600, color: '#1a2e2a' }}>{item.label}</span>
         </div>
       ))}
@@ -66,8 +71,8 @@ function DiscoverIllustration() {
         <span style={{ fontSize: 12, fontWeight: 700, color: '#1a2e2a' }}>חיפוש וסינון</span>
       </div>
       <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginBottom: 8 }}>
-        {['גולן 🏔️', 'נחל 🏞️', 'קל 🟢', 'יש מים 💧', 'נגיש ♿'].map(tag => (
-          <span key={tag} style={{ padding: '3px 8px', borderRadius: 20, background: GREEN, color: '#fff', fontSize: 10, fontWeight: 700 }}>{tag}</span>
+        {['גולן', 'נחל', 'קל', 'יש מים', 'נגיש'].map(tag => (
+          <span key={tag} style={{ padding: '3px 8px', borderRadius: 8, background: GREEN, color: '#fff', fontSize: 10, fontWeight: 700 }}>{tag}</span>
         ))}
       </div>
       <div style={{ fontSize: 11, color: '#475569', lineHeight: 1.5 }}>
@@ -86,7 +91,7 @@ function ProximityIllustration() {
   return (
     <IllustrationCard>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        <span style={{ fontSize: 18 }}>📡</span>
+        <IconText icon={Radar} size={18} color={GREEN} />
         <span style={{ fontSize: 12, fontWeight: 700, color: '#1a2e2a' }}>מיון לפי מרחק ממך</span>
       </div>
       {places.map((p, i) => (
@@ -96,7 +101,7 @@ function ProximityIllustration() {
         }}>
           <span style={{ fontSize: 12, fontWeight: 800, color: p.color, minWidth: 14 }}>{i + 1}</span>
           <span style={{ fontSize: 11, fontWeight: 600, color: '#1a2e2a', flex: 1 }}>{p.name}</span>
-          <span style={{ fontSize: 10, color: p.color, fontWeight: 700 }}>📍 {p.dist}</span>
+          <span style={{ fontSize: 10, color: p.color, fontWeight: 700 }}><IconText icon={MapPin} size={10} gap={3}>{p.dist}</IconText></span>
         </div>
       ))}
       <div style={{ marginTop: 6, fontSize: 10, color: '#64748b' }}>
@@ -120,7 +125,7 @@ function AddPlaceIllustration() {
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 8 }}>
         {fields.map(f => (
-          <div key={f} style={{ padding: '3px 10px', borderRadius: 20, border: `1.5px solid ${GREEN}`, color: GREEN, fontSize: 10, fontWeight: 700 }}>
+          <div key={f} style={{ padding: '3px 10px', borderRadius: 8, border: `1.5px solid ${GREEN}`, color: GREEN, fontSize: 10, fontWeight: 700 }}>
             {f}
           </div>
         ))}
@@ -133,12 +138,12 @@ function AddPlaceIllustration() {
 }
 
 function TripBucketIllustration() {
-  const items = ['נחל דן 🏞️', 'תל דן 🏛️', 'מפלי בניאס 💧'];
+  const items = ['נחל דן', 'תל דן', 'מפלי בניאס'];
   return (
     <IllustrationCard>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
         <div style={{ background: GREEN, borderRadius: 7, width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-          <span style={{ fontSize: 13 }}>🎒</span>
+          <IconText icon={Backpack} size={14} color="#fff" />
         </div>
         <span style={{ fontSize: 12, fontWeight: 800, color: GREEN }}>סל המסלול שלי</span>
         <span style={{ marginRight: 'auto', background: '#ef4444', color: '#fff', borderRadius: 10, padding: '1px 7px', fontSize: 10, fontWeight: 800 }}>3</span>
@@ -148,7 +153,7 @@ function TripBucketIllustration() {
           display: 'flex', alignItems: 'center', gap: 8, padding: '5px 0',
           borderBottom: i < items.length - 1 ? `1px solid ${GREEN_LIGHT}` : 'none',
         }}>
-          <span style={{ width: 20, height: 20, background: GREEN, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 10, fontWeight: 900, flexShrink: 0 }}>{i + 1}</span>
+          <span style={{ width: 20, height: 20, background: GREEN, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 10, fontWeight: 800, flexShrink: 0 }}>{i + 1}</span>
           <span style={{ fontSize: 11, fontWeight: 600, color: '#1a2e2a', flex: 1 }}>{item}</span>
         </div>
       ))}
@@ -158,10 +163,10 @@ function TripBucketIllustration() {
 
 function RouteStepsIllustration() {
   const steps = [
-    { icon: '📍', label: 'איסוף מקומות בסל', done: true },
-    { icon: '📍', label: 'פתיחת הסל 🎒', done: true },
-    { icon: '🧠', label: 'AI מסדר לפי מרחק', done: false },
-    { icon: '🗺️', label: 'מסלול מוכן!', done: false },
+    { icon: MapPin, label: 'איסוף מקומות בסל', done: true },
+    { icon: Backpack, label: 'פתיחת הסל', done: true },
+    { icon: Sparkles, label: 'AI מסדר לפי מרחק', done: false },
+    { icon: MapIcon, label: 'מסלול מוכן!', done: false },
   ];
   return (
     <IllustrationCard>
@@ -171,7 +176,7 @@ function RouteStepsIllustration() {
             <div style={{ position: 'absolute', right: 11, top: 26, width: 2, height: 16, background: s.done ? GREEN : '#e2e8f0', borderRadius: 2 }} />
           )}
           <div style={{ width: 24, height: 24, borderRadius: '50%', background: s.done ? GREEN : '#f1f5f9', border: `2px solid ${s.done ? GREEN : '#e2e8f0'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, flexShrink: 0 }}>
-            {s.done ? '✓' : s.icon}
+            {s.done ? '✓' : <IconText icon={s.icon} size={12} color="#94a3b8" />}
           </div>
           <span style={{ fontSize: 11, fontWeight: s.done ? 700 : 600, color: s.done ? GREEN : '#475569' }}>{s.label}</span>
         </div>
@@ -186,7 +191,7 @@ interface Step {
   target: string;
   title: string;
   body: string;
-  emoji: string;
+  icon: LucideIcon;
   illustration?: React.ReactNode;
   guestOnly?: boolean;
   registeredOnly?: boolean;
@@ -194,59 +199,59 @@ interface Step {
 
 const ALL_STEPS: Step[] = [
   {
-    id: 'welcome', target: 'center', emoji: '🧭',
+    id: 'welcome', target: 'center', icon: Compass,
     title: 'ברוך הבא ל-Router!',
     body: 'Router היא אפליקציה לגילוי ותכנון מסלולים ייחודיים בטבע ישראל. תמצא כאן מאות אתרים, מפה אינטראקטיבית, תכנון מסלול חכם וקהילה פעילה. הסיור ייקח פחות מדקה.',
     illustration: <WhatInsideIllustration />,
   },
   {
-    id: 'discover', target: '[data-tour="nav-home"]', emoji: '🔍',
+    id: 'discover', target: '[data-tour="nav-home"]', icon: Search,
     title: 'גילוי אתרים',
     body: 'בדף הגילוי תוכל לחפש ולסנן מאות מסלולים לפי אזור, קטגוריה, רמת קושי ומאפיינים (מים, צל, נגישות). לחץ על כל מסלול לפרטים מלאים, תמונות ודירוגים.',
     illustration: <DiscoverIllustration />,
   },
   {
-    id: 'proximity', target: '[data-tour="nav-home"]', emoji: '📡',
+    id: 'proximity', target: '[data-tour="nav-home"]', icon: Radar,
     title: 'מיון לפי מרחק',
     body: 'לחץ על "מיין לפי מרחק" כדי לראות קודם את המקומות הקרובים אליך. האפליקציה משתמשת במיקומך הנוכחי כדי למיין את התוצאות — ללא שמירת נתונים.',
     illustration: <ProximityIllustration />,
   },
   {
-    id: 'add-place', target: '[data-tour="nav-contribute"]', emoji: '➕',
+    id: 'add-place', target: '[data-tour="nav-contribute"]', icon: Plus,
     title: 'הוספת מקום חדש',
     body: 'מכיר מקום מדהים שלא מופיע? לחץ על "הוספת אתר" ומלא את הפרטים — שם, קטגוריה, מיקום ותמונות. לאחר אישור מנהל האתר יופיע לכל הקהילה.',
     illustration: <AddPlaceIllustration />,
   },
   {
-    id: 'map', target: '[data-tour="nav-map"]', emoji: '🗺️',
+    id: 'map', target: '[data-tour="nav-map"]', icon: MapIcon,
     title: 'מפה אינטראקטיבית',
     body: 'המפה מציגה את כל האתרים כסמנים על פני ישראל. לחץ על אשכול סמנים כדי להתקרב, ועל סמן בודד כדי לראות פרטי האתר — ישירות מהמפה.',
   },
   {
-    id: 'bucket', target: '[data-tour="nav-explore"]', emoji: '🎒',
+    id: 'bucket', target: '[data-tour="nav-explore"]', icon: Backpack,
     title: 'סל המסלול',
     body: 'כשתמצא מקום מעניין, לחץ על "הוספה למסלול" בכרטיסיית האתר. המקומות נשמרים בסל — כמו עגלת קניות לטיולים — עד שתהיה מוכן לבנות את המסלול.',
     illustration: <TripBucketIllustration />,
   },
   {
-    id: 'bucket-fab', target: '[data-tour="trip-bucket-fab"]', emoji: '🚀',
+    id: 'bucket-fab', target: '[data-tour="trip-bucket-fab"]', icon: Route,
     title: 'בניית מסלול מהסל',
-    body: 'לחץ על כפתור הסל הירוק (🎒) בפינה הימנית התחתונה. בשלב 1 תוכל לסדר את הסדר, ובשלב 2 ה-AI יאמץ את המקומות ויבנה מסלול אופטימלי.',
+    body: 'לחץ על כפתור הסל הירוק בפינה הימנית התחתונה. בשלב 1 תוכל לסדר את הסדר, ובשלב 2 ה-AI יאמץ את המקומות ויבנה מסלול אופטימלי.',
     illustration: <RouteStepsIllustration />,
   },
   {
-    id: 'community', target: '[data-tour="nav-community"]', emoji: '👥',
+    id: 'community', target: '[data-tour="nav-community"]', icon: Users,
     title: 'קהילה ודיווחים',
     body: 'ב"קהילה" תמצא מסלולים שמשתמשים שיתפו. ב"דיווחים" תוכל לדווח על מצב שבילים, חסימות ומפגעים — ולעזור למטיילים אחרים בזמן אמת.',
   },
   {
-    id: 'guest-upsell', target: 'center', emoji: '🔓',
+    id: 'guest-upsell', target: 'center', icon: LockOpen,
     title: 'רוצה גישה מלאה?',
     body: 'כאורח תוכל לגלוש, לחפש ולצפות במסלולים. הרשמה חינמית פותחת: שמירת מסלולים, הוספת אתרים, דיווחים, ביקורות, תמונות ועוד!',
     guestOnly: true,
   },
   {
-    id: 'ready', target: 'center', emoji: '🎉',
+    id: 'ready', target: 'center', icon: Flag,
     title: 'מוכן להתחיל!',
     body: 'כל הכלים זמינים לך. גלה אתרים, מיין לפי מרחק, הוסף מקומות לסל — ובנה את המסלול המושלם שלך.',
     registeredOnly: true,
@@ -386,7 +391,7 @@ export default function OnboardingTour({ onComplete }: Readonly<{ onComplete?: (
             maxHeight: 'calc(100dvh - 32px)',
             overflowY: 'auto',
             background: '#fff',
-            borderRadius: 22,
+            borderRadius: 16,
             boxShadow: '0 24px 64px rgba(0,0,0,0.28)',
             direction: 'rtl',
             outline: 'none',
@@ -410,10 +415,10 @@ export default function OnboardingTour({ onComplete }: Readonly<{ onComplete?: (
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontSize: 21, flexShrink: 0,
             }}>
-              {current.emoji}
+              <IconText icon={current.icon} size={21} color="#fff" />
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 15, fontWeight: 900, color: '#1a2e2a', lineHeight: 1.2 }}>{current.title}</div>
+              <div style={{ fontSize: 15, fontWeight: 800, color: '#1a2e2a', lineHeight: 1.2 }}>{current.title}</div>
               <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>שלב {step + 1} מתוך {steps.length}</div>
             </div>
             <button
@@ -483,7 +488,7 @@ export default function OnboardingTour({ onComplete }: Readonly<{ onComplete?: (
                 minHeight: 44,
               }}
             >
-              {isLast ? '🎉 בוא נתחיל!' : 'הבא →'}
+              {isLast ? 'בוא נתחיל!' : 'הבא →'}
             </button>
           </div>
 
@@ -501,7 +506,7 @@ export default function OnboardingTour({ onComplete }: Readonly<{ onComplete?: (
                 minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center',
               }}
             >
-              🚀 הרשמה חינמית עכשיו
+              הרשמה חינמית עכשיו
             </a>
           )}
         </dialog>

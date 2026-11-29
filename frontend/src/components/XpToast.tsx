@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import type { XpResult } from '../api';
+import Glyph from './Glyph';
 
 interface Props {
   xp: XpResult;
@@ -25,18 +26,18 @@ export default function XpToast({ xp, onDone }: Readonly<Props>) {
     }}>
       <div style={{
         background: 'linear-gradient(135deg, #0d9e6e, #34d399)',
-        color: '#fff', borderRadius: 20, padding: '12px 24px',
+        color: '#fff', borderRadius: 16, padding: '12px 24px',
         fontFamily: 'Heebo, sans-serif', direction: 'rtl',
         boxShadow: '0 8px 32px rgba(13,158,110,0.35)',
         display: 'flex', alignItems: 'center', gap: 12,
         fontWeight: 700, fontSize: 16, whiteSpace: 'nowrap',
       }}>
-        <span style={{ fontSize: 28 }}>⚡</span>
+        <span style={{ fontSize: 28 }}><Glyph e="⚡" /></span>
         <div>
           <div>+10 XP</div>
           {xp.leveled_up && (
             <div style={{ fontSize: 13, fontWeight: 600, opacity: 0.9, marginTop: 2 }}>
-              🎉 עלית לרמה {xp.new_level} — {xp.level_label}!
+              עלית לרמה {xp.new_level} — {xp.level_label}!
             </div>
           )}
           <div style={{ fontSize: 12, opacity: 0.85, marginTop: 1 }}>
