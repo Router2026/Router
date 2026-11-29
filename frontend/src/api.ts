@@ -282,7 +282,14 @@ export interface PlanState {
   members: PlanMember[]; places: PlanPlace[]; dates: PlanDate[]; items: PlanItem[];
   /** People coming: members who said yes plus who they bring. */
   going: number;
+  /** The route built from the plan, short (guests see it here; they can't open /TripDetail). */
+  route: PlanRoute | null;
 }
+export interface PlanRoute {
+  id: number; name: string; total_distance_km: number | null; total_duration_hours: number | null;
+  stops: { name: string; arrival_time: string | null; main_image: string | null }[];
+}
+export interface PlanBuildResult { route_id: number; stops: number; warnings: string[]; ideas: string[]; filled_from_likes: boolean }
 export interface PlanInvitePreview { plan_id: number; title: string; kind: PlanKind; owner_name: string; members: number; places: number; chosen_date: string | null }
 export interface PlanFields {
   title?: string; kind?: PlanKind; description?: string | null; stage?: PlanStage;
@@ -933,6 +940,8 @@ export const api = {
       addItem: (id: number, title: string) => call(id, '/items', 'POST', { title }),
       changeItem: (id: number, itemId: number, change: 'claim' | 'unclaim' | 'done' | 'undone') => call(id, `/items/${itemId}`, 'PATCH', { change }),
       deleteItem: (id: number, itemId: number) => call(id, `/items/${itemId}`, 'DELETE'),
+      /** Organizers: the trip agents build a day route from the chosen (or most liked) places. */
+      buildRoute: (id: number) => call<PlanBuildResult>(id, '/build-route', 'POST'),
       previewInvite: async (token: string): Promise<PlanInvitePreview> =>
         (await apiFetch<{ data: PlanInvitePreview }>(`/plans/join/${encodeURIComponent(token)}`)).data,
       /** Signed in: joins as you. Otherwise pass a name to join as a guest; the token stays on this device. */

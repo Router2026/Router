@@ -6,6 +6,7 @@ import { rawDb } from "@/lib/db/raw-client";
 import { assert, fail, PLAN_COLUMNS, type PlanRow } from "./http";
 import { can, LIMITS, type Actor, type ItemChange, type Role, type Stage } from "./permissions";
 import { hashGuestToken, inviteToken, invitePlanId, newGuestToken, verifyInvite } from "./tokens";
+import { planRouteSummary, type PlanRouteSummary } from "./build-route";
 
 const USER_NAME = `COALESCE(NULLIF(u.display_name, ''), NULLIF(u.username, ''), NULLIF(u.full_name, ''), 'מטייל')`;
 const memberName = (m: string, u: string) =>
@@ -180,10 +181,12 @@ export interface PlanState {
   items: PlanItem[];
   /** People coming: members who said yes, plus who they bring. */
   going: number;
+  /** The route built from the plan (build-route.ts), short, so guests see it too. */
+  route: PlanRouteSummary | null;
 }
 
 export async function getPlanState(plan: PlanRow, actor: Actor): Promise<PlanState> {
-  const [members, places, dates, items, region] = await Promise.all([
+  const [members, places, dates, items, region, route] = await Promise.all([
     rawDb.query<PlanMember>(
       `SELECT m.id, ${memberName("m", "u")} AS name, u.avatar_url, m.role, (m.user_id IS NULL) AS is_guest,
               m.rsvp, m.plus_count
@@ -221,6 +224,7 @@ export async function getPlanState(plan: PlanRow, actor: Actor): Promise<PlanSta
     plan.region_id
       ? rawDb.query<{ name: string }>(`SELECT name FROM regions WHERE id = $1`, [plan.region_id])
       : Promise.resolve({ rows: [] as { name: string }[] }),
+    planRouteSummary(plan.route_id),
   ]);
 
   const me = actor.memberId;
@@ -243,6 +247,7 @@ export async function getPlanState(plan: PlanRow, actor: Actor): Promise<PlanSta
     })),
     items: items.rows,
     going: members.rows.reduce((n, m) => n + (m.rsvp === "yes" ? 1 + m.plus_count : 0), 0),
+    route,
   };
 }
 

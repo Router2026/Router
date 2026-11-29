@@ -11,6 +11,7 @@ import PlacesTab from '../components/plans/PlacesTab';
 import DatesTab from '../components/plans/DatesTab';
 import PeopleTab from '../components/plans/PeopleTab';
 import ItemsTab from '../components/plans/ItemsTab';
+import PlanRouteCard from '../components/plans/PlanRouteCard';
 import type { Act } from '../components/plans/types';
 import { C, GROUP_TYPES, STAGES, btn, card, chip, formatDay, input, kindMeta, label, linkBtn, primaryBtn, showError } from '../components/plans/ui';
 import { AvatarStack } from '../components/plans/Avatar';
@@ -156,6 +157,8 @@ export default function PlanDetail() {
             </div>
           )}
         </section>
+
+        <PlanRouteCard state={state} reload={load} />
 
         {organizer && <InviteBox state={state} act={act} busy={busy} />}
 
