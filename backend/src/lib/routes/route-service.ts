@@ -76,6 +76,25 @@ export async function getRoutes(userId?: number): Promise<Route[]> {
   })) as Route[];
 }
 
+/**
+ * Who may read a route by id. Private by default: the owner, members who joined through an
+ * invite link, and admins. Anyone signed in or not may read a published route, one the owner
+ * or a member shared (the Share button sends /TripDetail?id=…), or an ownerless one.
+ */
+export async function canViewRoute(
+  route: Pick<Route, "id" | "user_id"> & { is_public?: boolean | null; share_count?: number | null },
+  viewer: { id: number; is_admin?: boolean } | null,
+): Promise<boolean> {
+  if (route.user_id == null || route.is_public || (route.share_count ?? 0) > 0) return true;
+  if (!viewer) return false;
+  if (viewer.is_admin || viewer.id === route.user_id) return true;
+  const { rows } = await rawDb.query(
+    `SELECT 1 FROM route_collaborators WHERE route_id = $1 AND user_id = $2`,
+    [route.id, viewer.id],
+  );
+  return rows.length > 0;
+}
+
 export async function getRouteById(id: number): Promise<Route | null> {
   const { rows } = await rawDb.query(
     `SELECT r.*, reg.name AS region FROM routes r

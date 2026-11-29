@@ -70,9 +70,9 @@ export default function TripDetail() {
           setLoading(false);
           return;
         }
-        api.trips.list()
-          .then(trips => { if (trips.length > 0) { setTrip(trips[0]); } setLoading(false); })
-          .catch(() => setLoading(false));
+        // Missing, private, or no network and no saved copy: show "not found" rather than
+        // some other trip of the user's.
+        setLoading(false);
       });
   }, [tripId, reloadKey]);
 
