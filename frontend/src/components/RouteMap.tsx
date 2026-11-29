@@ -1,11 +1,12 @@
 /**
  * RouteMap — a planned or saved day route on a real basemap: numbered stop pins (with the
  * place's photo when there is one), a name label per stop, the route line, and an optional
- * start point. Re-frames itself whenever the stops change.
+ * start point. Re-frames itself whenever the stops change. With `renderPopup`, tapping a pin (or
+ * making a stop active from outside, e.g. its card) opens a popup with that stop's details.
  */
 
-import { useEffect, useMemo } from 'react';
-import { MapContainer, Marker, Polyline, Tooltip, useMap } from 'react-leaflet';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { MapContainer, Marker, Polyline, Popup, Tooltip, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { BaseTileLayer } from '../utils/mapTiles';
@@ -61,26 +62,44 @@ function FitToRoute({ points }: Readonly<{ points: [number, number][] }>) {
   return null;
 }
 
-function FlyToActive({ stop }: Readonly<{ stop: RouteMapStop | undefined }>) {
+const FLY_SECONDS = 0.6;
+
+function FlyToActive({ stop, focusSeq, markers, withPopup }: Readonly<{
+  stop: RouteMapStop | undefined; focusSeq: number; markers: Map<string | number, L.Marker>; withPopup: boolean;
+}>) {
   const map = useMap();
   useEffect(() => {
-    if (stop) map.flyTo([stop.lat, stop.lng], Math.max(map.getZoom(), 13), { duration: 0.6 });
-  }, [stop, map]);
+    if (!stop) return;
+    const marker = markers.get(stop.id);
+    // Tapped on the map: Leaflet opened the popup and pans to fit it, so don't fly over it.
+    if (withPopup && marker?.isPopupOpen()) return;
+    map.flyTo([stop.lat, stop.lng], Math.max(map.getZoom(), 13), { duration: FLY_SECONDS });
+    if (!withPopup || !marker) return;
+    // Open after the fly, so the popup's auto-pan doesn't fight the animation.
+    const t = setTimeout(() => marker.openPopup(), FLY_SECONDS * 1000 + 50);
+    return () => clearTimeout(t);
+  }, [stop, focusSeq, map, markers, withPopup]);
   return null;
 }
 
 export default function RouteMap({
-  stops, start, height = 300, activeId, onSelect, showLabels = true,
+  stops, start, height = 300, activeId, focusSeq = 0, onSelect, showLabels = true, renderPopup,
 }: Readonly<{
   stops: RouteMapStop[];
   start?: { lat: number; lng: number } | null;
   height?: number | string;
   /** Highlights a stop and flies to it (e.g. when its card is tapped). */
   activeId?: string | number | null;
+  /** Bump to focus `activeId` again (e.g. its card tapped twice after the popup was closed). */
+  focusSeq?: number;
   onSelect?: (id: string | number) => void;
   /** Permanent name labels; turn off for very small maps. */
   showLabels?: boolean;
+  /** Popup content for a stop (opened on tap, or when the stop becomes active). */
+  renderPopup?: (stop: RouteMapStop, index: number) => ReactNode;
 }>) {
+  // Live Leaflet markers by stop id, so a stop made active from outside can open its popup.
+  const [markers] = useState(() => new Map<string | number, L.Marker>());
   const valid = useMemo(() => stops.filter(s => Number.isFinite(s.lat) && Number.isFinite(s.lng)), [stops]);
   const line = valid.map(s => [s.lat, s.lng] as [number, number]);
   const points: [number, number][] = start ? [[start.lat, start.lng], ...line] : line;
@@ -121,14 +140,20 @@ export default function RouteMap({
             zIndexOffset={s.id === activeId ? 2000 : 1000 + i}
             title={`${i + 1}. ${s.name}`}
             eventHandlers={{ click: () => onSelect?.(s.id) }}
+            ref={m => { if (m) markers.set(s.id, m); else markers.delete(s.id); }}
           >
             <Tooltip direction="bottom" permanent={showLabels} className="route-map-label">
               {s.time ? `${s.time} · ` : ''}{s.name}
             </Tooltip>
+            {renderPopup && (
+              <Popup minWidth={260} maxWidth={260} autoPanPadding={[24, 24]} closeButton>
+                {renderPopup(s, i)}
+              </Popup>
+            )}
           </Marker>
         ))}
         <FitToRoute points={points} />
-        <FlyToActive stop={active} />
+        <FlyToActive stop={active} focusSeq={focusSeq} markers={markers} withPopup={!!renderPopup} />
       </MapContainer>
     </div>
   );
