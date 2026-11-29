@@ -165,7 +165,7 @@ export default function Register() {
       <div style={{ background: 'linear-gradient(135deg, #0d9e6e 0%, #059669 100%)', padding: '40px 24px 76px', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
         <div style={{ position: 'absolute', top: -30, right: -30, width: 120, height: 120, borderRadius: '50%', background: 'rgba(255,255,255,0.08)' }} />
         <div style={{ position: 'absolute', bottom: -20, left: -20, width: 80, height: 80, borderRadius: '50%', background: 'rgba(255,255,255,0.06)' }} />
-        <div style={{ fontSize: 44, marginBottom: 8 }}><Glyph e="🧭" /></div>
+        <img src="/icons/icon-192.png" alt="" width={64} height={64} style={{ width: 64, height: 64, borderRadius: '50%', display: 'block', margin: '0 auto 10px', boxShadow: '0 6px 20px rgba(0,0,0,0.18)', border: '3px solid rgba(255,255,255,0.85)' }} />
         <div style={{ fontSize: 26, fontWeight: 800, color: '#fff', letterSpacing: -0.5 }}>הצטרף ל-Router</div>
         <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.82)', marginTop: 6 }}>גלה מסלולים, שתף חוויות וצור מסלולים חדשים</div>
         <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 18, flexWrap: 'wrap' }}>

@@ -21,9 +21,10 @@ export default function AssistantLauncher() {
   return (
     <button
       onClick={open}
+      className="fab-assistant"
       aria-label="פתח את עוזר תכנון המסלול"
       style={{
-        position: 'fixed', bottom: 88, left: 18, zIndex: 1500, height: 52, padding: '0 18px 0 14px',
+        zIndex: 1500, height: 52, padding: '0 18px 0 14px',
         borderRadius: 26, border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8,
         background: 'linear-gradient(135deg, #7c3aed, #0d9e6e)', color: '#fff', fontSize: 14, fontWeight: 800,
         fontFamily: 'Heebo, sans-serif', boxShadow: '0 6px 20px rgba(124,58,237,0.35)',
