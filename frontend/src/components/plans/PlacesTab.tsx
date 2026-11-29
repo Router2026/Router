@@ -1,9 +1,11 @@
-// The shared list of places, like a collaborative playlist: everyone adds places (from the
-// app's locations or free text) and likes the others'. Organizers mark places in or out.
+// The shared list of places, like a collaborative playlist: everyone adds places (AddPlaces:
+// browse by region, search, or import from the bucket) and likes the others'. Organizers mark
+// places in or out.
 
-import { useEffect, useRef, useState } from 'react';
-import { api, type PlanPlace, type PlanState, type POI } from '../../api';
-import { C, btn, card, chip, input, label, linkBtn, primaryBtn } from './ui';
+import { useState } from 'react';
+import { api, type PlanPlace, type PlanState } from '../../api';
+import AddPlaces from './AddPlaces';
+import { C, btn, card, chip, linkBtn } from './ui';
 import { AvatarStack } from './Avatar';
 import type { Act } from './types';
 
@@ -14,29 +16,9 @@ export default function PlacesTab({ state, act, busy }: Readonly<{ state: PlanSt
   const canLike = plan.stage !== 'closed';
   const canDecide = organizer && plan.stage !== 'closed';
 
-  const [query, setQuery] = useState('');
-  const [note, setNote] = useState('');
-  const [results, setResults] = useState<POI[]>([]);
   const [showDropped, setShowDropped] = useState(false);
-  const seq = useRef(0);
 
-  useEffect(() => {
-    const q = query.trim();
-    const mySeq = ++seq.current;
-    const t = setTimeout(() => {
-      if (q.length < 2) { if (mySeq === seq.current) setResults([]); return; }
-      api.locations.list({ search: q, limit: 6 })
-        .then(r => { if (mySeq === seq.current) setResults(r); })
-        .catch(() => {});
-    }, 300);
-    return () => clearTimeout(t);
-  }, [query]);
-
-  const onList = new Set(state.places.map(p => p.location_id).filter(Boolean) as number[]);
   const byId = new Map(state.members.map(m => [m.id, m]));
-  const clear = () => { setQuery(''); setNote(''); setResults([]); };
-  const add = (place: { location_id?: number; custom_name?: string }) =>
-    act('add', () => api.plans.addPlace(plan.id, { ...place, note: note.trim() || undefined }), { done: clear, success: 'נוסף לרשימה' });
 
   const chosen = state.places.filter(p => p.status === 'chosen');
   const open = state.places.filter(p => p.status === 'open');
@@ -99,34 +81,7 @@ export default function PlacesTab({ state, act, busy }: Readonly<{ state: PlanSt
   return (
     <>
       {canAdd ? (
-        <section style={card} aria-labelledby="add-place">
-          <label id="add-place" htmlFor="place-search" style={label}>להוסיף מקום לרשימה</label>
-          <input id="place-search" type="search" value={query} onChange={e => setQuery(e.target.value)}
-            placeholder="חפשו מקום, או כתבו רעיון משלכם" style={input} maxLength={80} />
-          {query.trim().length >= 2 && (
-            <>
-              <input value={note} onChange={e => setNote(e.target.value)} placeholder="הערה (לא חובה): למה כדאי?" maxLength={200}
-                aria-label="הערה למקום" style={{ ...input, marginTop: 8, minHeight: 38, fontSize: 13 }} />
-              <ul style={{ listStyle: 'none', padding: 0, margin: '6px 0 0' }}>
-                {results.map(r => {
-                  const id = Number(r.id);
-                  const taken = onList.has(id);
-                  return (
-                    <li key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', borderBottom: '1px solid #f1f5f9' }}>
-                      <span style={{ flex: 1, fontSize: 14, fontWeight: 700, color: C.ink }}>{r.name}<span style={{ color: C.faint, fontWeight: 500, fontSize: 12 }}> · {r.region}</span></span>
-                      <button type="button" disabled={taken || busy === 'add'} onClick={() => add({ location_id: id })}
-                        style={{ ...btn, color: C.accent, borderColor: C.accent }}>{taken ? 'ברשימה' : '+ הוספה'}</button>
-                    </li>
-                  );
-                })}
-                <li style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 0' }}>
-                  <span style={{ flex: 1, fontSize: 13, color: C.muted }}>💡 להוסיף בתור רעיון: “{query.trim()}”</span>
-                  <button type="button" disabled={busy === 'add'} onClick={() => add({ custom_name: query.trim() })} style={btn}>+ רעיון</button>
-                </li>
-              </ul>
-            </>
-          )}
-        </section>
+        <AddPlaces state={state} act={act} busy={busy} />
       ) : (
         <div style={{ ...card, background: C.amberSoft, color: C.amber, fontSize: 13, fontWeight: 700 }}>
           {plan.stage === 'closed' ? 'התוכנית סגורה. אפשר רק לצפות.' : 'המארגנים בוחרים עכשיו מה נכנס. עדיין אפשר לעשות לייק.'}
@@ -163,11 +118,6 @@ export default function PlacesTab({ state, act, busy }: Readonly<{ state: PlanSt
         </div>
       )}
 
-      {canAdd && open.length === 0 && chosen.length === 0 && (
-        <div style={{ textAlign: 'center' }}>
-          <button type="button" style={primaryBtn} onClick={() => document.getElementById('place-search')?.focus()}>+ להוסיף את המקום הראשון</button>
-        </div>
-      )}
     </>
   );
 }
