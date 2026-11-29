@@ -332,8 +332,13 @@ export default function RouteGenerator() {
         });
       }
       setShowPublishModal(false);
+      // The builder is done: swap it for the community list in history, then open the
+      // new route. "Back" from the route now lands on the community, not the builder.
+      navigate('/trips', { replace: true });
       navigate(`/trips/${publicTrip.id}`);
-    } catch {
+    } catch (e) {
+      console.error('Publishing the route failed:', e);
+      toast.error('פרסום המסלול נכשל. נסו שוב.');
       setPublishing(false);
     }
   };
