@@ -12,6 +12,7 @@
 
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { MapContainer, Marker, useMap } from 'react-leaflet';
 import { BaseTileLayer } from '../utils/mapTiles';
@@ -371,11 +372,31 @@ function MediaGallery({
   isAdmin: boolean; onApprove: (id: number) => void; onReject: (id: number) => void;
 }) {
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
-  if (!media.length) return null;
-
   const closeLightbox = () => setLightboxIdx(null);
-  const prevItem = () => setLightboxIdx(i => i !== null ? Math.max(0, i - 1) : null);
-  const nextItem = () => setLightboxIdx(i => i !== null ? Math.min(media.length - 1, i + 1) : null);
+  // Both ends wrap, like the hero carousel.
+  const prevItem = useCallback(() => setLightboxIdx(i => i !== null ? (i - 1 + media.length) % media.length : null), [media.length]);
+  const nextItem = useCallback(() => setLightboxIdx(i => i !== null ? (i + 1) % media.length : null), [media.length]);
+  const swipeX = useRef<number | null>(null);
+  const lightboxOpen = lightboxIdx !== null;
+
+  // Keyboard: RTL, so ← is "next" and → is "previous"; Esc closes.
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxIdx(null);
+      else if (e.key === 'ArrowLeft') nextItem();
+      else if (e.key === 'ArrowRight') prevItem();
+    };
+    globalThis.addEventListener('keydown', onKey);
+    return () => globalThis.removeEventListener('keydown', onKey);
+  }, [lightboxOpen, nextItem, prevItem]);
+
+  const navBtn: React.CSSProperties = {
+    background: 'rgba(255,255,255,0.18)', border: 'none', color: '#fff', borderRadius: '50%', width: 44, height: 44,
+    cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+  };
+
+  if (!media.length) return null;
 
   return (
     <div style={{ background: '#fff', borderRadius: 16, boxShadow: '0 4px 20px rgba(0,0,0,0.08)', padding: '16px 18px', marginBottom: 16 }}>
@@ -416,8 +437,16 @@ function MediaGallery({
           </button>
         ))}
       </div>
-      {lightboxIdx !== null && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 9500, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      {/* Portal to <body>: inside the page the floating bucket button showed on top of the viewer */}
+      {lightboxIdx !== null && createPortal(
+        <div style={{ position: 'fixed', inset: 0, zIndex: 9500, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+          onTouchStart={e => { swipeX.current = e.touches[0].clientX; }}
+          onTouchEnd={e => {
+            if (swipeX.current === null || media.length < 2) return;
+            const dx = e.changedTouches[0].clientX - swipeX.current;
+            swipeX.current = null;
+            if (Math.abs(dx) > 40) { if (dx > 0) nextItem(); else prevItem(); }
+          }}>
           <button type="button" aria-label="סגור" onClick={closeLightbox} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.92)', border: 'none', cursor: 'default', padding: 0 }} />
           <div style={{ position: 'relative', maxWidth: '92vw', maxHeight: '92vh', display: 'flex', flexDirection: 'column', alignItems: 'center', zIndex: 1 }}>
             <button onClick={closeLightbox} style={{ position: 'absolute', top: -40, right: 0, background: 'none', border: 'none', color: '#fff', fontSize: 28, cursor: 'pointer', zIndex: 1 }}>✕</button>
@@ -435,15 +464,21 @@ function MediaGallery({
                 <IconText icon={Camera} size={12} gap={4}>{media[lightboxIdx].username || 'משתמש'}</IconText> · {new Date(media[lightboxIdx].created_at).toLocaleDateString('he-IL')}
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 16, marginTop: 16 }}>
-              <button onClick={prevItem} disabled={lightboxIdx === 0}
-                style={{ background: lightboxIdx === 0 ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.2)', border: 'none', color: '#fff', borderRadius: '50%', width: 44, height: 44, fontSize: 20, cursor: lightboxIdx === 0 ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>›</button>
-              <span style={{ color: 'rgba(255,255,255,0.7)', fontSize: 13, alignSelf: 'center' }}>{lightboxIdx + 1} / {media.length}</span>
-              <button onClick={nextItem} disabled={lightboxIdx === media.length - 1}
-                style={{ background: lightboxIdx === media.length - 1 ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.2)', border: 'none', color: '#fff', borderRadius: '50%', width: 44, height: 44, fontSize: 20, cursor: lightboxIdx === media.length - 1 ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>‹</button>
-            </div>
+            {/* RTL row: "previous" on the right pointing right, "next" on the left pointing left */}
+            {media.length > 1 && (
+              <div style={{ display: 'flex', gap: 16, marginTop: 16, direction: 'rtl' }}>
+                <button onClick={prevItem} aria-label="הקודם" style={navBtn}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6" /></svg>
+                </button>
+                <span style={{ color: 'rgba(255,255,255,0.7)', fontSize: 13, alignSelf: 'center', direction: 'ltr' }}>{lightboxIdx + 1} / {media.length}</span>
+                <button onClick={nextItem} aria-label="הבא" style={navBtn}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6" /></svg>
+                </button>
+              </div>
+            )}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
