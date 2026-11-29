@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import Glyph from '../components/Glyph';
 
 const API_URL = (import.meta.env.VITE_API_URL ?? '');
 
@@ -55,7 +56,7 @@ export default function AuthCallback() {
   if (error) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, direction: 'rtl', fontFamily: 'Heebo, sans-serif' }}>
-        <div style={{ fontSize: 40 }}>❌</div>
+        <div style={{ fontSize: 40 }}><Glyph e="❌" /></div>
         <div style={{ color: '#dc2626', fontWeight: 700, fontSize: 16 }}>{error}</div>
         <button onClick={() => navigate('/Login')} style={{ padding: '12px 24px', background: '#0d9e6e', color: '#fff', border: 'none', borderRadius: 12, cursor: 'pointer', fontSize: 15, fontWeight: 700, fontFamily: 'Heebo, sans-serif' }}>
           חזרה לכניסה
@@ -66,7 +67,7 @@ export default function AuthCallback() {
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, direction: 'rtl', fontFamily: 'Heebo, sans-serif' }}>
-      <div style={{ fontSize: 40 }}>🔄</div>
+      <div style={{ fontSize: 40 }}><Glyph e="🔄" /></div>
       <div style={{ color: '#0d9e6e', fontWeight: 700, fontSize: 18 }}>מתחבר...</div>
       <div style={{ color: '#64748b', fontSize: 14 }}>מעבד את הכניסה עם Google</div>
     </div>

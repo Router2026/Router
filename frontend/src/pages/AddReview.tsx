@@ -196,7 +196,7 @@ export default function AddReview() {
             <polyline points="9 18 15 12 9 6" />
           </svg>
         </button>
-        <h1 style={{ fontSize: 18, fontWeight: 900, color: '#1a2e2a', flex: 1, textAlign: 'right' }}>
+        <h1 style={{ fontSize: 18, fontWeight: 800, color: '#1a2e2a', flex: 1, textAlign: 'right' }}>
           כתוב ביקורת
         </h1>
       </div>
@@ -205,7 +205,7 @@ export default function AddReview() {
 
         {/* Location selector card */}
         <div style={{
-          background: '#fff', borderRadius: 20, padding: '20px',
+          background: '#fff', borderRadius: 16, padding: '20px',
           marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
         }}>
           <h3 style={{ fontSize: 15, fontWeight: 800, color: '#1a2e2a', marginBottom: 14, textAlign: 'right' }}>
@@ -234,7 +234,7 @@ export default function AddReview() {
 
         {/* Star Rating */}
         <div style={{
-          background: '#fff', borderRadius: 20, padding: '24px 20px',
+          background: '#fff', borderRadius: 16, padding: '24px 20px',
           marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.04)', textAlign: 'center',
         }}>
           <h3 style={{ fontSize: 15, fontWeight: 800, color: '#1a2e2a', marginBottom: 16 }}>
@@ -268,7 +268,7 @@ export default function AddReview() {
 
         {/* Review text */}
         <div style={{
-          background: '#fff', borderRadius: 20, padding: '20px',
+          background: '#fff', borderRadius: 16, padding: '20px',
           marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
         }}>
           <h3 style={{ fontSize: 15, fontWeight: 800, color: '#1a2e2a', marginBottom: 14, textAlign: 'right' }}>

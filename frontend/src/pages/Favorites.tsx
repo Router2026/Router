@@ -8,6 +8,7 @@ import 'leaflet/dist/leaflet.css';
 import { useAuth } from '../context/AuthContext';
 import { useFavorites } from '../context/FavoritesContext';
 import FavoriteButton from '../components/FavoriteButton';
+import Glyph from '../components/Glyph';
 
 const DIFF_COLOR: Record<string, string> = {
   'קל - משפחות': '#16a34a', 'קל': '#16a34a',
@@ -22,8 +23,8 @@ export default function Favorites() {
   if (!user) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', direction: 'rtl', padding: 20 }}>
-        <div style={{ fontSize: 48, marginBottom: 16 }}>❤️</div>
-        <div style={{ fontSize: 22, fontWeight: 900, color: '#1a2e2a', marginBottom: 8 }}>המועדפים שלי</div>
+        <div style={{ fontSize: 48, marginBottom: 16 }}><Glyph e="❤️" /></div>
+        <div style={{ fontSize: 22, fontWeight: 800, color: '#1a2e2a', marginBottom: 8 }}>המועדפים שלי</div>
         <div style={{ fontSize: 14, color: '#94a3b8', textAlign: 'center', maxWidth: 260, marginBottom: 24 }}>
           התחבר כדי לשמור מיקומים מועדפים
         </div>
@@ -44,7 +45,7 @@ export default function Favorites() {
       {/* Header */}
       <div style={{ background: '#fff', borderBottom: '1px solid #f0f0f0', padding: '24px 20px 20px' }}>
         <div style={{ maxWidth: 680, margin: '0 auto' }}>
-          <div style={{ fontSize: 24, fontWeight: 900, color: '#1a2e2a' }}>❤️ המועדפים שלי</div>
+          <div style={{ fontSize: 24, fontWeight: 800, color: '#1a2e2a' }}>המועדפים שלי</div>
           <div style={{ fontSize: 14, color: '#64748b', marginTop: 4 }}>{favorites.length} מיקומים שמורים</div>
         </div>
       </div>
@@ -72,13 +73,13 @@ export default function Favorites() {
       {/* List */}
       <div style={{ maxWidth: 680, margin: '0 auto', padding: '20px 16px' }}>
         {loading && (
-          <div style={{ textAlign: 'center', padding: 60, color: '#94a3b8' }}>⏳ טוען...</div>
+          <div style={{ textAlign: 'center', padding: 60, color: '#94a3b8' }}>טוען...</div>
         )}
         {!loading && !favorites.length && (
           <div style={{ textAlign: 'center', padding: 60 }}>
-            <div style={{ fontSize: 48, marginBottom: 12 }}>💔</div>
+            <div style={{ fontSize: 48, marginBottom: 12 }}><Glyph e="💔" /></div>
             <div style={{ fontSize: 18, fontWeight: 700, color: '#1a2e2a' }}>אין מועדפים עדיין</div>
-            <div style={{ color: '#94a3b8', marginTop: 6, marginBottom: 20 }}>לחץ על ❤️ בכל מיקום כדי לשמור אותו</div>
+            <div style={{ color: '#94a3b8', marginTop: 6, marginBottom: 20 }}>לחץ על בכל מיקום כדי לשמור אותו</div>
             <button onClick={() => navigate('/Explore')} style={{ padding: '12px 24px', border: 'none', borderRadius: 14, background: '#0d9e6e', color: '#fff', fontFamily: 'Heebo, sans-serif', fontWeight: 700, cursor: 'pointer' }}>
               גלה מיקומים
             </button>
@@ -112,7 +113,7 @@ export default function Favorites() {
                       loading="lazy" decoding="async"
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                       onError={e => { e.currentTarget.style.display = 'none'; e.currentTarget.onerror = null; }} />
-                  : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 24 }}>📍</div>}
+                  : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 24 }}><Glyph e="📍" /></div>}
               </div>
 
               {/* Text */}

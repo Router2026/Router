@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, type PlanKind, type PlanSummary } from '../api';
 import { C, KINDS, btn, card, formatDay, input, kindMeta, label, primaryBtn, showError, stageLabel } from '../components/plans/ui';
+import Glyph from '../components/Glyph';
 
 export default function Plans() {
   const navigate = useNavigate();
@@ -23,7 +24,7 @@ export default function Plans() {
       <div style={{ background: 'linear-gradient(160deg, #7c3aed 0%, #0d9e6e 100%)' }}>
         <div style={{ maxWidth: 760, margin: '0 auto', padding: '36px 18px 56px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
           <div>
-            <h1 style={{ color: '#fff', fontSize: 24, fontWeight: 900, margin: 0 }}>👥 מתכננים ביחד</h1>
+            <h1 style={{ color: '#fff', fontSize: 24, fontWeight: 800, margin: 0 }}>מתכננים ביחד</h1>
             <p style={{ color: 'rgba(255,255,255,0.88)', fontSize: 13, margin: '4px 0 0', lineHeight: 1.5 }}>
               כולם מוסיפים מקומות לרשימה אחת, עושים לייק, מסמנים מתי מתאים, ובסוף מחליטים.
             </p>
@@ -45,8 +46,8 @@ export default function Plans() {
 
         {plans && plans.length === 0 && !creating && (
           <div style={{ ...card, textAlign: 'center', padding: '32px 20px' }}>
-            <div style={{ fontSize: 44 }}>🗺️🎂⛺</div>
-            <h2 style={{ fontSize: 18, fontWeight: 900, color: C.ink, margin: '10px 0 6px' }}>עוד אין תוכניות</h2>
+            <div style={{ fontSize: 44 }}><Glyph e="🗺️" /> <Glyph e="🎂" /> <Glyph e="⛺" /></div>
+            <h2 style={{ fontSize: 18, fontWeight: 800, color: C.ink, margin: '10px 0 6px' }}>עוד אין תוכניות</h2>
             <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.6, margin: '0 0 16px' }}>
               פותחים תוכנית, שולחים קישור לקבוצה בוואטסאפ, וכולם מתכננים איתכם, גם בלי חשבון.
             </p>
@@ -62,11 +63,11 @@ export default function Plans() {
                 <li key={p.id}>
                   <button type="button" onClick={() => navigate(`/plans/${p.id}`)}
                     style={{ ...card, marginBottom: 0, width: '100%', border: 'none', cursor: 'pointer', display: 'flex', gap: 12, alignItems: 'center', fontFamily: 'Heebo, sans-serif' }}>
-                    <span aria-hidden="true" style={{ width: 48, height: 48, borderRadius: 14, background: C.purpleSoft, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 24, flexShrink: 0 }}>{meta.emoji}</span>
+                    <span aria-hidden="true" style={{ width: 48, height: 48, borderRadius: 14, background: C.purpleSoft, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 24, flexShrink: 0 }}><Glyph e={meta.emoji} /></span>
                     <span style={{ flex: 1, minWidth: 0 }}>
-                      <span style={{ display: 'block', fontSize: 16, fontWeight: 900, color: C.ink }}>{p.title}</span>
+                      <span style={{ display: 'block', fontSize: 16, fontWeight: 800, color: C.ink }}>{p.title}</span>
                       <span style={{ display: 'block', fontSize: 12, color: C.muted, marginTop: 2 }}>
-                        {[stageLabel(p.stage), p.chosen_date ? `📅 ${formatDay(p.chosen_date)}` : null, `${p.members} משתתפים`, `${p.places} מקומות`].filter(Boolean).join(' · ')}
+                        {[stageLabel(p.stage), p.chosen_date ? `${formatDay(p.chosen_date)}` : null, `${p.members} משתתפים`, `${p.places} מקומות`].filter(Boolean).join(' · ')}
                       </span>
                     </span>
                     {p.my_role !== 'member' && <span style={{ fontSize: 11, fontWeight: 800, color: C.deep, background: C.soft, borderRadius: 999, padding: '3px 9px' }}>מארגן/ת</span>}
@@ -100,13 +101,13 @@ function CreatePlan({ onCancel, onCreated }: Readonly<{ onCancel: () => void; on
 
   return (
     <section style={card} aria-labelledby="create-title">
-      <h2 id="create-title" style={{ margin: '0 0 12px', fontSize: 18, fontWeight: 900, color: C.ink }}>מה מתכננים?</h2>
+      <h2 id="create-title" style={{ margin: '0 0 12px', fontSize: 18, fontWeight: 800, color: C.ink }}>מה מתכננים?</h2>
       <div role="radiogroup" aria-label="סוג התוכנית" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 8 }}>
         {KINDS.map(k => (
           <button key={k.kind} type="button" role="radio" aria-checked={kind === k.kind} onClick={() => setKind(k.kind)}
             style={{ border: `2px solid ${kind === k.kind ? C.accent : C.line}`, background: kind === k.kind ? C.soft : '#fff', borderRadius: 14, padding: '10px 8px', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', textAlign: 'right' }}>
-            <div style={{ fontSize: 22 }} aria-hidden="true">{k.emoji}</div>
-            <div style={{ fontSize: 14, fontWeight: 900, color: C.ink }}>{k.label}</div>
+            <div style={{ fontSize: 22 }} aria-hidden="true"><Glyph e={k.emoji} /></div>
+            <div style={{ fontSize: 14, fontWeight: 800, color: C.ink }}>{k.label}</div>
             <div style={{ fontSize: 11, color: C.muted, lineHeight: 1.4 }}>{k.hint}</div>
           </button>
         ))}

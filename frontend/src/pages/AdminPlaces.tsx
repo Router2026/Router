@@ -13,6 +13,7 @@ import { BASE_URL, type POI, type Region } from '../api';
 import { useAuth } from '../context/AuthContext';
 import RouterLogo from '../assets/logo.jpeg';
 import POIDetailsEditAdmin from './POIDetailsEditAdmin';
+import Glyph from '../components/Glyph';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -105,7 +106,7 @@ function PlaceCard({ poi, onEdit }: Readonly<{ poi: POI; onEdit: (poi: POI) => v
     const diff = DIFF_COLOR[poi.difficulty] || '#64748b';
     return (
         <button type="button" onClick={() => onEdit(poi)} style={{
-            background: '#fff', borderRadius: 20, overflow: 'hidden',
+            background: '#fff', borderRadius: 16, overflow: 'hidden',
             boxShadow: '0 2px 16px rgba(0,0,0,0.07)', cursor: 'pointer',
             transition: 'transform 0.15s, box-shadow 0.15s',
             border: `1px solid ${poi.is_featured ? '#bbf7d0' : 'transparent'}`,
@@ -130,8 +131,8 @@ function PlaceCard({ poi, onEdit }: Readonly<{ poi: POI; onEdit: (poi: POI) => v
                 </span>
 
                 {poi.is_featured && (
-                    <span style={{ position: 'absolute', top: 10, left: 10, background: '#0d9e6e', color: '#fff', borderRadius: 20, padding: '3px 10px', fontSize: 10, fontWeight: 800 }}>
-                        🌟 מומלץ
+                    <span style={{ position: 'absolute', top: 10, left: 10, background: '#0d9e6e', color: '#fff', borderRadius: 16, padding: '3px 10px', fontSize: 10, fontWeight: 800 }}>
+                        מומלץ
                     </span>
                 )}
 
@@ -151,7 +152,7 @@ function PlaceCard({ poi, onEdit }: Readonly<{ poi: POI; onEdit: (poi: POI) => v
             </div>
 
             <div style={{ padding: '12px 14px 14px', direction: 'rtl' }}>
-                <div style={{ fontWeight: 900, fontSize: 15, color: '#1a2e2a', marginBottom: 4 }}>{poi.name}</div>
+                <div style={{ fontWeight: 800, fontSize: 15, color: '#1a2e2a', marginBottom: 4 }}>{poi.name}</div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     <span style={{ fontSize: 11, color: '#64748b', background: '#f1f5f9', borderRadius: 6, padding: '2px 8px', fontWeight: 600 }}>{poi.category}</span>
                     <span style={{ fontSize: 11, color: '#94a3b8' }}>·</span>
@@ -165,10 +166,10 @@ function PlaceCard({ poi, onEdit }: Readonly<{ poi: POI; onEdit: (poi: POI) => v
                     </p>
                 )}
                 <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-                    {poi.has_water && <span style={{ fontSize: 10, color: '#0369a1', background: '#e0f2fe', borderRadius: 5, padding: '1px 6px' }}>💧 מים</span>}
-                    {poi.has_shade && <span style={{ fontSize: 10, color: '#15803d', background: '#dcfce7', borderRadius: 5, padding: '1px 6px' }}>🌳 צל</span>}
-                    {poi.accessible && <span style={{ fontSize: 10, color: '#7c3aed', background: '#f3e8ff', borderRadius: 5, padding: '1px 6px' }}>♿ נגיש</span>}
-                    {poi.images?.length > 0 && <span style={{ fontSize: 10, color: '#64748b', background: '#f1f5f9', borderRadius: 5, padding: '1px 6px' }}>🖼 {poi.images.length}</span>}
+                    {poi.has_water && <span style={{ fontSize: 10, color: '#0369a1', background: '#e0f2fe', borderRadius: 5, padding: '1px 6px' }}>מים</span>}
+                    {poi.has_shade && <span style={{ fontSize: 10, color: '#15803d', background: '#dcfce7', borderRadius: 5, padding: '1px 6px' }}>צל</span>}
+                    {poi.accessible && <span style={{ fontSize: 10, color: '#7c3aed', background: '#f3e8ff', borderRadius: 5, padding: '1px 6px' }}>נגיש</span>}
+                    {poi.images?.length > 0 && <span style={{ fontSize: 10, color: '#64748b', background: '#f1f5f9', borderRadius: 5, padding: '1px 6px' }}><Glyph e="🖼" /> {poi.images.length}</span>}
                 </div>
             </div>
         </button>
@@ -220,7 +221,7 @@ export default function AdminPlaces() {
         const name = pois.find(p => p.id === id)?.name ?? '';
         setPois(prev => prev.filter(p => p.id !== id));
         setEditing(null);
-        showToast(`🗑 "${name}" נמחק`);
+        showToast(`"${name}" נמחק`);
     };
 
     const uniqueCategories = [...new Set(pois.map(p => p.category))].sort((a, b) => a.localeCompare(b));
@@ -243,7 +244,7 @@ export default function AdminPlaces() {
         return (
             <div style={{ background: '#f8fafc', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', direction: 'rtl' }}>
                 <div style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: 36, marginBottom: 12 }}>🗺️</div>
+                    <div style={{ fontSize: 36, marginBottom: 12 }}><Glyph e="🗺️" /></div>
                     <div style={{ color: '#94a3b8', fontSize: 14 }}>טוען את כל המקומות...</div>
                     <div style={{ marginTop: 16, width: 200, height: 4, background: '#e2e8f0', borderRadius: 2, overflow: 'hidden', margin: '16px auto 0' }}>
                         <div style={{ height: '100%', background: '#0d9e6e', borderRadius: 2, animation: 'loadbar 1.4s ease infinite' }} />
@@ -265,7 +266,7 @@ export default function AdminPlaces() {
                             ← פאנל ניהול
                         </button>
                         <div style={{ textAlign: 'right' }}>
-                            <h1 style={{ color: '#fff', fontSize: 22, fontWeight: 900, marginBottom: 4 }}>🗺️ ניהול מקומות</h1>
+                            <h1 style={{ color: '#fff', fontSize: 22, fontWeight: 800, marginBottom: 4 }}>ניהול מקומות</h1>
                             <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: 13 }}>
                                 {pois.length} מקומות בסה"כ · {filtered.length} מוצגים
                             </p>
@@ -281,8 +282,8 @@ export default function AdminPlaces() {
                             { label: 'קטגוריות', val: uniqueCategories.length, icon: '🏷️' },
                         ].map(s => (
                             <div key={s.label} style={{ flex: 1, background: 'rgba(255,255,255,0.08)', borderRadius: 14, padding: '12px', textAlign: 'center' }}>
-                                <div style={{ fontSize: 20 }}>{s.icon}</div>
-                                <div style={{ fontSize: 22, fontWeight: 900, color: '#fff', marginTop: 2 }}>{s.val}</div>
+                                <div style={{ fontSize: 20 }}><Glyph e={s.icon} /></div>
+                                <div style={{ fontSize: 22, fontWeight: 800, color: '#fff', marginTop: 2 }}>{s.val}</div>
                                 <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', fontWeight: 600 }}>{s.label}</div>
                             </div>
                         ))}
@@ -294,7 +295,7 @@ export default function AdminPlaces() {
             <div style={{ maxWidth: 1100, margin: '0 auto', padding: '0 16px', marginTop: -20, paddingBottom: 60 }}>
 
                 {/* Search + Filters */}
-                <div style={{ background: '#fff', borderRadius: 20, padding: '16px 18px', boxShadow: '0 4px 20px rgba(0,0,0,0.06)', marginBottom: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ background: '#fff', borderRadius: 16, padding: '16px 18px', boxShadow: '0 4px 20px rgba(0,0,0,0.06)', marginBottom: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
                     <div style={{ position: 'relative' }}>
                         <input value={search} onChange={e => setSearch(e.target.value)}
                             placeholder="חיפוש לפי שם, תיאור, קטגוריה..."
@@ -323,7 +324,7 @@ export default function AdminPlaces() {
                             padding: '8px 14px', border: '1.5px solid', borderColor: filterFeatured ? '#0d9e6e' : '#e2e8f0',
                             borderRadius: 10, background: filterFeatured ? '#f0fdf8' : '#fff',
                             color: filterFeatured ? '#0d9e6e' : '#64748b', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif',
-                        }}>🌟 מומלצים בלבד</button>
+                        }}>מומלצים בלבד</button>
 
                         {(search || filterRegion || filterCategory || filterFeatured) && (
                             <button onClick={() => { setSearch(''); setFilterRegion(''); setFilterCategory(''); setFilterFeatured(false); }}
@@ -341,7 +342,7 @@ export default function AdminPlaces() {
                 {/* Grid */}
                 {filtered.length === 0 ? (
                     <div style={{ textAlign: 'center', padding: 60, color: '#94a3b8' }}>
-                        <div style={{ fontSize: 40, marginBottom: 12 }}>🔍</div>
+                        <div style={{ fontSize: 40, marginBottom: 12 }}><Glyph e="🔍" /></div>
                         <div style={{ fontSize: 14 }}>לא נמצאו מקומות</div>
                     </div>
                 ) : (

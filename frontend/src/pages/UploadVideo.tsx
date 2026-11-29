@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { base44 } from '../api';
+import Glyph from '../components/Glyph';
 
 const REGIONS = ['גולן', 'גליל עליון', 'גליל תחתון', 'כרמל', 'מרכז', 'ירושלים', 'דרום', 'אילת'];
 
@@ -48,7 +49,7 @@ export default function UploadVideo() {
               <polyline points="9 18 15 12 9 6" />
             </svg>
           </button>
-          <h1 style={{ fontSize: 18, fontWeight: 900, color: '#1a2e2a', flex: 1, textAlign: 'right', margin: 0 }}>העלאת וידאו</h1>
+          <h1 style={{ fontSize: 18, fontWeight: 800, color: '#1a2e2a', flex: 1, textAlign: 'right', margin: 0 }}>העלאת וידאו</h1>
         </div>
       </div>
 
@@ -59,7 +60,7 @@ export default function UploadVideo() {
         <label style={{ cursor: 'pointer', display: 'block', marginBottom: 16 }}>
           <input type="file" accept="video/*,image/*" onChange={handleFileChange} style={{ display: 'none' }} />
           <div style={{
-            border: '2px dashed #0d9e6e', borderRadius: 20,
+            border: '2px dashed #0d9e6e', borderRadius: 16,
             background: file ? '#f0fdf8' : '#fff',
             padding: '40px 20px', textAlign: 'center',
           }}>
@@ -69,7 +70,7 @@ export default function UploadVideo() {
               </video>
             ) : (
               <>
-                <div style={{ fontSize: 40, marginBottom: 12 }}>🎥</div>
+                <div style={{ fontSize: 40, marginBottom: 12 }}><Glyph e="🎥" /></div>
                 <div style={{ fontSize: 15, fontWeight: 800, color: '#0d9e6e', marginBottom: 6 }}>
                   {file ? file.name : 'לחץ להעלאת וידאו'}
                 </div>
@@ -80,7 +81,7 @@ export default function UploadVideo() {
         </label>
 
         {/* Form Fields */}
-        <div style={{ background: '#fff', borderRadius: 20, padding: '20px', marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
+        <div style={{ background: '#fff', borderRadius: 16, padding: '20px', marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
           <h3 style={{ fontSize: 15, fontWeight: 800, color: '#1a2e2a', marginBottom: 16, textAlign: 'right', margin: '0 0 16px 0' }}>פרטי הסרטון</h3>
 
           <label htmlFor="uv-title" style={{ fontSize: 13, fontWeight: 700, color: '#64748b', display: 'block', marginBottom: 6, textAlign: 'right' }}>כותרת</label>
@@ -140,7 +141,7 @@ export default function UploadVideo() {
             fontFamily: 'Heebo, sans-serif',
           }}
         >
-          {loading ? 'מעלה...' : '🎬 פרסם סרטון (+30 XP)'}
+          {loading ? 'מעלה...' : 'פרסם סרטון (+30 XP)'}
         </button>
       </div>
     </div>

@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { clearPendingRecap, listDueRecaps } from '../utils/liveTrip';
+import Glyph from './Glyph';
 
 export default function RecapReminder() {
   const navigate = useNavigate();
@@ -15,9 +16,9 @@ export default function RecapReminder() {
 
   return (
     <div role="status" style={{ display: 'flex', gap: 10, alignItems: 'center', background: '#fff', border: '1.5px solid #bbf7d0', borderRadius: 16, padding: '12px 14px', margin: '0 0 16px', boxShadow: '0 2px 10px rgba(0,0,0,0.05)', direction: 'rtl', textAlign: 'right' }}>
-      <span aria-hidden="true" style={{ fontSize: 26 }}>✍️</span>
+      <span aria-hidden="true" style={{ fontSize: 26 }}><Glyph e="✍️" /></span>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 14, fontWeight: 900, color: '#1a2e2a' }}>איך היה ב{r.name}?</div>
+        <div style={{ fontSize: 14, fontWeight: 800, color: '#1a2e2a' }}>איך היה ב{r.name}?</div>
         <div style={{ fontSize: 12, color: '#64748b' }}>דרגו את {r.done.length} העצירות שביקרתם וקבלו XP</div>
       </div>
       <button type="button" onClick={() => navigate(`/TripRecap?id=${r.tripId}`)}

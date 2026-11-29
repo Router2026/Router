@@ -12,7 +12,7 @@ export const C = {
 const font = 'Heebo, sans-serif';
 
 export const card: React.CSSProperties = {
-  background: '#fff', borderRadius: 20, padding: '16px 18px', marginBottom: 14,
+  background: '#fff', borderRadius: 16, padding: '16px 18px', marginBottom: 14,
   boxShadow: '0 2px 12px rgba(0,0,0,0.06)', textAlign: 'right', direction: 'rtl',
 };
 export const btn: React.CSSProperties = {

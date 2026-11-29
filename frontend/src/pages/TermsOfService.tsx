@@ -1,5 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
+import Glyph from '../components/Glyph';
 
 const BRAND = 'Router';
 
@@ -37,7 +38,7 @@ export default function TermsOfService() {
 
         {/* Disclaimer banner */}
         <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 12, padding: '14px 16px', marginBottom: 28, display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-          <span style={{ fontSize: 18, flexShrink: 0 }}>⚠️</span>
+          <span style={{ fontSize: 18, flexShrink: 0 }}><Glyph e="⚠️" /></span>
           <p style={{ margin: 0, fontSize: 13, color: '#9a3412', lineHeight: 1.7, fontFamily: 'Heebo, sans-serif' }}>
             <strong>הצהרת אחריות:</strong> כל המידע, ההמלצות, המסלולים והמיקומים המוצגים באפליקציה זו מיועדים למטרות מידע בלבד ואינם מהווים ייעוץ מקצועי. המשתמשים אחראים להחלטותיהם ולבטיחותם האישית.
           </p>

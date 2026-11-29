@@ -15,6 +15,7 @@ import TripCollabPanel from "../components/TripCollabPanel";
 import { useAuth } from "../context/AuthContext";
 import { getSavedTrip, isTripSaved, refreshSavedTrip, removeSavedTrip, saveTripOffline } from "../utils/offlineTrips";
 import { toast } from "sonner";
+import Glyph from '../components/Glyph';
 
 // ── Share icon helper ─────────────────────────────────────────────────────────
 
@@ -129,7 +130,7 @@ export default function TripDetail() {
 
   if (!trip) return (
     <div style={{ padding: 40, textAlign: "center", color: "#94a3b8" }}>
-      <div style={{ fontSize: 40, marginBottom: 12 }}>🗺️</div>
+      <div style={{ fontSize: 40, marginBottom: 12 }}><Glyph e="🗺️" /></div>
       <div style={{ fontWeight: 700 }}>המסלול לא נמצא</div>
       <button onClick={() => navigate("/MyTrips")}
         style={{ marginTop: 16, background: "#0d9e6e", color: "#fff", border: "none", borderRadius: 12, padding: "10px 24px", cursor: "pointer", fontFamily: "Heebo, sans-serif", fontWeight: 700 }}>
@@ -156,7 +157,7 @@ export default function TripDetail() {
               ← חזרה
             </button>
             <div style={{ textAlign: "right" }}>
-              <h1 style={{ color: "#fff", fontSize: 22, fontWeight: 900, marginBottom: 4 }}>{trip.name}</h1>
+              <h1 style={{ color: "#fff", fontSize: 22, fontWeight: 800, marginBottom: 4 }}>{trip.name}</h1>
               {trip.region && <p style={{ color: "rgba(255,255,255,0.8)", fontSize: 13 }}>{trip.region}</p>}
             </div>
           </div>
@@ -166,34 +167,34 @@ export default function TripDetail() {
 
           {fromOffline && (
             <div role="status" style={{ background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 14, padding: "10px 14px", marginBottom: 16, fontSize: 13, color: "#92400e", textAlign: "right", lineHeight: 1.5 }}>
-              📴 אין חיבור – מוצג העותק ששמרתם במכשיר ({new Date(fromOffline).toLocaleDateString("he-IL")}).
+              אין חיבור – מוצג העותק ששמרתם במכשיר ({new Date(fromOffline).toLocaleDateString("he-IL")}).
             </div>
           )}
 
           {/* Stats row */}
-          <div style={{ background: "#fff", borderRadius: 20, padding: "16px 20px", marginBottom: 16, boxShadow: "0 2px 12px rgba(0,0,0,0.06)", display: "flex", justifyContent: "space-around", direction: "rtl" }}>
+          <div style={{ background: "#fff", borderRadius: 16, padding: "16px 20px", marginBottom: 16, boxShadow: "0 2px 12px rgba(0,0,0,0.06)", display: "flex", justifyContent: "space-around", direction: "rtl" }}>
             <div style={{ textAlign: "center" }}>
-              <div style={{ fontSize: 18, fontWeight: 900, color: "#1a2e2a" }}>{trip.total_duration_hours}</div>
+              <div style={{ fontSize: 18, fontWeight: 800, color: "#1a2e2a" }}>{trip.total_duration_hours}</div>
               <div style={{ fontSize: 12, color: "#94a3b8" }}>שעות</div>
             </div>
             <div style={{ textAlign: "center" }}>
-              <div style={{ fontSize: 18, fontWeight: 900, color: "#1a2e2a" }}>{trip.stops?.length || 0}</div>
+              <div style={{ fontSize: 18, fontWeight: 800, color: "#1a2e2a" }}>{trip.stops?.length || 0}</div>
               <div style={{ fontSize: 12, color: "#94a3b8" }}>עצירות</div>
             </div>
             {trip.difficulty && (
               <div style={{ textAlign: "center" }}>
-                <div style={{ fontSize: 16, fontWeight: 900, color: "#1a2e2a" }}>{trip.difficulty}</div>
+                <div style={{ fontSize: 16, fontWeight: 800, color: "#1a2e2a" }}>{trip.difficulty}</div>
                 <div style={{ fontSize: 12, color: "#94a3b8" }}>קושי</div>
               </div>
             )}
           </div>
 
           {(trip.description || trip.why) && (
-            <div style={{ background: "#fff", borderRadius: 20, padding: "16px 20px", marginBottom: 16, boxShadow: "0 2px 12px rgba(0,0,0,0.06)", textAlign: "right" }}>
+            <div style={{ background: "#fff", borderRadius: 16, padding: "16px 20px", marginBottom: 16, boxShadow: "0 2px 12px rgba(0,0,0,0.06)", textAlign: "right" }}>
               {trip.description && <p style={{ fontSize: 14, color: "#334155", lineHeight: 1.7, margin: 0 }}>{trip.description}</p>}
               {trip.why && (
                 <div style={{ marginTop: trip.description ? 10 : 0, background: "#f0fdf8", borderRadius: 12, padding: "10px 12px" }}>
-                  <div style={{ fontSize: 13, fontWeight: 900, color: "#065f46", marginBottom: 2 }}>🧭 למה המסלול בנוי ככה</div>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: "#065f46", marginBottom: 2 }}>למה המסלול בנוי ככה</div>
                   <div style={{ fontSize: 14, color: "#065f46", lineHeight: 1.7 }}>{trip.why}</div>
                 </div>
               )}
@@ -230,8 +231,8 @@ export default function TripDetail() {
           )}
 
           {/* Stops */}
-          <div style={{ background: "#fff", borderRadius: 20, padding: "16px 20px", marginBottom: 16, boxShadow: "0 2px 12px rgba(0,0,0,0.06)" }}>
-            <h2 style={{ fontSize: 18, fontWeight: 900, color: "#1a2e2a", marginBottom: 16, textAlign: "right" }}>עצירות במסלול</h2>
+          <div style={{ background: "#fff", borderRadius: 16, padding: "16px 20px", marginBottom: 16, boxShadow: "0 2px 12px rgba(0,0,0,0.06)" }}>
+            <h2 style={{ fontSize: 18, fontWeight: 800, color: "#1a2e2a", marginBottom: 16, textAlign: "right" }}>עצירות במסלול</h2>
             {(trip.stops || []).map((stop: any, index: number) => (
               <div key={stop.location_id ?? stop.poi_name ?? index} role="button" tabIndex={0}
                 onClick={() => { if (stopsWithCoords.includes(stop)) focusStop(stopKey(stop, stopsWithCoords.indexOf(stop))); }}
@@ -239,7 +240,7 @@ export default function TripDetail() {
                 title={stopsWithCoords.includes(stop) ? "הצגה על המפה" : undefined}
                 style={{ display: "flex", gap: 12, marginBottom: 16, direction: "rtl", cursor: "pointer", borderRadius: 14, outline: activeStop !== null && activeStop === stopKey(stop, stopsWithCoords.indexOf(stop)) ? "2px solid #0d9e6e" : "none", outlineOffset: 4 }}>
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0 }}>
-                  <div style={{ width: 32, height: 32, borderRadius: "50%", background: "linear-gradient(135deg, #0d9e6e, #34d399)", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", fontWeight: 900, fontSize: 13 }}>{index + 1}</div>
+                  <div style={{ width: 32, height: 32, borderRadius: "50%", background: "linear-gradient(135deg, #0d9e6e, #34d399)", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", fontWeight: 800, fontSize: 13 }}>{index + 1}</div>
                   {index < (trip.stops || []).length - 1 && <div style={{ flex: 1, width: 2, background: "#e2e8f0", minHeight: 24 }} />}
                 </div>
                 <div style={{ flex: 1, paddingBottom: index < (trip.stops || []).length - 1 ? 16 : 0 }}>
@@ -267,17 +268,17 @@ export default function TripDetail() {
                         פרטים על המקום
                       </button>
                       {stopsWithCoords.includes(stop) && (
-                        <span style={{ fontSize: 12, color: "#94a3b8", alignSelf: "center" }}>📍 לחצו על הכרטיס להצגה במפה</span>
+                        <span style={{ fontSize: 12, color: "#94a3b8", alignSelf: "center" }}>לחצו על הכרטיס להצגה במפה</span>
                       )}
                     </div>
                   )}
                   {stop.reason && (
-                    <div style={{ background: "#f0fdf8", borderRadius: 10, padding: "7px 12px", marginTop: 6, fontSize: 12.5, color: "#065f46", lineHeight: 1.5, textAlign: "right" }}>🧭 {stop.reason}</div>
+                    <div style={{ background: "#f0fdf8", borderRadius: 10, padding: "7px 12px", marginTop: 6, fontSize: 12.5, color: "#065f46", lineHeight: 1.5, textAlign: "right" }}><Glyph e="🧭" /> {stop.reason}</div>
                   )}
                   {stop.smart_insight && (
                     <div style={{ background: "#fffbeb", borderRadius: 10, padding: "8px 12px", display: "flex", alignItems: "flex-start", gap: 6, marginTop: 6 }}>
                       <span style={{ fontSize: 12, color: "#d97706", fontWeight: 600, flex: 1, textAlign: "right", lineHeight: 1.4 }}>{stop.smart_insight}</span>
-                      <span style={{ fontSize: 14 }}>💡</span>
+                      <span style={{ fontSize: 14 }}><Glyph e="💡" /></span>
                     </div>
                   )}
                 </div>
@@ -289,7 +290,7 @@ export default function TripDetail() {
           {(trip.stops || []).length > 0 && (
             <button onClick={() => navigate(`/TripLive?id=${trip.id}`)}
               style={{ width: "100%", marginBottom: 12, padding: "16px", border: "none", borderRadius: 16, background: "#1a2e2a", color: "#fff", fontSize: 16, fontWeight: 800, cursor: "pointer", fontFamily: "Heebo, sans-serif" }}>
-              ▶ יוצאים לדרך – מצב טיול
+              יוצאים לדרך – מצב טיול
             </button>
           )}
 
@@ -317,7 +318,7 @@ export default function TripDetail() {
             style={{ width: "100%", marginTop: 12, padding: "12px", borderRadius: 14, border: savedOffline ? "2px solid #0d9e6e" : "2px solid #e2e8f0", background: savedOffline ? "#f0fdf8" : "#fff", color: savedOffline ? "#0d9e6e" : "#334155", fontSize: 14, fontWeight: 800, cursor: saveProgress !== null ? "wait" : "pointer", fontFamily: "Heebo, sans-serif" }}>
             {saveProgress !== null
               ? `שומר מפה לשימוש בלי קליטה… ${saveProgress}%`
-              : savedOffline ? "✓ שמור במכשיר לשימוש בלי קליטה (הקישו להסרה)" : "📥 שמור לשימוש בלי קליטה"}
+              : savedOffline ? "✓ שמור במכשיר לשימוש בלי קליטה (הקישו להסרה)" : "שמור לשימוש בלי קליטה"}
           </button>
 
           <TripExportButtons trip={trip} />
@@ -331,7 +332,7 @@ export default function TripDetail() {
 
           {shared && (
             <div style={{ marginTop: 10, textAlign: "center", fontSize: 13, color: "#0d9e6e", fontWeight: 700 }}>
-              🎉 מסלול שותף! {shareXp ? `+${shareXp.new_xp} XP` : ""}
+              מסלול שותף! {shareXp ? `+${shareXp.new_xp} XP` : ""}
             </div>
           )}
         </div>

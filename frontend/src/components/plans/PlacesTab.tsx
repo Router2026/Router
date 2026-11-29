@@ -8,6 +8,7 @@ import AddPlaces from './AddPlaces';
 import { C, btn, card, chip, linkBtn } from './ui';
 import { AvatarStack } from './Avatar';
 import type { Act } from './types';
+import Glyph from '../Glyph';
 
 export default function PlacesTab({ state, act, busy }: Readonly<{ state: PlanState; act: Act; busy: string | null }>) {
   const { plan, me } = state;
@@ -32,7 +33,7 @@ export default function PlacesTab({ state, act, busy }: Readonly<{ state: PlanSt
       <li key={p.id} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '10px 0', borderTop: '1px solid #f1f5f9', opacity: p.status === 'dropped' ? 0.6 : 1 }}>
         {p.main_image
           ? <img src={p.main_image} alt="" loading="lazy" style={{ width: 52, height: 52, borderRadius: 12, objectFit: 'cover', flexShrink: 0 }} />
-          : <span aria-hidden="true" style={{ width: 52, height: 52, borderRadius: 12, background: p.location_id ? C.soft : C.purpleSoft, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 22 }}>{p.location_id ? '📍' : '💡'}</span>}
+          : <span aria-hidden="true" style={{ width: 52, height: 52, borderRadius: 12, background: p.location_id ? C.soft : C.purpleSoft, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 22 }}>{p.location_id ? <Glyph e="📍" /> : <Glyph e="💡" />}</span>}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 15, fontWeight: 800, color: C.ink, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
             {p.location_id
@@ -70,7 +71,7 @@ export default function PlacesTab({ state, act, busy }: Readonly<{ state: PlanSt
             title={canLike ? (p.liked ? 'ביטול הלייק' : 'לייק') : 'התוכנית סגורה'}
             onClick={() => act(`l${p.id}`, () => api.plans.placeAction(plan.id, p.id, 'like'))}
             style={{ ...btn, minWidth: 58, ...(p.liked ? { background: '#fff1f2', borderColor: '#fb7185', color: '#e11d48' } : {}) }}>
-            {p.liked ? '❤️' : '🤍'} {p.likes}
+            {p.liked ? <Glyph e="❤️" /> : <Glyph e="🤍" />} {p.likes}
           </button>
           <AvatarStack members={likers} max={3} size={18} />
         </div>
@@ -90,13 +91,13 @@ export default function PlacesTab({ state, act, busy }: Readonly<{ state: PlanSt
 
       {chosen.length > 0 && (
         <section style={card} aria-labelledby="chosen-title">
-          <h3 id="chosen-title" style={{ margin: 0, fontSize: 16, fontWeight: 900, color: C.deep }}>✓ נכנסו לתוכנית ({chosen.length})</h3>
+          <h3 id="chosen-title" style={{ margin: 0, fontSize: 16, fontWeight: 800, color: C.deep }}>✓ נכנסו לתוכנית ({chosen.length})</h3>
           <ul style={{ listStyle: 'none', padding: 0, margin: '6px 0 0' }}>{chosen.map(row)}</ul>
         </section>
       )}
 
       <section style={card} aria-labelledby="open-title">
-        <h3 id="open-title" style={{ margin: 0, fontSize: 16, fontWeight: 900, color: C.ink }}>
+        <h3 id="open-title" style={{ margin: 0, fontSize: 16, fontWeight: 800, color: C.ink }}>
           {chosen.length ? 'עוד הצעות' : 'הרשימה המשותפת'} ({open.length})
         </h3>
         <div style={{ fontSize: 12, color: C.faint, marginTop: 2 }}>מסודר לפי לייקים</div>

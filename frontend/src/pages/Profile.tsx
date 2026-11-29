@@ -15,6 +15,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, type UserProfile, type CommunityReport, type Review } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useInstallPrompt } from '../hooks/useInstallPrompt';
+import Glyph from '../components/Glyph';
 
 function LevelBar({ xp }: Readonly<{ xp: number }>) {
   const level = Math.floor(Math.sqrt(xp / 50));
@@ -80,8 +81,8 @@ export default function Profile() {
   if (!user && !profileLoading) {
     return (
       <div style={{ background: '#f8fafc', minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', direction: 'rtl', padding: 20 }}>
-        <div style={{ fontSize: 48, marginBottom: 16 }}>👤</div>
-        <div style={{ fontSize: 22, fontWeight: 900, color: '#1a2e2a', marginBottom: 8 }}>אינך מחובר</div>
+        <div style={{ fontSize: 48, marginBottom: 16 }}><Glyph e="👤" /></div>
+        <div style={{ fontSize: 22, fontWeight: 800, color: '#1a2e2a', marginBottom: 8 }}>אינך מחובר</div>
         <div style={{ fontSize: 14, color: '#94a3b8', textAlign: 'center', marginBottom: 24, maxWidth: 280 }}>כדי לראות את הפרופיל, המסלולים וההתקדמות שלך, אנא התחבר לחשבון.</div>
         <button onClick={() => navigate('/Login')} style={{ padding: '12px 32px', border: 'none', borderRadius: 16, background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: '#fff', fontSize: 16, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', boxShadow: '0 4px 14px rgba(13,158,110,0.3)' }}>
           התחבר עכשיו
@@ -120,7 +121,7 @@ export default function Profile() {
     <div style={{ background: '#f8fafc', minHeight: '100vh', width: '100%', direction: 'rtl' }}>
       {/* Cover */}
       <div style={{ height: 120, position: 'relative', background: profile?.cover_image ? `url(${profile.cover_image}) center/cover no-repeat` : 'linear-gradient(135deg, #0d9e6e 0%, #34d399 60%, #0284c7 100%)' }}>
-        <button onClick={() => navigate('/profile/edit')} style={{ position: 'absolute', top: 12, left: 12, background: 'rgba(0,0,0,0.35)', border: 'none', borderRadius: 10, padding: '6px 12px', color: '#fff', fontSize: 13, fontFamily: 'Heebo, sans-serif', cursor: 'pointer', fontWeight: 600 }}>✏️ עריכה</button>
+        <button onClick={() => navigate('/profile/edit')} style={{ position: 'absolute', top: 12, left: 12, background: 'rgba(0,0,0,0.35)', border: 'none', borderRadius: 10, padding: '6px 12px', color: '#fff', fontSize: 13, fontFamily: 'Heebo, sans-serif', cursor: 'pointer', fontWeight: 600 }}>עריכה</button>
       </div>
 
       {/* Avatar + header */}
@@ -135,27 +136,27 @@ export default function Profile() {
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
             <div>
-              <div style={{ fontSize: 20, fontWeight: 900, color: '#1a2e2a' }}>{profile?.full_name || user?.full_name || 'משתמש'}</div>
+              <div style={{ fontSize: 20, fontWeight: 800, color: '#1a2e2a' }}>{profile?.full_name || user?.full_name || 'משתמש'}</div>
               <div style={{ fontSize: 13, color: '#94a3b8' }}>@{profile?.username || user?.username}</div>
               {profile?.bio && <div style={{ fontSize: 14, color: '#475569', marginTop: 6, maxWidth: 320, lineHeight: 1.5 }}>{profile.bio}</div>}
             </div>
             <div style={{ background: '#ecfdf5', border: '2px solid #0d9e6e', borderRadius: 12, padding: '6px 12px', textAlign: 'center' }}>
               <div style={{ fontSize: 11, color: '#0d9e6e', fontWeight: 600 }}>רמה {levelNum}</div>
-              <div style={{ fontSize: 14, fontWeight: 900, color: '#0d9e6e' }}>⚡ {xp} XP</div>
+              <div style={{ fontSize: 14, fontWeight: 800, color: '#0d9e6e' }}>⚡ {xp} XP</div>
               <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>{level}</div>
             </div>
           </div>
           <LevelBar xp={xp} />
           {(profile?.instagram || profile?.website) && (
             <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
-              {profile.instagram && <a href={`https://instagram.com/${profile.instagram.replace('@', '')}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: '#475569', textDecoration: 'none' }}>📸 {profile.instagram}</a>}
-              {profile.website && <a href={profile.website} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: '#0284c7', textDecoration: 'none' }}>🌐 אתר אישי</a>}
+              {profile.instagram && <a href={`https://instagram.com/${profile.instagram.replace('@', '')}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: '#475569', textDecoration: 'none' }}><Glyph e="📸" /> {profile.instagram}</a>}
+              {profile.website && <a href={profile.website} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: '#0284c7', textDecoration: 'none' }}>אתר אישי</a>}
             </div>
           )}
           {profile?.favorite_regions?.length ? (
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
               {profile.favorite_regions.map(r => (
-                <span key={r} style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 20, padding: '3px 10px', fontSize: 12, color: '#166534', fontWeight: 600 }}>📍 {r}</span>
+                <span key={r} style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 16, padding: '3px 10px', fontSize: 12, color: '#166534', fontWeight: 600 }}><Glyph e="📍" /> {r}</span>
               ))}
             </div>
           ) : null}
@@ -173,7 +174,7 @@ export default function Profile() {
               { label: 'מסלולים', value: profile?.trips_count ?? 0, emoji: '🗺️' },
             ].map(stat => (
               <div key={stat.label}>
-                <div style={{ fontSize: 22, fontWeight: 900, color: '#1a2e2a' }}>{stat.emoji} {stat.value}</div>
+                <div style={{ fontSize: 22, fontWeight: 800, color: '#1a2e2a' }}>{stat.emoji} {stat.value}</div>
                 <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>{stat.label}</div>
               </div>
             ))}
@@ -263,9 +264,9 @@ export default function Profile() {
                     { icon: '✅', text: 'לחץ "הוסף" לאישור' },
                   ].map((step, i) => (
                     <div key={step.text} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}>
-                      <div style={{ width: 26, height: 26, borderRadius: '50%', background: '#0d9e6e', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 900, flexShrink: 0 }}>{i + 1}</div>
+                      <div style={{ width: 26, height: 26, borderRadius: '50%', background: '#0d9e6e', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 800, flexShrink: 0 }}>{i + 1}</div>
                       <div style={{ fontSize: 13, color: '#374151', flex: 1 }}>
-                        <span style={{ marginLeft: 4 }}>{step.icon}</span>{step.text}
+                        <span style={{ marginLeft: 4 }}><Glyph e={step.icon} /></span>{step.text}
                       </div>
                     </div>
                   ))}

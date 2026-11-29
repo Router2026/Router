@@ -11,9 +11,10 @@ import UploadPhotoButton from '../components/UploadPhotoButton';
 import XpToast from '../components/XpToast';
 import { getSavedTrip } from '../utils/offlineTrips';
 import { WATER_CATEGORIES, clearPendingRecap, getPendingRecap, loadProgress, toLiveStops } from '../utils/liveTrip';
+import Glyph from '../components/Glyph';
 
 const C = { ink: '#1a2e2a', muted: '#64748b', faint: '#94a3b8', accent: '#0d9e6e', soft: '#f0fdf8', deep: '#065f46', star: '#f59e0b', line: '#e2e8f0' };
-const card: React.CSSProperties = { background: '#fff', borderRadius: 20, padding: '16px 18px', marginBottom: 14, boxShadow: '0 2px 12px rgba(0,0,0,0.06)', textAlign: 'right' };
+const card: React.CSSProperties = { background: '#fff', borderRadius: 16, padding: '16px 18px', marginBottom: 14, boxShadow: '0 2px 12px rgba(0,0,0,0.06)', textAlign: 'right' };
 const pill = (on: boolean): React.CSSProperties => ({
   minHeight: 36, padding: '6px 12px', borderRadius: 10, fontSize: 13, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif',
   border: `1.5px solid ${on ? C.accent : C.line}`, background: on ? C.soft : '#fff', color: on ? C.accent : '#334155',
@@ -116,7 +117,7 @@ export default function TripRecap() {
       <div style={{ background: 'linear-gradient(160deg, #0d9e6e 0%, #0bba7e 100%)' }}>
         <div style={{ maxWidth: 600, margin: '0 auto', padding: '40px 20px 24px', textAlign: 'right' }}>
           <div style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13, fontWeight: 700 }}>אחרי הטיול</div>
-          <h1 style={{ color: '#fff', fontSize: 22, fontWeight: 900, margin: '2px 0 4px' }}>איך היה ב{trip.name}?</h1>
+          <h1 style={{ color: '#fff', fontSize: 22, fontWeight: 800, margin: '2px 0 4px' }}>איך היה ב{trip.name}?</h1>
           <div style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>הדירוגים והעדכונים שלכם עוזרים למטיילים הבאים – ומזכים ב-XP.</div>
         </div>
       </div>
@@ -124,8 +125,8 @@ export default function TripRecap() {
       <div style={{ maxWidth: 600, margin: '0 auto', padding: '16px 16px 100px' }}>
         {done ? (
           <div style={{ ...card, textAlign: 'center', padding: '32px 20px' }}>
-            <div style={{ fontSize: 44 }}>🙏</div>
-            <div style={{ fontSize: 18, fontWeight: 900, color: C.ink, margin: '8px 0 16px' }}>תודה! העדכונים נשלחו.</div>
+            <div style={{ fontSize: 44 }}><Glyph e="🙏" /></div>
+            <div style={{ fontSize: 18, fontWeight: 800, color: C.ink, margin: '8px 0 16px' }}>תודה! העדכונים נשלחו.</div>
             <button type="button" onClick={() => navigate('/MyTrips')} style={{ ...pill(true), width: '100%', minHeight: 48, fontSize: 15 }}>למסלולים שלי</button>
           </div>
         ) : (
@@ -137,7 +138,7 @@ export default function TripRecap() {
                 <div key={key} style={card}>
                   <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 10 }}>
                     {stop.main_image && <img src={stop.main_image} alt="" loading="lazy" style={{ width: 48, height: 48, borderRadius: 12, objectFit: 'cover' }} />}
-                    <div style={{ fontSize: 16, fontWeight: 900, color: C.ink }}>{stop.poi_name}</div>
+                    <div style={{ fontSize: 16, fontWeight: 800, color: C.ink }}>{stop.poi_name}</div>
                   </div>
 
                   <div role="radiogroup" aria-label={`דירוג ל${stop.poi_name}`} style={{ display: 'flex', gap: 4, marginBottom: 8, direction: 'ltr', justifyContent: 'flex-end' }}>
@@ -156,7 +157,7 @@ export default function TripRecap() {
 
                   {watery && (
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
-                      <span style={{ fontSize: 13, fontWeight: 700, color: '#334155' }}>💧 היו מים?</span>
+                      <span style={{ fontSize: 13, fontWeight: 700, color: '#334155' }}>היו מים?</span>
                       <button type="button" aria-pressed={a.water === 'yes'} onClick={() => set(key, { water: a.water === 'yes' ? null : 'yes' })} style={pill(a.water === 'yes')}>כן</button>
                       <button type="button" aria-pressed={a.water === 'no'} onClick={() => set(key, { water: a.water === 'no' ? null : 'no' })} style={pill(a.water === 'no')}>יבש</button>
                     </div>

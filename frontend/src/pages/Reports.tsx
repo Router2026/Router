@@ -18,6 +18,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useGuestLock } from '../components/LockedFeature';
+import Glyph from '../components/Glyph';
 
 const TYPES: Record<string, { label: string; color: string; bg: string }> = {
   צפיפות: { label: 'צפיפות', color: '#dc2626', bg: '#fef2f2' },
@@ -60,7 +61,7 @@ interface ReportCardProps {
 const ReportCard = memo(function ReportCard({ report, voted, onUpvote }: Readonly<ReportCardProps>) {
   const typeStyle = TYPES[report.report_type] || TYPES['המלצה'];
   return (
-    <div style={{ background: '#fff', borderRadius: 20, marginBottom: 12, boxShadow: '0 2px 12px rgba(0,0,0,0.05)', overflow: 'hidden', border: '1px solid #f0f0f0' }}>
+    <div style={{ background: '#fff', borderRadius: 16, marginBottom: 12, boxShadow: '0 2px 12px rgba(0,0,0,0.05)', overflow: 'hidden', border: '1px solid #f0f0f0' }}>
       <div style={{ padding: '16px 16px 12px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
           <span style={{ fontSize: 12, color: '#94a3b8' }}>{timeAgo(report.created_date)}</span>
@@ -162,7 +163,7 @@ export default function Reports() {
           </button>
           {reportLock.PromptComponent}
           <div style={{ textAlign: 'right' }}>
-            <h1 style={{ color: '#fff', fontSize: 24, fontWeight: 900, marginBottom: 4 }}>דיווחי קהילה</h1>
+            <h1 style={{ color: '#fff', fontSize: 24, fontWeight: 800, marginBottom: 4 }}>דיווחי קהילה</h1>
             <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>עדכונים בזמן אמת מהשטח</p>
           </div>
         </div>
@@ -177,7 +178,7 @@ export default function Reports() {
               const t = TYPES[type];
               return (
                 <button key={type} onClick={() => setSelectedType(type)}
-                  style={{ flexShrink: 0, padding: '6px 14px', borderRadius: 20, border: `2px solid ${active ? (t?.color || '#0d9e6e') : '#e2e8f0'}`, background: active ? (t?.bg || '#f0fdf8') : '#fff', color: active ? (t?.color || '#0d9e6e') : '#64748b', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', whiteSpace: 'nowrap', transition: 'all 0.2s ease' }}>
+                  style={{ flexShrink: 0, padding: '6px 14px', borderRadius: 16, border: `2px solid ${active ? (t?.color || '#0d9e6e') : '#e2e8f0'}`, background: active ? (t?.bg || '#f0fdf8') : '#fff', color: active ? (t?.color || '#0d9e6e') : '#64748b', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', whiteSpace: 'nowrap', transition: 'all 0.2s ease' }}>
                   {type}
                 </button>
               );
@@ -204,7 +205,7 @@ export default function Reports() {
             ))}
             {filtered.length === 0 && !loading && (
               <div style={{ textAlign: 'center', padding: 40, color: '#94a3b8' }}>
-                <div style={{ fontSize: 40, marginBottom: 12 }}>📭</div>
+                <div style={{ fontSize: 40, marginBottom: 12 }}><Glyph e="📭" /></div>
                 <div style={{ fontWeight: 700 }}>אין דיווחים בקטגוריה זו</div>
               </div>
             )}

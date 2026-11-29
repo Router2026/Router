@@ -15,6 +15,7 @@ import PlanRouteCard from '../components/plans/PlanRouteCard';
 import type { Act } from '../components/plans/types';
 import { C, GROUP_TYPES, STAGES, btn, card, chip, formatDay, input, kindMeta, label, linkBtn, primaryBtn, showError } from '../components/plans/ui';
 import { AvatarStack } from '../components/plans/Avatar';
+import Glyph from '../components/Glyph';
 
 const REFRESH_MS = 15_000;
 
@@ -28,7 +29,7 @@ type Tab = (typeof TABS)[number]['id'];
 
 const joinUrl = (token: string) => `${globalThis.location.origin}/join/${token}`;
 const whatsappUrl = (title: string, url: string) =>
-  `https://wa.me/?text=${encodeURIComponent(`מתכננים ביחד: "${title}" 🙌\nתוסיפו מקומות, תעשו לייק ותגידו אם אתם באים 👇\n${url}`)}`;
+  `https://wa.me/?text=${encodeURIComponent(`מתכננים ביחד: "${title}"\nתוסיפו מקומות, תעשו לייק ותגידו אם אתם באים\n${url}`)}`;
 
 export default function PlanDetail() {
   const { id = '' } = useParams();
@@ -87,8 +88,8 @@ export default function PlanDetail() {
   if (status === 'missing' || !state) {
     return (
       <div style={{ padding: '60px 20px', textAlign: 'center', direction: 'rtl', fontFamily: 'Heebo, sans-serif' }}>
-        <div style={{ fontSize: 42 }}>🔒</div>
-        <h1 style={{ fontSize: 20, fontWeight: 900, color: C.ink, margin: '8px 0' }}>התוכנית לא נמצאה</h1>
+        <div style={{ fontSize: 42 }}><Glyph e="🔒" /></div>
+        <h1 style={{ fontSize: 20, fontWeight: 800, color: C.ink, margin: '8px 0' }}>התוכנית לא נמצאה</h1>
         <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.6, maxWidth: 360, margin: '0 auto 16px' }}>
           אולי היא נמחקה, או שעוד לא הצטרפתם. בקשו מהמארגנים את קישור ההזמנה.
         </p>
@@ -114,11 +115,11 @@ export default function PlanDetail() {
             <button type="button" onClick={() => navigate('/plans')} style={{ ...linkBtn, color: 'rgba(255,255,255,0.9)', fontSize: 13, marginBottom: 10 }}>→ התוכניות שלי</button>
           )}
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-            <span style={{ fontSize: 34, lineHeight: 1 }} aria-hidden="true">{meta.emoji}</span>
+            <span style={{ fontSize: 34, lineHeight: 1 }} aria-hidden="true"><Glyph e={meta.emoji} /></span>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <h1 style={{ color: '#fff', fontSize: 23, fontWeight: 900, margin: 0, lineHeight: 1.25 }}>{plan.title}</h1>
+              <h1 style={{ color: '#fff', fontSize: 23, fontWeight: 800, margin: 0, lineHeight: 1.25 }}>{plan.title}</h1>
               <div style={{ color: 'rgba(255,255,255,0.9)', fontSize: 13, marginTop: 4 }}>
-                {[meta.label, plan.region, plan.chosen_date ? `📅 ${formatDay(plan.chosen_date)}` : null, `${state.going} מגיעים`].filter(Boolean).join(' · ')}
+                {[meta.label, plan.region, plan.chosen_date ? `${formatDay(plan.chosen_date)}` : null, `${state.going} מגיעים`].filter(Boolean).join(' · ')}
               </div>
               {plan.description && <p style={{ color: 'rgba(255,255,255,0.92)', fontSize: 13, margin: '8px 0 0', lineHeight: 1.5 }}>{plan.description}</p>}
             </div>
@@ -165,7 +166,7 @@ export default function PlanDetail() {
         {organizer && (
           <div style={{ marginBottom: 12 }}>
             <button type="button" style={linkBtn} aria-expanded={showSettings} onClick={() => setShowSettings(v => !v)}>
-              ⚙️ {showSettings ? 'סגירת ההגדרות' : 'הגדרות התוכנית'}
+              <Glyph e="⚙️" /> {showSettings ? 'סגירת ההגדרות' : 'הגדרות התוכנית'}
             </button>
             {showSettings && <Settings state={state} act={act} busy={busy} onDeleted={() => navigate('/plans', { replace: true })} />}
           </div>
@@ -182,7 +183,7 @@ export default function PlanDetail() {
                 onClick={() => setTab(t.id)}
                 style={{ border: 'none', borderRadius: 12, padding: '8px 2px', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 12, fontWeight: 800,
                   background: tab === t.id ? C.soft : 'transparent', color: tab === t.id ? C.deep : C.muted }}>
-                <div aria-hidden="true" style={{ fontSize: 17 }}>{t.icon}</div>
+                <div aria-hidden="true" style={{ fontSize: 17 }}><Glyph e={t.icon} /></div>
                 {t.label}{count ? ` (${count})` : ''}
               </button>
             );
@@ -233,7 +234,7 @@ function InviteBox({ state, act, busy }: Readonly<{ state: PlanState; act: Act; 
         </>
       ) : (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <span style={{ flex: 1, fontSize: 13, color: C.deep, fontWeight: 700, minWidth: 160 }}>הזמינו את החברים לתכנן איתכם 👥</span>
+          <span style={{ flex: 1, fontSize: 13, color: C.deep, fontWeight: 700, minWidth: 160 }}>הזמינו את החברים לתכנן איתכם</span>
           <button type="button" style={primaryBtn} disabled={busy === 'invite'} onClick={() => act('invite', () => api.plans.newInvite(plan.id))}>
             {busy === 'invite' ? '…' : 'יצירת קישור הזמנה'}
           </button>

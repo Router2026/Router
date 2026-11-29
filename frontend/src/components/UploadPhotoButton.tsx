@@ -9,6 +9,7 @@ import { useState, useRef } from 'react';
 import { api, type XpResult, type LocationMedia } from '../api';
 import XpToast from './XpToast';
 import { useAuth } from '../context/AuthContext';
+import Glyph from './Glyph';
 
 interface Props {
   locationId: number;
@@ -177,7 +178,7 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
       <button
         onClick={openModal}
         style={{ width: '100%', padding: '16px', border: '2px dashed #0d9e6e', borderRadius: 18, background: '#f0fdf8', color: '#0d9e6e', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-        📷 העלה תמונה / סרטון <span style={{ fontSize: 11, opacity: 0.85 }}>+10 XP</span>
+        העלה תמונה / סרטון <span style={{ fontSize: 11, opacity: 0.85 }}>+10 XP</span>
       </button>
 
       <dialog
@@ -191,8 +192,8 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
       >
         <button type="button" aria-hidden="true" onClick={closeModal} tabIndex={-1}
           style={{ position: 'fixed', inset: 0, background: 'transparent', border: 'none', cursor: 'default' }} />
-        <div style={{ background: '#fff', borderRadius: 20, padding: '28px 24px', width: '100%', maxWidth: 440, direction: 'rtl', boxShadow: '0 24px 64px rgba(0,0,0,0.18)', maxHeight: '90vh', overflowY: 'auto', position: 'relative', zIndex: 1 }}>
-          <div style={{ fontSize: 20, fontWeight: 900, color: '#1a2e2a', marginBottom: 6 }}>📷 העלה תמונה / סרטון</div>
+        <div style={{ background: '#fff', borderRadius: 16, padding: '28px 24px', width: '100%', maxWidth: 440, direction: 'rtl', boxShadow: '0 24px 64px rgba(0,0,0,0.18)', maxHeight: '90vh', overflowY: 'auto', position: 'relative', zIndex: 1 }}>
+          <div style={{ fontSize: 20, fontWeight: 800, color: '#1a2e2a', marginBottom: 6 }}>העלה תמונה / סרטון</div>
           <div style={{ fontSize: 13, color: '#64748b', marginBottom: 20 }}>
             שתף את המיקום עם הקהילה וקבל <strong>+10 XP</strong>
           </div>
@@ -202,7 +203,7 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
             {(['file', 'url'] as UploadMode[]).map(m => (
               <button key={m} onClick={() => { setMode(m); setError(null); }}
                 style={{ flex: 1, padding: '8px', borderRadius: 10, border: `2px solid ${mode === m ? '#0d9e6e' : '#e2e8f0'}`, background: mode === m ? '#f0fdf8' : '#fff', color: mode === m ? '#0d9e6e' : '#64748b', fontFamily: 'Heebo, sans-serif', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>
-                {m === 'file' ? '📁 מהמכשיר' : '🔗 קישור URL'}
+                {m === 'file' ? 'מהמכשיר' : 'קישור URL'}
               </button>
             ))}
           </div>
@@ -240,7 +241,7 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
                     />
                   )}
                   <div style={{ position: 'absolute', top: 8, left: 8, background: 'rgba(0,0,0,0.55)', borderRadius: 6, padding: '2px 8px', fontSize: 11, color: '#fff', fontWeight: 700 }}>
-                    {isVideoPreview ? '▶ סרטון' : '🖼 תמונה'}
+                    {isVideoPreview ? 'סרטון' : 'תמונה'}
                   </div>
                   <button onClick={() => { setSelectedFile(null); setPreview(null); setIsVideoPreview(false); if (fileRef.current) fileRef.current.value = ''; }}
                     style={{ position: 'absolute', top: 8, right: 8, background: 'rgba(0,0,0,0.5)', border: 'none', borderRadius: '50%', width: 28, height: 28, cursor: 'pointer', color: '#fff', fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -250,7 +251,7 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
               ) : (
                 <button onClick={() => fileRef.current?.click()}
                   style={{ width: '100%', height: 120, border: '2px dashed #cbd5e1', borderRadius: 12, background: '#f8fafc', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, color: '#64748b', marginBottom: 12 }}>
-                  <span style={{ fontSize: 32 }}>📷</span>
+                  <span style={{ fontSize: 32 }}><Glyph e="📷" /></span>
                   <span style={{ fontSize: 13, fontWeight: 600, fontFamily: 'Heebo, sans-serif' }}>לחץ לבחירת תמונה או סרטון</span>
                   <span style={{ fontSize: 11, color: '#94a3b8' }}>JPEG, PNG, WEBP, GIF · MP4, MOV, WEBM</span>
                   <span style={{ fontSize: 11, color: '#94a3b8' }}>תמונה עד {MAX_IMAGE_MB} MB · סרטון עד {MAX_VIDEO_MB} MB</span>
@@ -264,7 +265,7 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
                 {(['image', 'video'] as const).map(t => (
                   <button key={t} onClick={() => setUrlMediaType(t)}
                     style={{ flex: 1, padding: '7px', borderRadius: 8, border: `2px solid ${urlMediaType === t ? '#0d9e6e' : '#e2e8f0'}`, background: urlMediaType === t ? '#f0fdf8' : '#fff', color: urlMediaType === t ? '#0d9e6e' : '#64748b', fontFamily: 'Heebo, sans-serif', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
-                    {t === 'image' ? '🖼 תמונה' : '▶ סרטון'}
+                    {t === 'image' ? 'תמונה' : 'סרטון'}
                   </button>
                 ))}
               </div>
@@ -304,14 +305,14 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
           </div>
 
           {error && (
-            <div style={{ marginTop: 4, marginBottom: 8, color: '#ef4444', fontSize: 13, fontWeight: 600 }}>⚠️ {error}</div>
+            <div style={{ marginTop: 4, marginBottom: 8, color: '#ef4444', fontSize: 13, fontWeight: 600 }}><Glyph e="⚠️" /> {error}</div>
           )}
 
           <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
             <button onClick={handleSubmit}
               disabled={uploading || (mode === 'file' ? !selectedFile : !urlInput.trim())}
               style={{ flex: 1, padding: '12px', border: 'none', borderRadius: 12, background: uploading ? '#e2e8f0' : 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: uploading ? '#94a3b8' : '#fff', fontFamily: 'Heebo, sans-serif', fontWeight: 700, fontSize: 15, cursor: uploading ? 'not-allowed' : 'pointer' }}>
-              {uploading ? '⏳ מעלה...' : '✅ העלה'}
+              {uploading ? 'מעלה...' : 'העלה'}
             </button>
             <button onClick={closeModal}
               style={{ padding: '12px 20px', border: '1.5px solid #e2e8f0', borderRadius: 12, background: '#fff', color: '#64748b', fontFamily: 'Heebo, sans-serif', fontWeight: 600, fontSize: 14, cursor: 'pointer' }}>

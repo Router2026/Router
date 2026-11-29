@@ -7,6 +7,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { type PublicTrip } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { usePublicUserProfile } from '../hooks/useUserProfile';
+import Glyph from '../components/Glyph';
 
 function computeLevel(xp: number) { return Math.floor(Math.sqrt(Math.max(0, xp) / 50)); }
 function levelLabel(xp: number) {
@@ -48,7 +49,7 @@ function TripMiniCard({ trip, onClick }: Readonly<{ trip: PublicTrip; onClick: (
 
       {trip.image_url
         ? <img src={trip.image_url} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: 130, objectFit: 'cover', display: 'block' }} />
-        : <div style={{ height: 130, background: 'linear-gradient(135deg,#0d9e6e,#34d399)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 36 }}>🗺️</div>
+        : <div style={{ height: 130, background: 'linear-gradient(135deg,#0d9e6e,#34d399)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 36 }}><Glyph e="🗺️" /></div>
       }
 
       <div style={{ padding: '12px 14px' }}>
@@ -57,7 +58,7 @@ function TripMiniCard({ trip, onClick }: Readonly<{ trip: PublicTrip; onClick: (
         </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {trip.region && (
-            <span style={{ fontSize: 11, color: '#64748b', background: '#f8fafc', borderRadius: 8, padding: '2px 8px', border: '1px solid #e2e8f0' }}>📍 {trip.region}</span>
+            <span style={{ fontSize: 11, color: '#64748b', background: '#f8fafc', borderRadius: 8, padding: '2px 8px', border: '1px solid #e2e8f0' }}><Glyph e="📍" /> {trip.region}</span>
           )}
           {trip.difficulty && (
             <span style={{ fontSize: 11, fontWeight: 700, color: DIFF_COLOR[trip.difficulty] || '#64748b', background: `${DIFF_COLOR[trip.difficulty] || '#64748b'}15`, borderRadius: 8, padding: '2px 8px' }}>{trip.difficulty}</span>
@@ -71,7 +72,7 @@ function TripMiniCard({ trip, onClick }: Readonly<{ trip: PublicTrip; onClick: (
             <span style={{ fontSize: 12, color: '#f59e0b', fontWeight: 700 }}>★ {(trip.average_rating).toFixed(1)}</span>
           ) : <span />}
           <span style={{ fontSize: 11, color: '#94a3b8' }}>
-            {trip.likes_count ? `❤️ ${trip.likes_count}` : ''}
+            {trip.likes_count ? `${trip.likes_count}` : ''}
           </span>
         </div>
       </div>
@@ -106,7 +107,7 @@ export default function PublicUserProfile() {
 
   if (isError || !data?.profile) return (
     <div style={{ minHeight: '100vh', background: '#f1f5f9', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', direction: 'rtl', gap: 16 }}>
-      <div style={{ fontSize: 52 }}>😕</div>
+      <div style={{ fontSize: 52 }}><Glyph e="😕" /></div>
       <div style={{ fontWeight: 800, fontSize: 20, color: '#0f172a' }}>לא נמצא פרופיל</div>
       <button onClick={() => navigate(-1)} style={{ padding: '10px 24px', borderRadius: 12, border: 'none', background: '#0d9e6e', color: '#fff', fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>חזרה</button>
     </div>
@@ -131,28 +132,28 @@ export default function PublicUserProfile() {
         {isOwnProfile && (
           <button onClick={() => navigate('/Profile')}
             style={{ position: 'absolute', top: 16, left: 16, background: 'rgba(255,255,255,0.9)', border: 'none', borderRadius: 12, padding: '8px 14px', cursor: 'pointer', fontSize: 13, fontWeight: 700, color: '#374151', fontFamily: 'Heebo, sans-serif', backdropFilter: 'blur(4px)' }}>
-            ✏️ ערוך פרופיל
+            ערוך פרופיל
           </button>
         )}
       </div>
 
       {/* ── Profile card ── */}
       <div style={{ maxWidth: 640, margin: '0 auto', padding: '0 16px' }}>
-        <div style={{ background: '#fff', borderRadius: 20, padding: '20px', marginTop: -50, position: 'relative', boxShadow: '0 4px 24px rgba(0,0,0,0.1)', marginBottom: 16 }}>
+        <div style={{ background: '#fff', borderRadius: 16, padding: '20px', marginTop: -50, position: 'relative', boxShadow: '0 4px 24px rgba(0,0,0,0.1)', marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16 }}>
             <div style={{ width: 72, height: 72, borderRadius: '50%', border: '3px solid #fff', boxShadow: '0 2px 12px rgba(0,0,0,0.15)', overflow: 'hidden', flexShrink: 0, background: '#0d9e6e', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               {profile.avatar_url
                 ? <img src={profile.avatar_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                : <span style={{ fontSize: 28, color: '#fff', fontWeight: 900 }}>{(profile.username || profile.full_name || '?')[0].toUpperCase()}</span>
+                : <span style={{ fontSize: 28, color: '#fff', fontWeight: 800 }}>{(profile.username || profile.full_name || '?')[0].toUpperCase()}</span>
               }
             </div>
 
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 900, fontSize: 20, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <div style={{ fontWeight: 800, fontSize: 20, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {profile.full_name || profile.username}
               </div>
               <div style={{ fontSize: 13, color: '#64748b', marginBottom: 4 }}>@{profile.username}</div>
-              <span style={{ fontSize: 12, fontWeight: 700, color: '#0d9e6e', background: '#f0fdf4', borderRadius: 20, padding: '3px 10px', border: '1px solid #bbf7d0' }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: '#0d9e6e', background: '#f0fdf4', borderRadius: 16, padding: '3px 10px', border: '1px solid #bbf7d0' }}>
                 {levelLabel(xp)}
               </span>
             </div>
@@ -174,7 +175,7 @@ export default function PublicUserProfile() {
               { label: 'XP', value: xp },
             ].map((s, i) => (
               <div key={s.label} style={{ flex: 1, textAlign: 'center', borderRight: i < 3 ? '1px solid #f1f5f9' : 'none' }}>
-                <div style={{ fontSize: 18, fontWeight: 900, color: '#0d9e6e' }}>{s.value.toLocaleString()}</div>
+                <div style={{ fontSize: 18, fontWeight: 800, color: '#0d9e6e' }}>{s.value.toLocaleString()}</div>
                 <div style={{ fontSize: 11, color: '#94a3b8', fontWeight: 600 }}>{s.label}</div>
               </div>
             ))}
@@ -184,14 +185,14 @@ export default function PublicUserProfile() {
             <div style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
               {profile.instagram && (
                 <a href={`https://instagram.com/${profile.instagram}`} target="_blank" rel="noopener noreferrer"
-                  style={{ fontSize: 12, color: '#e1306c', fontWeight: 700, textDecoration: 'none', background: '#fdf2f8', borderRadius: 20, padding: '4px 12px', border: '1px solid #f9a8d4' }}>
-                  📸 @{profile.instagram}
+                  style={{ fontSize: 12, color: '#e1306c', fontWeight: 700, textDecoration: 'none', background: '#fdf2f8', borderRadius: 16, padding: '4px 12px', border: '1px solid #f9a8d4' }}>
+                  @{profile.instagram}
                 </a>
               )}
               {profile.website && (
                 <a href={profile.website} target="_blank" rel="noopener noreferrer"
-                  style={{ fontSize: 12, color: '#0284c7', fontWeight: 700, textDecoration: 'none', background: '#f0f9ff', borderRadius: 20, padding: '4px 12px', border: '1px solid #bae6fd' }}>
-                  🌐 אתר אישי
+                  style={{ fontSize: 12, color: '#0284c7', fontWeight: 700, textDecoration: 'none', background: '#f0f9ff', borderRadius: 16, padding: '4px 12px', border: '1px solid #bae6fd' }}>
+                  אתר אישי
                 </a>
               )}
             </div>
@@ -200,14 +201,14 @@ export default function PublicUserProfile() {
 
         {/* ── Public trips ── */}
         <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 17, fontWeight: 900, color: '#0f172a', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span>🗺️ המסלולים הציבוריים</span>
+          <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span>המסלולים הציבוריים</span>
             <span style={{ fontSize: 13, color: '#94a3b8', fontWeight: 500 }}>({trips.length})</span>
           </div>
 
           {trips.length === 0 && (
             <div style={{ background: '#fff', borderRadius: 16, padding: '40px 20px', textAlign: 'center', color: '#94a3b8', boxShadow: '0 2px 12px rgba(0,0,0,0.05)' }}>
-              <div style={{ fontSize: 40, marginBottom: 10 }}>🏔️</div>
+              <div style={{ fontSize: 40, marginBottom: 10 }}><Glyph e="🏔️" /></div>
               <div style={{ fontWeight: 700, fontSize: 15 }}>אין מסלולים ציבוריים עדיין</div>
             </div>
           )}
@@ -222,8 +223,8 @@ export default function PublicUserProfile() {
         {/* ── Community Places ── */}
         {communityPois.length > 0 && (
           <div style={{ marginBottom: 16 }}>
-            <div style={{ fontSize: 17, fontWeight: 900, color: '#0f172a', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span>📍 מיקומים שהוסיף לקהילה</span>
+            <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span>מיקומים שהוסיף לקהילה</span>
               <span style={{ fontSize: 13, color: '#94a3b8', fontWeight: 500 }}>({communityPois.length})</span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -234,13 +235,13 @@ export default function PublicUserProfile() {
                     <div style={{ width: 72, flexShrink: 0, background: mainPhoto ? 'none' : 'linear-gradient(135deg,#0d9e6e,#34d399)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24 }}>
                       {mainPhoto
                         ? <img src={mainPhoto} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-                        : '📍'}
+                        : <Glyph e="📍" />}
                     </div>
                     <div style={{ flex: 1, padding: '12px 14px' }}>
                       <div style={{ fontWeight: 800, fontSize: 14, color: '#0f172a', marginBottom: 4 }}>{poi.name}</div>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         <span style={{ fontSize: 11, color: '#64748b', background: '#f8fafc', borderRadius: 8, padding: '2px 8px', border: '1px solid #e2e8f0' }}>{poi.category}</span>
-                        {poi.region && <span style={{ fontSize: 11, color: '#64748b', background: '#f8fafc', borderRadius: 8, padding: '2px 8px', border: '1px solid #e2e8f0' }}>📍 {poi.region}</span>}
+                        {poi.region && <span style={{ fontSize: 11, color: '#64748b', background: '#f8fafc', borderRadius: 8, padding: '2px 8px', border: '1px solid #e2e8f0' }}><Glyph e="📍" /> {poi.region}</span>}
                       </div>
                     </div>
                   </div>
@@ -252,10 +253,10 @@ export default function PublicUserProfile() {
 
         {profile.favorite_regions?.length && profile.favorite_regions.length > 0 ? (
           <div style={{ background: '#fff', borderRadius: 16, padding: '16px 18px', boxShadow: '0 2px 12px rgba(0,0,0,0.05)' }}>
-            <div style={{ fontWeight: 800, fontSize: 15, color: '#0f172a', marginBottom: 10 }}>❤️ אזורים אהובים</div>
+            <div style={{ fontWeight: 800, fontSize: 15, color: '#0f172a', marginBottom: 10 }}>אזורים אהובים</div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {profile.favorite_regions.map((r: string) => (
-                <span key={r} style={{ fontSize: 12, fontWeight: 700, color: '#0d9e6e', background: '#f0fdf4', borderRadius: 20, padding: '4px 12px', border: '1px solid #bbf7d0' }}>{r}</span>
+                <span key={r} style={{ fontSize: 12, fontWeight: 700, color: '#0d9e6e', background: '#f0fdf4', borderRadius: 16, padding: '4px 12px', border: '1px solid #bbf7d0' }}>{r}</span>
               ))}
             </div>
           </div>

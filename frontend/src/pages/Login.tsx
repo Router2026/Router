@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import Glyph from '../components/Glyph';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL ?? '';
 
@@ -90,13 +91,13 @@ export default function Login() {
       {/* Hero */}
       <header style={{ background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)', padding: '48px 24px 60px', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
         <div aria-hidden="true" style={{ position: 'absolute', top: -40, left: -40, width: 130, height: 130, borderRadius: '50%', background: 'rgba(255,255,255,0.07)' }} />
-        <div aria-hidden="true" style={{ fontSize: 44, marginBottom: 8 }}>🧭</div>
-        <div style={{ fontSize: 26, fontWeight: 900, color: '#fff' }}>Router</div>
+        <div aria-hidden="true" style={{ fontSize: 44, marginBottom: 8 }}><Glyph e="🧭" /></div>
+        <div style={{ fontSize: 26, fontWeight: 800, color: '#fff' }}>Router</div>
         <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.82)', marginTop: 4 }}>גלה מסלולים ייחודיים בטבע ישראל</div>
       </header>
 
       <div style={{ maxWidth: 420, margin: '-28px auto 0', padding: '0 20px 100px', position: 'relative', zIndex: 10 }}>
-        <div style={{ background: '#fff', borderRadius: 24, boxShadow: '0 8px 40px rgba(0,0,0,0.1)', padding: '28px 24px 24px' }}>
+        <div style={{ background: '#fff', borderRadius: 16, boxShadow: '0 8px 40px rgba(0,0,0,0.1)', padding: '28px 24px 24px' }}>
 
           {justVerified && (
             <output style={{ background: '#f0fdf4', border: '1px solid #86efac', borderRadius: 12, padding: '10px 14px', marginBottom: 16, color: '#166534', fontWeight: 700, fontSize: 14, textAlign: 'right', display: 'block' }}>
@@ -109,7 +110,7 @@ export default function Login() {
             </output>
           )}
 
-          <h1 style={{ fontSize: 18, fontWeight: 900, color: '#1a2e2a', textAlign: 'right', marginBottom: 22, marginTop: 0 }}>כניסה לחשבון</h1>
+          <h1 style={{ fontSize: 18, fontWeight: 800, color: '#1a2e2a', textAlign: 'right', marginBottom: 22, marginTop: 0 }}>כניסה לחשבון</h1>
 
           {/* Google Login */}
           <button
@@ -177,7 +178,7 @@ export default function Login() {
           {/* Unverified email banner */}
           {unverifiedEmail && (
             <div role="alert" style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 12, padding: '12px 16px', color: '#92400e', fontSize: 13, fontWeight: 600, marginBottom: 16, textAlign: 'center' }}>
-              <div>📧 האימייל שלך לא אומת עדיין.</div>
+              <div>האימייל שלך לא אומת עדיין.</div>
               {resentVerification
                 ? <div style={{ marginTop: 6, color: '#0d9e6e' }}>✓ קישור אימות נשלח מחדש!</div>
                 : <button onClick={handleResendVerification} style={{ marginTop: 6, background: 'none', border: 'none', color: '#0d9e6e', cursor: 'pointer', fontWeight: 700, fontSize: 13, textDecoration: 'underline' }}>שלח שוב קישור אימות</button>
@@ -188,15 +189,15 @@ export default function Login() {
           {/* Error */}
           {error && (
             <div role="alert" style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 12, padding: '12px 16px', color: '#dc2626', fontSize: 13, fontWeight: 600, marginBottom: 16, textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-              <span aria-hidden="true">⚠️</span> {error}
+              <span aria-hidden="true"><Glyph e="⚠️" /></span> {error}
             </div>
           )}
 
           {/* Submit */}
           <button onClick={handleSubmit} disabled={loading}
             aria-busy={loading}
-            style={{ width: '100%', padding: '16px', border: 'none', borderRadius: 16, background: loading ? '#e2e8f0' : 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: loading ? '#94a3b8' : '#fff', fontSize: 16, fontWeight: 900, cursor: loading ? 'not-allowed' : 'pointer', fontFamily: 'Heebo, sans-serif', boxShadow: loading ? 'none' : '0 8px 20px rgba(13,158,110,0.3)', transition: 'all 0.2s' }}>
-            {loading ? 'מתחבר...' : '🔑 כניסה'}
+            style={{ width: '100%', padding: '16px', border: 'none', borderRadius: 16, background: loading ? '#e2e8f0' : 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: loading ? '#94a3b8' : '#fff', fontSize: 16, fontWeight: 800, cursor: loading ? 'not-allowed' : 'pointer', fontFamily: 'Heebo, sans-serif', boxShadow: loading ? 'none' : '0 8px 20px rgba(13,158,110,0.3)', transition: 'all 0.2s' }}>
+            {loading ? 'מתחבר...' : 'כניסה'}
           </button>
 
           {/* Divider */}
@@ -211,7 +212,7 @@ export default function Login() {
             style={{ width: '100%', padding: '14px', border: '2px solid #0d9e6e', borderRadius: 16, background: '#fff', color: '#0d9e6e', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', transition: 'all 0.15s', marginBottom: 10 }}
             onMouseEnter={e => (e.currentTarget.style.background = '#f0fdf8')}
             onMouseLeave={e => (e.currentTarget.style.background = '#fff')}>
-            🚀 הרשמה — זה בחינם!
+            הרשמה — זה בחינם!
           </button>
 
           {/* Guest mode */}
@@ -220,7 +221,7 @@ export default function Login() {
             style={{ width: '100%', padding: '12px', border: '1.5px dashed #cbd5e1', borderRadius: 16, background: 'transparent', color: '#64748b', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', transition: 'all 0.15s' }}
             onMouseEnter={e => { e.currentTarget.style.background = '#f8fafc'; e.currentTarget.style.borderColor = '#94a3b8'; }}
             onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.borderColor = '#cbd5e1'; }}>
-            👀 כניסה כאורח (ללא הרשמה)
+            כניסה כאורח (ללא הרשמה)
           </button>
 
         </div>

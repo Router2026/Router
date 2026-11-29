@@ -6,6 +6,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, type CommunityPoiSubmission } from '../api';
 import { useAuth } from '../context/AuthContext';
+import Glyph from '../components/Glyph';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -20,9 +21,9 @@ function StatusBadge({ status }: Readonly<{ status: string }>) {
   return (
     <span style={{
       background: cfg.bg, color: cfg.color, border: `1px solid ${cfg.border}`,
-      borderRadius: 20, padding: '3px 10px', fontSize: 12, fontWeight: 700,
+      borderRadius: 16, padding: '3px 10px', fontSize: 12, fontWeight: 700,
     }}>
-      {cfg.icon} {cfg.label}
+      <Glyph e={cfg.icon} /> {cfg.label}
     </span>
   );
 }
@@ -60,14 +61,14 @@ function PlaceCard({
         }}>
           {mainPhoto
             ? <img src={mainPhoto} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-            : '📍'
+            : <Glyph e="📍" />
           }
         </div>
 
         {/* Content */}
         <div style={{ flex: 1, padding: '12px 14px', minWidth: 0 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 6 }}>
-            <div style={{ fontSize: 15, fontWeight: 900, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {poi.name}
             </div>
             <StatusBadge status={poi.status} />
@@ -79,7 +80,7 @@ function PlaceCard({
             </span>
             {poi.region && (
               <span style={{ fontSize: 12, color: '#64748b', background: '#f8fafc', borderRadius: 8, padding: '2px 8px', border: '1px solid #e2e8f0' }}>
-                📍 {poi.region}
+                <Glyph e="📍" /> {poi.region}
               </span>
             )}
             <span style={{ fontSize: 12, color: '#94a3b8' }}>{createdAt}</span>
@@ -87,7 +88,7 @@ function PlaceCard({
 
           {poi.admin_note && poi.status === 'rejected' && (
             <div style={{ fontSize: 12, color: '#991b1b', background: '#fff7f7', borderRadius: 8, padding: '6px 10px', marginBottom: 8, border: '1px solid #fecaca' }}>
-              💬 {poi.admin_note}
+              <Glyph e="💬" /> {poi.admin_note}
             </div>
           )}
 
@@ -101,7 +102,7 @@ function PlaceCard({
                   background: '#f0fdf4', color: '#0d9e6e', fontSize: 13, fontWeight: 700,
                   cursor: 'pointer', fontFamily: 'Heebo, sans-serif',
                 }}>
-                ✏️ עריכה
+                עריכה
               </button>
             )}
             {isLocked && (
@@ -112,7 +113,7 @@ function PlaceCard({
                   background: '#f8fafc', color: '#64748b', fontSize: 13, fontWeight: 700,
                   cursor: 'pointer', fontFamily: 'Heebo, sans-serif',
                 }}>
-                👁 צפייה
+                צפייה
               </button>
             )}
             {!isLocked && (
@@ -142,7 +143,7 @@ function PlaceCard({
                     background: '#fff', color: '#ef4444', fontSize: 13, fontWeight: 700,
                     cursor: 'pointer', fontFamily: 'Heebo, sans-serif',
                   }}>
-                  🗑️ מחיקה
+                  מחיקה
                 </button>
               )
             )}
@@ -185,7 +186,7 @@ export default function MyPlaces() {
   if (!user) {
     return (
       <div style={centered}>
-        <div style={{ fontSize: 48, marginBottom: 12 }}>🔒</div>
+        <div style={{ fontSize: 48, marginBottom: 12 }}><Glyph e="🔒" /></div>
         <div style={{ fontSize: 18, fontWeight: 800, color: '#1a2e2a', marginBottom: 16 }}>יש להתחבר תחילה</div>
         <button onClick={() => navigate('/Login')} style={primaryBtn}>התחבר</button>
       </div>
@@ -211,7 +212,7 @@ export default function MyPlaces() {
             <button onClick={() => navigate('/Profile')} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 10, padding: '6px 12px', color: '#fff', cursor: 'pointer', fontSize: 14, fontWeight: 700, fontFamily: 'Heebo, sans-serif' }}>
               ← חזרה
             </button>
-            <div style={{ fontSize: 20, fontWeight: 900 }}>📍 המיקומים שלי</div>
+            <div style={{ fontSize: 20, fontWeight: 800 }}>המיקומים שלי</div>
           </div>
           <div style={{ fontSize: 13, opacity: 0.85 }}>
             {places.length} מיקומים שהוספת למפה הקהילתית
@@ -222,7 +223,7 @@ export default function MyPlaces() {
       <div style={{ maxWidth: 600, margin: '0 auto', padding: '16px 16px' }}>
         {error && (
           <div style={{ background: '#fee2e2', borderRadius: 12, padding: '12px 16px', marginBottom: 16, color: '#dc2626', fontSize: 14, fontWeight: 600 }}>
-            ⚠️ {error}
+            <Glyph e="⚠️" /> {error}
           </div>
         )}
 
@@ -235,20 +236,20 @@ export default function MyPlaces() {
             fontWeight: 800, fontSize: 15, cursor: 'pointer', marginBottom: 18,
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
           }}>
-          ➕ הוסף מיקום חדש
+          הוסף מיקום חדש
         </button>
 
         {/* Filter tabs */}
         {places.length > 0 && (
           <div style={{ display: 'flex', gap: 8, marginBottom: 18, flexWrap: 'wrap' }}>
             {(['all', 'pending', 'approved', 'rejected'] as const).map(f => {
-              const labels: Record<string, string> = { all: 'הכל', pending: '⏳ ממתין', approved: '✅ מאושר', rejected: '❌ נדחה' };
+              const labels: Record<string, string> = { all: 'הכל', pending: 'ממתין', approved: 'מאושר', rejected: 'נדחה' };
               return (
                 <button
                   key={f}
                   onClick={() => setFilter(f)}
                   style={{
-                    padding: '7px 14px', borderRadius: 20, border: '1.5px solid',
+                    padding: '7px 14px', borderRadius: 16, border: '1.5px solid',
                     borderColor: filter === f ? '#0d9e6e' : '#e2e8f0',
                     background: filter === f ? '#0d9e6e' : '#fff',
                     color: filter === f ? '#fff' : '#64748b',
@@ -264,9 +265,9 @@ export default function MyPlaces() {
 
         {/* Empty state */}
         {places.length === 0 && (
-          <div style={{ background: '#fff', borderRadius: 20, padding: '48px 24px', textAlign: 'center', boxShadow: '0 2px 12px rgba(0,0,0,0.05)' }}>
-            <div style={{ fontSize: 52, marginBottom: 14 }}>🗺️</div>
-            <div style={{ fontWeight: 900, fontSize: 18, color: '#0f172a', marginBottom: 8 }}>
+          <div style={{ background: '#fff', borderRadius: 16, padding: '48px 24px', textAlign: 'center', boxShadow: '0 2px 12px rgba(0,0,0,0.05)' }}>
+            <div style={{ fontSize: 52, marginBottom: 14 }}><Glyph e="🗺️" /></div>
+            <div style={{ fontWeight: 800, fontSize: 18, color: '#0f172a', marginBottom: 8 }}>
               עדיין לא הוספת מיקומים
             </div>
             <div style={{ color: '#94a3b8', fontSize: 14, maxWidth: 260, margin: '0 auto 20px' }}>
@@ -275,7 +276,7 @@ export default function MyPlaces() {
             <button
               onClick={() => navigate('/ContributePOI')}
               style={{ ...primaryBtn, fontSize: 15 }}>
-              📍 הוסף מיקום ראשון
+              הוסף מיקום ראשון
             </button>
           </div>
         )}

@@ -5,6 +5,7 @@ import { api, type PlanState } from '../../api';
 import { C, btn, card, chip, formatDay, input, label, linkBtn, primaryBtn } from './ui';
 import { AvatarStack } from './Avatar';
 import type { Act } from './types';
+import Glyph from '../Glyph';
 
 const today = () => {
   const d = new Date();
@@ -24,10 +25,10 @@ export default function DatesTab({ state, act, busy }: Readonly<{ state: PlanSta
     <>
       {plan.chosen_date && (
         <div style={{ ...card, background: C.soft, display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ fontSize: 26 }} aria-hidden="true">📅</span>
+          <span style={{ fontSize: 26 }} aria-hidden="true"><Glyph e="📅" /></span>
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 12, color: C.deep, fontWeight: 700 }}>התאריך נקבע</div>
-            <div style={{ fontSize: 17, fontWeight: 900, color: C.deep }}>{formatDay(plan.chosen_date, true)}</div>
+            <div style={{ fontSize: 17, fontWeight: 800, color: C.deep }}>{formatDay(plan.chosen_date, true)}</div>
           </div>
           {organizer && open && (
             <button type="button" style={linkBtn} onClick={() => act('unset', () => api.plans.update(plan.id, { chosen_date: null }))}>ביטול</button>
@@ -48,7 +49,7 @@ export default function DatesTab({ state, act, busy }: Readonly<{ state: PlanSta
       )}
 
       <section style={card} aria-labelledby="dates-title">
-        <h3 id="dates-title" style={{ margin: 0, fontSize: 16, fontWeight: 900, color: C.ink }}>מתי מתאים?</h3>
+        <h3 id="dates-title" style={{ margin: 0, fontSize: 16, fontWeight: 800, color: C.ink }}>מתי מתאים?</h3>
         {state.dates.length === 0 ? (
           <div style={{ fontSize: 13, color: C.faint, marginTop: 10 }}>
             {organizer ? 'עוד לא הוצעו ימים. הוסיפו יום למעלה.' : 'המארגנים עוד לא הציעו ימים.'}
@@ -63,7 +64,7 @@ export default function DatesTab({ state, act, busy }: Readonly<{ state: PlanSta
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <div style={{ flex: 1, minWidth: 120 }}>
                       <div style={{ fontSize: 15, fontWeight: 800, color: C.ink }}>
-                        {formatDay(d.day)} {top && !isChosen && <span title="הכי הרבה מתאים" aria-label="הכי הרבה מתאים">⭐</span>}
+                        {formatDay(d.day)} {top && !isChosen && <span title="הכי הרבה מתאים" aria-label="הכי הרבה מתאים"><Glyph e="⭐" /></span>}
                         {isChosen && <span style={{ fontSize: 11, color: '#fff', background: C.accent, borderRadius: 999, padding: '1px 8px', marginInlineStart: 6 }}>נקבע</span>}
                       </div>
                       <div style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>{d.yes.length} מתאים · {d.maybe.length} אולי</div>

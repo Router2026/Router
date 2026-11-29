@@ -5,9 +5,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { api, ApiError, type CollabState, type POI } from '../api';
+import Glyph from './Glyph';
 
 const C = { ink: '#1a2e2a', muted: '#64748b', faint: '#94a3b8', accent: '#0d9e6e', soft: '#f0fdf8', deep: '#065f46', purple: '#7c3aed', line: '#e2e8f0' };
-const card: React.CSSProperties = { background: '#fff', borderRadius: 20, padding: '16px 20px', marginBottom: 16, boxShadow: '0 2px 12px rgba(0,0,0,0.06)', textAlign: 'right', direction: 'rtl' };
+const card: React.CSSProperties = { background: '#fff', borderRadius: 16, padding: '16px 20px', marginBottom: 16, boxShadow: '0 2px 12px rgba(0,0,0,0.06)', textAlign: 'right', direction: 'rtl' };
 const small: React.CSSProperties = { minHeight: 36, padding: '6px 12px', borderRadius: 10, border: `1.5px solid ${C.line}`, background: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', color: '#334155' };
 
 function inviteUrl(token: string) {
@@ -15,7 +16,7 @@ function inviteUrl(token: string) {
 }
 
 function whatsappUrl(tripName: string, url: string) {
-  return `https://wa.me/?text=${encodeURIComponent(`בואו נתכנן ביחד את "${tripName}" בראוטר – תציעו מקומות ותצביעו 👇\n${url}`)}`;
+  return `https://wa.me/?text=${encodeURIComponent(`בואו נתכנן ביחד את "${tripName}" בראוטר – תציעו מקומות ותצביעו\n${url}`)}`;
 }
 
 // Only a hash of the invite token is on the server, so the link the owner created is kept on
@@ -113,11 +114,11 @@ export default function TripCollabPanel({
   return (
     <section style={card} aria-labelledby="collab-title">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <h2 id="collab-title" style={{ fontSize: 18, fontWeight: 900, color: C.ink, margin: 0 }}>👥 מתכננים ביחד</h2>
+        <h2 id="collab-title" style={{ fontSize: 18, fontWeight: 800, color: C.ink, margin: 0 }}>מתכננים ביחד</h2>
         <div style={{ display: 'flex' }} aria-label={`${state.members.length} משתתפים`}>
           {state.members.slice(0, 5).map((m, i) => (
             <span key={m.id} title={m.is_owner ? `${m.name} (מארגן/ת)` : m.name}
-              style={{ width: 30, height: 30, borderRadius: '50%', marginInlineStart: i ? -8 : 0, border: '2px solid #fff', background: m.avatar_url ? `center/cover url(${JSON.stringify(m.avatar_url)})` : (m.is_owner ? C.accent : C.purple), color: '#fff', fontSize: 12, fontWeight: 900, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+              style={{ width: 30, height: 30, borderRadius: '50%', marginInlineStart: i ? -8 : 0, border: '2px solid #fff', background: m.avatar_url ? `center/cover url(${JSON.stringify(m.avatar_url)})` : (m.is_owner ? C.accent : C.purple), color: '#fff', fontSize: 12, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
               {m.avatar_url ? '' : m.name.slice(0, 1)}
             </span>
           ))}
@@ -192,7 +193,7 @@ export default function TripCollabPanel({
           <div key={s.id} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '10px 0', borderTop: '1px solid #f1f5f9' }}>
             {s.main_image
               ? <img src={s.main_image} alt="" loading="lazy" style={{ width: 44, height: 44, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }} />
-              : <span aria-hidden="true" style={{ width: 44, height: 44, borderRadius: 10, background: C.soft, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>📍</span>}
+              : <span aria-hidden="true" style={{ width: 44, height: 44, borderRadius: 10, background: C.soft, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Glyph e="📍" /></span>}
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 14, fontWeight: 800, color: C.ink }}>{s.name}</div>
               <div style={{ fontSize: 12, color: C.muted }}>הציע/ה: {s.suggested_by_name}{s.note ? ` · ${s.note}` : ''}</div>
@@ -201,7 +202,7 @@ export default function TripCollabPanel({
               onClick={() => run(`v${s.id}`, () => api.collab.act(tripId, s.id, 'vote'))}
               title={s.my_vote ? 'ביטול ההצבעה' : 'הצבעה בעד'}
               style={{ ...small, minWidth: 54, ...(s.my_vote ? { background: C.soft, borderColor: C.accent, color: C.accent } : {}) }}>
-              👍 {s.votes}
+              <Glyph e="👍" /> {s.votes}
             </button>
             {state.is_owner && (
               <>

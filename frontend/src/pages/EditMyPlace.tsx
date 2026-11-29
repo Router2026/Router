@@ -7,6 +7,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { api, type CommunityPoiSubmission } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { CATEGORIES } from '../utils/constants';
+import Glyph from '../components/Glyph';
 
 const DIFFICULTIES = ['קל - משפחות', 'קל', 'בינוני', 'קשה', 'מאתגר'];
 
@@ -65,14 +66,14 @@ function computeToggleProps(val: boolean | null): ToggleProps {
 
 function StatusBadge({ status }: { status: string }) {
   const cfg: Record<string, { bg: string; color: string; label: string }> = {
-    pending:  { bg: '#fef3c7', color: '#d97706', label: '⏳ ממתין לאישור' },
-    approved: { bg: '#dcfce7', color: '#16a34a', label: '✅ מאושר' },
-    rejected: { bg: '#fee2e2', color: '#dc2626', label: '❌ נדחה' },
+    pending:  { bg: '#fef3c7', color: '#d97706', label: 'ממתין לאישור' },
+    approved: { bg: '#dcfce7', color: '#16a34a', label: 'מאושר' },
+    rejected: { bg: '#fee2e2', color: '#dc2626', label: 'נדחה' },
   };
   const c = cfg[status] ?? cfg.pending;
   return (
     <span style={{
-      background: c.bg, color: c.color, borderRadius: 20, padding: '4px 12px',
+      background: c.bg, color: c.color, borderRadius: 16, padding: '4px 12px',
       fontWeight: 700, fontSize: 13,
     }}>
       {c.label}
@@ -209,7 +210,7 @@ export default function EditMyPlace() {
   if (!user) {
     return (
       <div style={centered}>
-        <div style={{ fontSize: 48, marginBottom: 12 }}>🔒</div>
+        <div style={{ fontSize: 48, marginBottom: 12 }}><Glyph e="🔒" /></div>
         <div style={{ fontSize: 18, fontWeight: 800, color: '#1a2e2a', marginBottom: 16 }}>יש להתחבר תחילה</div>
         <button onClick={() => navigate('/Login')} style={primaryBtn}>התחבר</button>
       </div>
@@ -221,7 +222,7 @@ export default function EditMyPlace() {
   if (error && !poi) {
     return (
       <div style={centered}>
-        <div style={{ fontSize: 48, marginBottom: 12 }}>😕</div>
+        <div style={{ fontSize: 48, marginBottom: 12 }}><Glyph e="😕" /></div>
         <div style={{ fontSize: 16, color: '#ef4444', marginBottom: 16, fontWeight: 700 }}>{error}</div>
         <button onClick={() => navigate(-1)} style={primaryBtn}>חזרה</button>
       </div>
@@ -231,9 +232,9 @@ export default function EditMyPlace() {
   if (!poi) return null;
 
   let saveButtonLabel: string;
-  if (saving) { saveButtonLabel = '⏳ שומר...'; }
-  else if (success) { saveButtonLabel = '✅ נשמר!'; }
-  else { saveButtonLabel = '💾 שמור שינויים'; }
+  if (saving) { saveButtonLabel = 'שומר...'; }
+  else if (success) { saveButtonLabel = 'נשמר!'; }
+  else { saveButtonLabel = 'שמור שינויים'; }
 
   return (
     <div style={{ background: '#f8fafc', minHeight: '100vh', direction: 'rtl', fontFamily: 'Heebo, sans-serif', paddingBottom: 80 }}>
@@ -242,7 +243,7 @@ export default function EditMyPlace() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, maxWidth: 600, margin: '0 auto' }}>
           <button onClick={() => navigate(-1)} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 10, padding: '6px 12px', color: '#fff', cursor: 'pointer', fontSize: 14, fontWeight: 700, fontFamily: 'Heebo, sans-serif' }}>← חזרה</button>
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 18, fontWeight: 900 }}>✏️ עריכת מיקום</div>
+            <div style={{ fontSize: 18, fontWeight: 800 }}>עריכת מיקום</div>
             <div style={{ fontSize: 12, opacity: 0.85, marginTop: 2 }}>{poi.name}</div>
           </div>
           <StatusBadge status={poi.status} />
@@ -255,7 +256,7 @@ export default function EditMyPlace() {
         {/* Admin note */}
         {poi.admin_note && (
           <div style={{ background: '#fff7f7', border: '1.5px solid #fecaca', borderRadius: 14, padding: '14px 18px', marginBottom: 18 }}>
-            <div style={{ fontWeight: 800, color: '#dc2626', marginBottom: 4, fontSize: 14 }}>💬 הערת מנהל</div>
+            <div style={{ fontWeight: 800, color: '#dc2626', marginBottom: 4, fontSize: 14 }}>הערת מנהל</div>
             <div style={{ color: '#7f1d1d', fontSize: 14 }}>{poi.admin_note}</div>
           </div>
         )}
@@ -263,14 +264,14 @@ export default function EditMyPlace() {
         {/* Success */}
         {success && (
           <div style={{ background: '#dcfce7', border: '1.5px solid #bbf7d0', borderRadius: 14, padding: '14px 18px', marginBottom: 18, color: '#166534', fontWeight: 700, fontSize: 14, textAlign: 'center' }}>
-            ✅ המיקום עודכן בהצלחה!
+            המיקום עודכן בהצלחה!
           </div>
         )}
 
         {/* Error */}
         {error && poi && (
           <div style={{ background: '#fee2e2', border: '1.5px solid #fecaca', borderRadius: 14, padding: '12px 16px', marginBottom: 16, color: '#dc2626', fontSize: 14, fontWeight: 600 }}>
-            ⚠️ {error}
+            <Glyph e="⚠️" /> {error}
           </div>
         )}
 
@@ -290,14 +291,14 @@ export default function EditMyPlace() {
                 key={c.id}
                 onClick={() => setCategory(c.id)}
                     style={{
-                  padding: '7px 14px', borderRadius: 20, border: '1.5px solid',
+                  padding: '7px 14px', borderRadius: 16, border: '1.5px solid',
                   borderColor: category === c.id ? '#0d9e6e' : '#e2e8f0',
                   background: category === c.id ? '#f0fdf4' : '#fff',
                   color: category === c.id ? '#0d9e6e' : '#475569',
                   fontFamily: 'Heebo, sans-serif', fontWeight: 700, fontSize: 13,
                   cursor: 'pointer',
                 }}>
-                {c.icon} {c.label}
+                <Glyph e={c.icon} /> {c.label}
               </button>
             ))}
           </div>
@@ -330,9 +331,9 @@ export default function EditMyPlace() {
           <Label>מאפיינים</Label>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 18 }}>
             {([
-              { key: 'hasWater', label: '💧 יש מים', val: hasWater, set: setHasWater },
-              { key: 'hasShade', label: '🌳 יש צל', val: hasShade, set: setHasShade },
-              { key: 'accessible', label: '♿ נגיש', val: accessible, set: setAccessible },
+              { key: 'hasWater', label: 'יש מים', val: hasWater, set: setHasWater },
+              { key: 'hasShade', label: 'יש צל', val: hasShade, set: setHasShade },
+              { key: 'accessible', label: 'נגיש', val: accessible, set: setAccessible },
             ] as const).map(({ key, label, val, set }) => {
               const { nextVal, toggleTitle, borderColor, bgColor, textColor, indicator } = computeToggleProps(val);
               return (
@@ -341,7 +342,7 @@ export default function EditMyPlace() {
                 onClick={() => set(nextVal)}
                     title={toggleTitle}
                 style={{
-                  padding: '8px 14px', borderRadius: 20, border: '1.5px solid',
+                  padding: '8px 14px', borderRadius: 16, border: '1.5px solid',
                   borderColor,
                   background: bgColor,
                   color: textColor,
@@ -365,7 +366,7 @@ export default function EditMyPlace() {
         {/* ── Photos ── */}
         <div style={card}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-            <div style={{ fontWeight: 800, fontSize: 15, color: '#1a2e2a' }}>📸 תמונות ({photos.length}/5)</div>
+            <div style={{ fontWeight: 800, fontSize: 15, color: '#1a2e2a' }}>תמונות ({photos.length}/5)</div>
             <button
                 onClick={() => fileInputRef.current?.click()}
                 disabled={uploadingPhoto || photos.length >= 5}
@@ -375,7 +376,7 @@ export default function EditMyPlace() {
                   color: uploadingPhoto || photos.length >= 5 ? '#94a3b8' : '#fff',
                   fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif',
                 }}>
-                {uploadingPhoto ? '⏳ מעלה...' : '+ הוסף תמונה'}
+                {uploadingPhoto ? 'מעלה...' : '+ הוסף תמונה'}
               </button>
           </div>
           <input
@@ -425,7 +426,7 @@ export default function EditMyPlace() {
               style={{
                 flex: 1, padding: '15px 0', border: 'none', borderRadius: 16,
                 background: saving || success ? '#a7f3d0' : 'linear-gradient(135deg,#0d9e6e,#0bba7e)',
-                color: '#fff', fontSize: 16, fontWeight: 900, cursor: 'pointer',
+                color: '#fff', fontSize: 16, fontWeight: 800, cursor: 'pointer',
                 fontFamily: 'Heebo, sans-serif', boxShadow: '0 4px 14px rgba(13,158,110,0.3)',
               }}>
               {saveButtonLabel}

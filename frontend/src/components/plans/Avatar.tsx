@@ -10,7 +10,7 @@ export function Avatar({ member, size = 30, ring = '#fff' }: Readonly<{ member: 
       style={{
         width: size, height: size, borderRadius: '50%', border: `2px solid ${ring}`, flexShrink: 0,
         background: member.avatar_url ? `center/cover url(${JSON.stringify(member.avatar_url)})` : bg,
-        color: '#fff', fontSize: size * 0.42, fontWeight: 900, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        color: '#fff', fontSize: size * 0.42, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
       }}>
       {member.avatar_url ? '' : member.name.trim().slice(0, 1)}
     </span>

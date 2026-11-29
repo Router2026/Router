@@ -15,6 +15,7 @@ import RegionStep from '../components/route-builder/RegionStep';
 import PlacesStep, { SMART_BUILD_MAX } from '../components/route-builder/PlacesStep';
 import { buildSchedule, haversineKm as haversineLatLng, type PlanMeta } from '../utils/routeSchedule';
 import type { LatLng } from '../utils/types';
+import Glyph from '../components/Glyph';
 
 /** Places per region request (the API caps a page at 100) and how many pages to load at most. */
 const PLACES_PAGE = 100;
@@ -356,7 +357,7 @@ export default function RouteGenerator() {
           </svg>
         </button>
         <div style={{ flex: 1, textAlign: 'right' }}>
-          <div style={{ fontSize: 18, fontWeight: 900, color: '#1a2e2a' }}>🗺️ {step === 'route' ? 'המסלול שלך' : 'בנה מסלול בעצמך'}</div>
+          <div style={{ fontSize: 18, fontWeight: 800, color: '#1a2e2a' }}><Glyph e="🗺️" /> {step === 'route' ? 'המסלול שלך' : 'בנה מסלול בעצמך'}</div>
           <div style={{ fontSize: 12, color: '#94a3b8' }}>{step === 'route' ? 'בדקו, תנו שם ושמרו' : 'בוחרים מקומות, ואנחנו מסדרים את היום'}</div>
         </div>
       </div>
@@ -472,13 +473,13 @@ export default function RouteGenerator() {
       {showPublishModal && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', direction: 'rtl', padding: 16 }}>
           <button type="button" aria-label="סגור" onClick={() => setShowPublishModal(false)} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.6)', border: 'none', cursor: 'default', padding: 0 }} />
-          <div style={{ background: '#fff', borderRadius: 24, width: '100%', maxWidth: 520, maxHeight: '92vh', overflowY: 'auto', boxShadow: '0 24px 64px rgba(0,0,0,0.25)', position: 'relative', zIndex: 1 }}>
+          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 520, maxHeight: '92vh', overflowY: 'auto', boxShadow: '0 24px 64px rgba(0,0,0,0.25)', position: 'relative', zIndex: 1 }}>
 
             {/* Header */}
             <div style={{ padding: '20px 22px 16px', borderBottom: '1px solid #f1f5f9', position: 'sticky', top: 0, background: '#fff', zIndex: 10, borderRadius: '24px 24px 0 0' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontWeight: 900, fontSize: 18, color: '#0f172a' }}>🌐 פרסם מסלול ציבורי</div>
+                  <div style={{ fontWeight: 800, fontSize: 18, color: '#0f172a' }}>פרסם מסלול ציבורי</div>
                   <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 3 }}>הוסף פרטים שיעזרו למטיילים אחרים</div>
                 </div>
                 <button onClick={() => setShowPublishModal(false)} style={{ border: 'none', background: '#f1f5f9', borderRadius: '50%', width: 36, height: 36, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b', fontSize: 20 }}>×</button>
@@ -489,7 +490,7 @@ export default function RouteGenerator() {
 
               {/* Route name preview */}
               <div style={{ background: 'linear-gradient(135deg, #f0fdf4, #dcfce7)', borderRadius: 14, padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{ fontSize: 28 }}>🗺️</div>
+                <div style={{ fontSize: 28 }}><Glyph e="🗺️" /></div>
                 <div>
                   <div style={{ fontWeight: 800, fontSize: 15, color: '#0f172a' }}>{routeName || `מסלול ב${regionName}`}</div>
                   <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>{optimized.length} עצירות · {regionName}</div>
@@ -499,7 +500,7 @@ export default function RouteGenerator() {
               {/* Description */}
               <div>
                 <label htmlFor="rg-pub-desc" style={{ fontWeight: 700, fontSize: 14, color: '#374151', display: 'block', marginBottom: 8 }}>
-                  📝 תיאור המסלול <span style={{ fontWeight: 400, color: '#94a3b8' }}>(מה מיוחד? למי מתאים?)</span>
+                  תיאור המסלול <span style={{ fontWeight: 400, color: '#94a3b8' }}>(מה מיוחד? למי מתאים?)</span>
                 </label>
                 <textarea
                   id="rg-pub-desc"
@@ -516,7 +517,7 @@ export default function RouteGenerator() {
               {/* Points of interest */}
               <div>
                 <label htmlFor="rg-pub-poi" style={{ fontWeight: 700, fontSize: 14, color: '#374151', display: 'block', marginBottom: 8 }}>
-                  ✨ נקודות עניין מיוחדות <span style={{ fontWeight: 400, color: '#94a3b8' }}>(אטרקציות שכדאי לשים לב)</span>
+                  נקודות עניין מיוחדות <span style={{ fontWeight: 400, color: '#94a3b8' }}>(אטרקציות שכדאי לשים לב)</span>
                 </label>
                 <textarea
                   id="rg-pub-poi"
@@ -533,7 +534,7 @@ export default function RouteGenerator() {
               {/* Recommended stops */}
               <div>
                 <label htmlFor="rg-pub-stops" style={{ fontWeight: 700, fontSize: 14, color: '#374151', display: 'block', marginBottom: 8 }}>
-                  🛑 עצירות מומלצות <span style={{ fontWeight: 400, color: '#94a3b8' }}>(היכן כדאי להתעכב?)</span>
+                  עצירות מומלצות <span style={{ fontWeight: 400, color: '#94a3b8' }}>(היכן כדאי להתעכב?)</span>
                 </label>
                 <textarea
                   id="rg-pub-stops"
@@ -549,7 +550,7 @@ export default function RouteGenerator() {
 
               {/* Stops preview */}
               <div style={{ background: '#f8fafc', borderRadius: 14, padding: '14px 16px' }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#475569', marginBottom: 10 }}>📍 עצירות במסלול</div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: '#475569', marginBottom: 10 }}>עצירות במסלול</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {optimized.map((p, i) => (
                     <div key={p.name} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -566,7 +567,7 @@ export default function RouteGenerator() {
                 <button onClick={() => setShowPublishModal(false)} style={{ flex: 1, padding: '13px', borderRadius: 14, border: '1.5px solid #e2e8f0', background: '#fff', color: '#64748b', fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 14 }}>ביטול</button>
                 <button onClick={handlePublish} disabled={publishing}
                   style={{ flex: 2, padding: '13px', borderRadius: 14, border: 'none', background: publishing ? '#94a3b8' : 'linear-gradient(135deg, #7c3aed, #6d28d9)', color: '#fff', fontWeight: 800, cursor: publishing ? 'default' : 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 14, transition: 'all 0.2s' }}>
-                  {publishing ? '⏳ מפרסם...' : '🌐 פרסם מסלול'}
+                  {publishing ? 'מפרסם...' : 'פרסם מסלול'}
                 </button>
               </div>
             </div>

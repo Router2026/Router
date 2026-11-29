@@ -9,6 +9,11 @@ import 'leaflet/dist/leaflet.css';
 import { api, type PublicTrip, type RouteComment, type RouteImage, type CommunityMedia } from '../api';
 import { useAuth } from '../context/AuthContext';
 import {
+  Camera, ChevronDown, ChevronUp, Circle, CircleCheck, Clock, Image as ImageIcon, MapPin, MapPinOff,
+  MessageCircle, Pencil, Plus, Quote, RefreshCw, Ruler, Sparkles, Users, Video,
+} from 'lucide-react';
+import IconText from '../components/IconText';
+import {
   usePublicTrip,
   useTripLikes, useToggleTripLike,
   useTripRating, useSetTripRating,
@@ -32,9 +37,9 @@ const CAT_COLOR: Record<string, string> = {
   טבע: '#16a34a', מעיין: '#0284c7', מצפה: '#d97706',
   נחל: '#0891b2', 'אתר היסטורי': '#7c3aed', גיאולוגיה: '#b45309', חוף: '#0ea5e9',
 };
-const GROUP_ICON: Record<string, string> = {
-  solo: '🚶', couple: '👫', family: '👨‍👩‍👧‍👦', friends: '👥',
-  יחיד: '🚶', זוג: '👫', משפחה: '👨‍👩‍👧‍👦', חברים: '👥',
+const GROUP_LABEL: Record<string, string> = {
+  solo: 'יחיד', couple: 'זוג', family: 'משפחה', friends: 'חברים',
+  יחיד: 'יחיד', זוג: 'זוג', משפחה: 'משפחה', חברים: 'חברים',
 };
 
 function FitBounds({ points }: { points: [number, number][] }) {
@@ -369,7 +374,7 @@ export default function PublicTripDetail() {
 
   if (notFound || !trip) return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', direction: 'rtl', fontFamily: 'Heebo, sans-serif' }}>
-      <div style={{ fontSize: 52 }}>😕</div>
+      <MapPinOff size={44} color="#94a3b8" strokeWidth={1.5} aria-hidden="true" />
       <div style={{ fontSize: 20, fontWeight: 700, marginTop: 12, color: '#1a2e2a' }}>המסלול לא נמצא</div>
       <div style={{ fontSize: 14, color: '#94a3b8', marginTop: 6, marginBottom: 24 }}>ייתכן שהמסלול הוסר או שהכתובת שגויה</div>
       <button onClick={() => navigate('/trips')} style={{ padding: '11px 24px', borderRadius: 14, border: 'none', background: '#0d9e6e', color: '#fff', fontFamily: 'Heebo, sans-serif', cursor: 'pointer', fontWeight: 700 }}>← חזור למסלולים</button>
@@ -429,8 +434,8 @@ export default function PublicTripDetail() {
             {validStops.map((loc, i) => <StopMarker key={`${loc.latitude}-${loc.longitude}`} loc={loc} index={i} />)}
             <FitBounds points={pts} />
           </MapContainer>
-          <div style={{ position: 'absolute', bottom: 12, right: 12, zIndex: 1000, background: 'rgba(255,255,255,0.92)', borderRadius: 20, padding: '6px 14px', fontSize: 12, fontWeight: 700, color: '#374151', backdropFilter: 'blur(4px)', boxShadow: '0 2px 8px rgba(0,0,0,0.12)' }}>
-            📍 {validStops.length} עצירות
+          <div style={{ position: 'absolute', bottom: 12, right: 12, zIndex: 1000, background: 'rgba(255,255,255,0.92)', borderRadius: 16, padding: '6px 14px', fontSize: 12, fontWeight: 700, color: '#374151', backdropFilter: 'blur(4px)', boxShadow: '0 2px 8px rgba(0,0,0,0.12)' }}>
+            <IconText icon={MapPin} size={12}>{validStops.length} עצירות</IconText>
           </div>
         </div>
       )}
@@ -438,8 +443,8 @@ export default function PublicTripDetail() {
       <div style={{ maxWidth: 660, margin: '0 auto', padding: '20px 16px' }}>
 
         {/* ── Title + meta card ────────────────────────────────────────── */}
-        <div style={{ background: '#fff', borderRadius: 20, padding: '20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
-          <div style={{ fontSize: 24, fontWeight: 900, color: '#0f172a', marginBottom: 10 }}>{trip.title}</div>
+        <div style={{ background: '#fff', borderRadius: 14, padding: '20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
+          <div style={{ fontSize: 24, fontWeight: 800, color: '#0f172a', marginBottom: 10 }}>{trip.title}</div>
 
           {/* Rating display */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
@@ -452,12 +457,12 @@ export default function PublicTripDetail() {
 
           {/* Chips */}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
-            {(trip as any).region && <span style={{ fontSize: 13, background: '#f0fdf4', color: '#0d9e6e', borderRadius: 10, padding: '5px 12px', fontWeight: 700 }}>📍 {(trip as any).region}</span>}
+            {(trip as any).region && <span style={{ fontSize: 13, background: '#f0fdf4', color: '#0d9e6e', borderRadius: 10, padding: '5px 12px', fontWeight: 700 }}><IconText icon={MapPin} size={13}>{(trip as any).region}</IconText></span>}
             {(trip as any).difficulty && <span style={{ fontSize: 13, background: `${DIFF_COLOR[(trip as any).difficulty] || '#64748b'}18`, color: DIFF_COLOR[(trip as any).difficulty] || '#64748b', borderRadius: 10, padding: '5px 12px', fontWeight: 700 }}>{(trip as any).difficulty}</span>}
             {(trip as any).style && <span style={{ fontSize: 13, background: '#f8fafc', color: '#475569', borderRadius: 10, padding: '5px 12px', fontWeight: 600 }}>{(trip as any).style}</span>}
-            {(trip as any).total_duration_hours && <span style={{ fontSize: 13, background: '#f8fafc', color: '#64748b', borderRadius: 10, padding: '5px 12px', fontWeight: 600 }}>⏱ {(trip as any).total_duration_hours} שע'</span>}
-            {(trip as any).total_distance_km && <span style={{ fontSize: 13, background: '#f8fafc', color: '#64748b', borderRadius: 10, padding: '5px 12px', fontWeight: 600 }}>📏 {Number.parseFloat((trip as any).total_distance_km).toFixed(1)} ק"מ</span>}
-            {(trip as any).group_type && GROUP_ICON[(trip as any).group_type] && <span style={{ fontSize: 13, background: '#f8fafc', color: '#64748b', borderRadius: 10, padding: '5px 12px', fontWeight: 600 }}>{GROUP_ICON[(trip as any).group_type]}</span>}
+            {(trip as any).total_duration_hours && <span style={{ fontSize: 13, background: '#f8fafc', color: '#64748b', borderRadius: 10, padding: '5px 12px', fontWeight: 600 }}><IconText icon={Clock} size={13}>{(trip as any).total_duration_hours} שע'</IconText></span>}
+            {(trip as any).total_distance_km && <span style={{ fontSize: 13, background: '#f8fafc', color: '#64748b', borderRadius: 10, padding: '5px 12px', fontWeight: 600 }}><IconText icon={Ruler} size={13}>{Number.parseFloat((trip as any).total_distance_km).toFixed(1)} ק"מ</IconText></span>}
+            {(trip as any).group_type && GROUP_LABEL[(trip as any).group_type] && <span style={{ fontSize: 13, background: '#f8fafc', color: '#64748b', borderRadius: 10, padding: '5px 12px', fontWeight: 600 }}><IconText icon={Users} size={13}>{GROUP_LABEL[(trip as any).group_type]}</IconText></span>}
           </div>
 
           {/* Creator row */}
@@ -473,7 +478,7 @@ export default function PublicTripDetail() {
                 style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', cursor: 'pointer', background: 'none', border: 'none', padding: 0 }}>
                 {trip.creator_username}
               </button>
-              <div style={{ fontSize: 12, color: '#94a3b8' }}>⚡ {trip.creator_xp} XP · {new Date(trip.created_at).toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
+              <div style={{ fontSize: 12, color: '#94a3b8' }}>{trip.creator_xp} XP · {new Date(trip.created_at).toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
             </div>
             <button
               onClick={() => navigate(`/profile/${trip.user_id}`)}
@@ -485,12 +490,12 @@ export default function PublicTripDetail() {
 
         {/* ── User description (public view) ───────────────────────────── */}
         {trip.user_description && !isOwner && (
-          <div style={{ background: '#fff', borderRadius: 20, padding: '18px 20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)', borderRight: '4px solid #0d9e6e' }}>
+          <div style={{ background: '#fff', borderRadius: 14, padding: '18px 20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)', borderRight: '4px solid #0d9e6e' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
               <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'linear-gradient(135deg,#0d9e6e,#34d399)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, color: '#fff', fontWeight: 800, flexShrink: 0 }}>
                 {trip.creator_avatar ? <img src={trip.creator_avatar} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" /> : trip.creator_username.charAt(0).toUpperCase()}
               </div>
-              <div style={{ fontSize: 14, fontWeight: 800, color: '#0d9e6e' }}>💬 מהיוצר</div>
+              <div style={{ fontSize: 14, fontWeight: 800, color: '#0d9e6e' }}><IconText icon={Quote} size={14}>מהיוצר</IconText></div>
             </div>
             <div style={{ fontSize: 14, color: '#475569', lineHeight: 1.7, fontStyle: 'italic' }}>{trip.user_description}</div>
           </div>
@@ -498,11 +503,11 @@ export default function PublicTripDetail() {
 
         {/* ── Points of interest + Recommended stops (public view) ─────── */}
         {((trip as any).points_of_interest || (trip as any).recommended_stops) && (
-          <div style={{ background: '#fff', borderRadius: 20, padding: '18px 20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
+          <div style={{ background: '#fff', borderRadius: 14, padding: '18px 20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
             {(trip as any).points_of_interest && (
               <div style={{ marginBottom: (trip as any).recommended_stops ? 16 : 0 }}>
                 <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  ✨ נקודות עניין מיוחדות
+                  <Sparkles size={16} color="#7c3aed" aria-hidden="true" /> נקודות עניין מיוחדות
                 </div>
                 <div style={{ fontSize: 14, color: '#475569', lineHeight: 1.7 }}>{(trip as any).points_of_interest}</div>
               </div>
@@ -510,7 +515,7 @@ export default function PublicTripDetail() {
             {(trip as any).recommended_stops && (
               <div>
                 <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  🛑 עצירות מומלצות
+                  <MapPin size={16} color="#0d9e6e" aria-hidden="true" /> עצירות מומלצות
                 </div>
                 <div style={{ fontSize: 14, color: '#475569', lineHeight: 1.7 }}>{(trip as any).recommended_stops}</div>
               </div>
@@ -520,13 +525,13 @@ export default function PublicTripDetail() {
 
         {/* ── Media tabs (image + video) ────────────────────────────────── */}
         {(hasImage || hasVideo) && (
-          <div style={{ background: '#fff', borderRadius: 20, overflow: 'hidden', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
+          <div style={{ background: '#fff', borderRadius: 14, overflow: 'hidden', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
             {(hasImage && hasVideo) && (
               <div style={{ display: 'flex', borderBottom: '1px solid #f1f5f9' }}>
                 {(['image', 'video'] as const).map(tab => (
                   <button key={tab} onClick={() => setActiveMediaTab(tab)}
                     style={{ flex: 1, padding: '12px 0', border: 'none', background: 'none', fontWeight: 700, fontSize: 14, cursor: 'pointer', color: activeMediaTab === tab ? '#0d9e6e' : '#94a3b8', borderBottom: activeMediaTab === tab ? '2px solid #0d9e6e' : '2px solid transparent', fontFamily: 'Heebo, sans-serif', transition: 'all 0.15s' }}>
-                    {tab === 'image' ? '🖼️ תמונה' : '🎥 סרטון'}
+                    {tab === 'image' ? <IconText icon={ImageIcon}>תמונה</IconText> : <IconText icon={Video}>סרטון</IconText>}
                   </button>
                 ))}
               </div>
@@ -548,14 +553,14 @@ export default function PublicTripDetail() {
 
         {/* ── Owner edit panel ──────────────────────────────────────────── */}
         {isOwner && (
-          <div style={{ background: '#fff', borderRadius: 20, marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)', border: '2px solid #bbf7d0', overflow: 'hidden' }}>
+          <div style={{ background: '#fff', borderRadius: 14, marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)', border: '2px solid #bbf7d0', overflow: 'hidden' }}>
 
             {/* Panel header */}
             <div style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ fontSize: 15, fontWeight: 800, color: '#0d9e6e' }}>✏️ ניהול המסלול</div>
+              <div style={{ fontSize: 15, fontWeight: 800, color: '#0d9e6e' }}><IconText icon={Pencil} size={15}>ניהול המסלול</IconText></div>
               <button onClick={() => setEditMode(v => !v)}
                 style={{ padding: '6px 14px', border: '1.5px solid #0d9e6e', borderRadius: 10, background: editMode ? '#0d9e6e' : '#fff', color: editMode ? '#fff' : '#0d9e6e', fontWeight: 700, cursor: 'pointer', fontSize: 13, fontFamily: 'Heebo, sans-serif', transition: 'all 0.2s' }}>
-                {editMode ? '▲ סגור' : '▼ ערוך'}
+                {editMode ? <IconText icon={ChevronUp}>סגור</IconText> : <IconText icon={ChevronDown}>ערוך</IconText>}
               </button>
             </div>
 
@@ -569,8 +574,8 @@ export default function PublicTripDetail() {
                   { ok: !!(trip as any).points_of_interest, label: 'נקודות עניין' },
                   { ok: trip.locations.length > 0, label: `${trip.locations.length} עצירות` },
                 ].map(b => (
-                  <span key={b.label} style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 20, background: b.ok ? '#f0fdf4' : '#f8fafc', color: b.ok ? '#16a34a' : '#94a3b8', border: `1px solid ${b.ok ? '#bbf7d0' : '#e2e8f0'}` }}>
-                    {b.ok ? '✅' : '⬜'} {b.label}
+                  <span key={b.label} style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 16, background: b.ok ? '#f0fdf4' : '#f8fafc', color: b.ok ? '#16a34a' : '#94a3b8', border: `1px solid ${b.ok ? '#bbf7d0' : '#e2e8f0'}` }}>
+                    <IconText icon={b.ok ? CircleCheck : Circle} size={12} gap={4}>{b.label}</IconText>
                   </span>
                 ))}
               </div>
@@ -580,7 +585,7 @@ export default function PublicTripDetail() {
               <>
                 {/* Tabs */}
                 <div style={{ display: 'flex', borderTop: '1px solid #f1f5f9', borderBottom: '1px solid #f1f5f9' }}>
-                  {([['content', '📝 תוכן'], ['stops', '📍 עצירות']] as const).map(([tab, label]) => (
+                  {([['content', 'תוכן'], ['stops', 'עצירות']] as const).map(([tab, label]) => (
                     <button key={tab} onClick={() => setEditTab(tab)}
                       style={{ flex: 1, padding: '12px 0', border: 'none', background: 'none', fontWeight: 700, fontSize: 14, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', color: editTab === tab ? '#0d9e6e' : '#94a3b8', borderBottom: editTab === tab ? '2px solid #0d9e6e' : '2px solid transparent', transition: 'all 0.15s' }}>
                       {label}
@@ -593,7 +598,7 @@ export default function PublicTripDetail() {
                   <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
 
                     <div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#475569', marginBottom: 6 }}>📝 תיאור אישי</div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#475569', marginBottom: 6 }}>תיאור אישי</div>
                       <textarea value={editDesc} onChange={e => setEditDesc(e.target.value)}
                         placeholder="ספר על המסלול — מה מיוחד בו, מתי כדאי לבוא, טיפים..." rows={3}
                         style={{ width: '100%', padding: '11px 13px', borderRadius: 13, border: '1.5px solid #e2e8f0', fontSize: 13, fontFamily: 'Heebo, sans-serif', resize: 'vertical', outline: 'none', boxSizing: 'border-box', lineHeight: 1.65, transition: 'border-color 0.2s' }}
@@ -602,7 +607,7 @@ export default function PublicTripDetail() {
                     </div>
 
                     <div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#475569', marginBottom: 6 }}>✨ נקודות עניין מיוחדות</div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#475569', marginBottom: 6 }}>נקודות עניין מיוחדות</div>
                       <textarea value={editPOI} onChange={e => setEditPOI(e.target.value)}
                         placeholder="מפלים, תצפיות, עצים עתיקים — מה שכדאי לשים לב אליו..." rows={3}
                         style={{ width: '100%', padding: '11px 13px', borderRadius: 13, border: '1.5px solid #e2e8f0', fontSize: 13, fontFamily: 'Heebo, sans-serif', resize: 'vertical', outline: 'none', boxSizing: 'border-box', lineHeight: 1.65, transition: 'border-color 0.2s' }}
@@ -611,7 +616,7 @@ export default function PublicTripDetail() {
                     </div>
 
                     <div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#475569', marginBottom: 6 }}>🛑 עצירות מומלצות</div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#475569', marginBottom: 6 }}>עצירות מומלצות</div>
                       <textarea value={editRecommendedStops} onChange={e => setEditRecommendedStops(e.target.value)}
                         placeholder="היכן מומלץ לעצור ולהתעכב במסלול?" rows={3}
                         style={{ width: '100%', padding: '11px 13px', borderRadius: 13, border: '1.5px solid #e2e8f0', fontSize: 13, fontFamily: 'Heebo, sans-serif', resize: 'vertical', outline: 'none', boxSizing: 'border-box', lineHeight: 1.65, transition: 'border-color 0.2s' }}
@@ -621,11 +626,11 @@ export default function PublicTripDetail() {
 
                     <button onClick={handleSaveDesc} disabled={savingMedia}
                       style={{ padding: '11px 24px', borderRadius: 12, border: 'none', background: savingMedia ? '#94a3b8' : '#0d9e6e', color: '#fff', fontFamily: 'Heebo, sans-serif', cursor: savingMedia ? 'default' : 'pointer', fontWeight: 700, fontSize: 14, alignSelf: 'flex-start' }}>
-                      {savingMedia ? '⏳ שומר...' : '💾 שמור תוכן'}
+                      {savingMedia ? 'שומר...' : 'שמור תוכן'}
                     </button>
 
                     <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#475569' }}>🖼️ תמונת שער</div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#475569' }}>תמונת שער</div>
                       <input ref={imageInputRef} type="file" accept="image/*" style={{ display: 'none' }}
                         onChange={e => { const f = e.target.files?.[0]; if (f) handleImageUpload(f); }} />
                       {trip.image_url ? (
@@ -633,7 +638,7 @@ export default function PublicTripDetail() {
                           <img src={trip.image_url} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} alt="" />
                           <button onClick={() => imageInputRef.current?.click()}
                             style={{ position: 'absolute', bottom: 8, left: '50%', transform: 'translateX(-50%)', background: 'rgba(255,255,255,0.9)', border: 'none', borderRadius: 10, padding: '6px 16px', fontWeight: 700, cursor: 'pointer', fontSize: 12 }}>
-                            🔄 החלף תמונה
+                            <IconText icon={RefreshCw} size={13}>החלף תמונה</IconText>
                           </button>
                         </div>
                       ) : (
@@ -642,12 +647,12 @@ export default function PublicTripDetail() {
                           onDragLeave={() => setDragOverImage(false)}
                           onDrop={e => { e.preventDefault(); setDragOverImage(false); const f = e.dataTransfer.files[0]; if (f?.type.startsWith('image/')) handleImageUpload(f); }}
                           style={{ border: `2px dashed ${dragOverImage ? '#0d9e6e' : '#d1d5db'}`, borderRadius: 13, padding: '22px 16px', textAlign: 'center', background: dragOverImage ? '#f0fdf4' : '#fafafa', cursor: 'pointer', transition: 'all 0.2s', width: '100%' }}>
-                          <div style={{ fontSize: 26, marginBottom: 6 }}>📷</div>
-                          <div style={{ fontWeight: 700, color: '#374151', fontSize: 13 }}>{uploadingImage ? '⏳ מעלה...' : 'גרור תמונה או לחץ'}</div>
+                          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><Camera size={26} color="#94a3b8" strokeWidth={1.6} aria-hidden="true" /></div>
+                          <div style={{ fontWeight: 700, color: '#374151', fontSize: 13 }}>{uploadingImage ? 'מעלה...' : 'גרור תמונה או לחץ'}</div>
                         </button>
                       )}
 
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#475569' }}>🎥 סרטון מסלול</div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#475569' }}>סרטון מסלול</div>
                       <input ref={videoInputRef} type="file" accept="video/*" style={{ display: 'none' }}
                         onChange={e => { const f = e.target.files?.[0]; if (f) handleVideoUpload(f); }} />
                       {trip.video_url ? (
@@ -657,7 +662,7 @@ export default function PublicTripDetail() {
                           </video>
                           <button onClick={() => videoInputRef.current?.click()}
                             style={{ width: '100%', padding: '9px', border: 'none', background: '#1e293b', color: '#94a3b8', fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 13 }}>
-                            🔄 החלף סרטון
+                            <IconText icon={RefreshCw} size={13}>החלף סרטון</IconText>
                           </button>
                         </div>
                       ) : (
@@ -666,8 +671,8 @@ export default function PublicTripDetail() {
                           onDragLeave={() => setDragOverVideo(false)}
                           onDrop={e => { e.preventDefault(); setDragOverVideo(false); const f = e.dataTransfer.files[0]; if (f?.type.startsWith('video/')) handleVideoUpload(f); }}
                           style={{ border: `2px dashed ${dragOverVideo ? '#7c3aed' : '#d1d5db'}`, borderRadius: 13, padding: '22px 16px', textAlign: 'center', background: dragOverVideo ? '#faf5ff' : '#fafafa', cursor: 'pointer', transition: 'all 0.2s', width: '100%' }}>
-                          <div style={{ fontSize: 26, marginBottom: 6 }}>🎬</div>
-                          <div style={{ fontWeight: 700, color: '#374151', fontSize: 13 }}>{uploadingVideo ? '⏳ מעלה...' : 'גרור סרטון או לחץ'}</div>
+                          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><Video size={26} color="#94a3b8" strokeWidth={1.6} aria-hidden="true" /></div>
+                          <div style={{ fontWeight: 700, color: '#374151', fontSize: 13 }}>{uploadingVideo ? 'מעלה...' : 'גרור סרטון או לחץ'}</div>
                         </button>
                       )}
                     </div>
@@ -680,7 +685,7 @@ export default function PublicTripDetail() {
 
                     {/* Search box */}
                     <div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#475569', marginBottom: 8 }}>🔍 הוסף עצירה</div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#475569', marginBottom: 8 }}>הוסף עצירה</div>
                       <div style={{ position: 'relative' }}>
                         <input value={stopSearch} onChange={e => handleStopSearch(e.target.value)}
                           placeholder="חפש מקום לפי שם..."
@@ -703,13 +708,13 @@ export default function PublicTripDetail() {
                               {poi.main_image ? (
                                 <img src={poi.main_image} alt="" loading="lazy" decoding="async" style={{ width: 36, height: 36, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }} />
                               ) : (
-                                <div style={{ width: 36, height: 36, borderRadius: 8, background: '#f0fdf4', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>📍</div>
+                                <div style={{ width: 36, height: 36, borderRadius: 8, background: '#f0fdf4', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><MapPin size={18} color="#0d9e6e" aria-hidden="true" /></div>
                               )}
                               <div style={{ flex: 1, minWidth: 0 }}>
                                 <div style={{ fontSize: 14, fontWeight: 700, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{poi.name}</div>
                                 <div style={{ fontSize: 12, color: '#94a3b8' }}>{poi.category} · {poi.region}</div>
                               </div>
-                              <span style={{ fontSize: 20, color: '#0d9e6e', fontWeight: 900, flexShrink: 0 }}>+</span>
+                              <Plus size={20} color="#0d9e6e" aria-hidden="true" style={{ flexShrink: 0 }} />
                             </button>
                           ))}
                         </div>
@@ -719,7 +724,7 @@ export default function PublicTripDetail() {
                     {/* Current stops list (draggable order) */}
                     <div>
                       <div style={{ fontSize: 13, fontWeight: 700, color: '#475569', marginBottom: 8 }}>
-                        <span>📍 עצירות נוכחיות</span>
+                        <span>עצירות נוכחיות</span>
                         <span style={{ fontWeight: 400, color: '#94a3b8', marginRight: 6 }}>({editStops.length})</span>
                       </div>
                       {editStops.length === 0 && (
@@ -742,9 +747,9 @@ export default function PublicTripDetail() {
                             {/* Reorder buttons */}
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flexShrink: 0 }}>
                               <button onClick={() => moveStop(i, -1)} disabled={i === 0}
-                                style={{ border: 'none', background: i === 0 ? '#f1f5f9' : '#e2e8f0', borderRadius: 6, width: 24, height: 22, cursor: i === 0 ? 'default' : 'pointer', color: i === 0 ? '#cbd5e1' : '#475569', fontSize: 11, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>▲</button>
+                                style={{ border: 'none', background: i === 0 ? '#f1f5f9' : '#e2e8f0', borderRadius: 6, width: 24, height: 22, cursor: i === 0 ? 'default' : 'pointer', color: i === 0 ? '#cbd5e1' : '#475569', display: 'flex', alignItems: 'center', justifyContent: 'center' }} aria-label="הזז למעלה"><ChevronUp size={14} aria-hidden="true" /></button>
                               <button onClick={() => moveStop(i, 1)} disabled={i === editStops.length - 1}
-                                style={{ border: 'none', background: i === editStops.length - 1 ? '#f1f5f9' : '#e2e8f0', borderRadius: 6, width: 24, height: 22, cursor: i === editStops.length - 1 ? 'default' : 'pointer', color: i === editStops.length - 1 ? '#cbd5e1' : '#475569', fontSize: 11, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>▼</button>
+                                style={{ border: 'none', background: i === editStops.length - 1 ? '#f1f5f9' : '#e2e8f0', borderRadius: 6, width: 24, height: 22, cursor: i === editStops.length - 1 ? 'default' : 'pointer', color: i === editStops.length - 1 ? '#cbd5e1' : '#475569', display: 'flex', alignItems: 'center', justifyContent: 'center' }} aria-label="הזז למטה"><ChevronDown size={14} aria-hidden="true" /></button>
                             </div>
                             {/* Remove */}
                             <button onClick={() => removeStop(i)}
@@ -756,7 +761,7 @@ export default function PublicTripDetail() {
 
                     <button onClick={handleSaveStops} disabled={savingStops || editStops.length === 0}
                       style={{ width: '100%', padding: '13px', borderRadius: 14, border: 'none', background: (savingStops || editStops.length === 0) ? '#94a3b8' : 'linear-gradient(135deg,#0d9e6e,#059669)', color: '#fff', fontFamily: 'Heebo, sans-serif', fontWeight: 800, fontSize: 15, cursor: (savingStops || editStops.length === 0) ? 'default' : 'pointer', transition: 'all 0.2s' }}>
-                      {savingStops ? '⏳ שומר מסלול...' : `💾 שמור מסלול (${editStops.length} עצירות)`}
+                      {savingStops ? 'שומר מסלול...' : `שמור מסלול (${editStops.length} עצירות)`}
                     </button>
                   </div>
                 )}
@@ -767,10 +772,10 @@ export default function PublicTripDetail() {
 
         {/* ── Route Images Gallery ─────────────────────────────────────── */}
         {(routeImages.length > 0 || isOwner) && (
-          <div style={{ background: '#fff', borderRadius: 20, padding: '18px 20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
+          <div style={{ background: '#fff', borderRadius: 14, padding: '18px 20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
               <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a' }}>
-                📸 גלריית תמונות מהמסלול
+                גלריית תמונות מהמסלול
                 {routeImages.length > 0 && <span style={{ fontSize: 12, color: '#94a3b8', fontWeight: 500, marginRight: 6 }}>({routeImages.length})</span>}
               </div>
               {isOwner && (
@@ -779,7 +784,7 @@ export default function PublicTripDetail() {
                     onChange={e => { Array.from(e.target.files || []).forEach(f => handleRouteImageUpload(f)); e.target.value = ''; }} />
                   <button onClick={() => routeImageInputRef.current?.click()} disabled={uploadingRouteImage}
                     style={{ padding: '7px 16px', borderRadius: 12, border: '1.5px solid #0d9e6e', background: '#f0fdf4', color: '#0d9e6e', fontWeight: 700, fontSize: 13, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    {uploadingRouteImage ? '⏳ מעלה...' : '+ הוסף תמונות'}
+                    {uploadingRouteImage ? 'מעלה...' : '+ הוסף תמונות'}
                   </button>
                 </>
               )}
@@ -788,7 +793,7 @@ export default function PublicTripDetail() {
             {routeImages.length === 0 && isOwner && (
               <button type="button" style={{ border: '2px dashed #d1d5db', borderRadius: 14, padding: '28px 20px', textAlign: 'center', cursor: 'pointer', background: '#fafafa', width: '100%' }}
                 onClick={() => routeImageInputRef.current?.click()}>
-                <div style={{ fontSize: 32, marginBottom: 8 }}>📷</div>
+                <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><Camera size={32} color="#94a3b8" strokeWidth={1.6} aria-hidden="true" /></div>
                 <div style={{ fontWeight: 700, color: '#374151', fontSize: 14 }}>הוסף תמונות מהמסלול</div>
                 <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>שתף את חוויות הטיול עם הקהילה</div>
               </button>
@@ -828,16 +833,16 @@ export default function PublicTripDetail() {
         )}
 
         {/* ── Community Media (any user can contribute) ───────────────── */}
-        <div style={{ background: '#fff', borderRadius: 20, padding: '18px 20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
+        <div style={{ background: '#fff', borderRadius: 14, padding: '18px 20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
             <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a' }}>
-              📸 תמונות וסרטונים מהקהילה
+              תמונות וסרטונים מהקהילה
               {communityMedia.length > 0 && <span style={{ fontSize: 12, color: '#94a3b8', fontWeight: 500, marginRight: 6 }}>({communityMedia.length})</span>}
             </div>
             {user && !isGuest && (
               <button onClick={() => setShowAddMedia(v => !v)}
                 style={{ padding: '7px 14px', borderRadius: 12, border: '1.5px solid #7c3aed', background: showAddMedia ? '#7c3aed' : '#faf5ff', color: showAddMedia ? '#fff' : '#7c3aed', fontWeight: 700, fontSize: 13, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
-                {showAddMedia ? '▲ סגור' : '+ הוסף'}
+                {showAddMedia ? 'סגור' : '+ הוסף'}
               </button>
             )}
           </div>
@@ -849,7 +854,7 @@ export default function PublicTripDetail() {
                 {(['image', 'video'] as const).map(t => (
                   <button key={t} onClick={() => setCommunityMediaTab(t)}
                     style={{ flex: 1, padding: '8px', borderRadius: 10, border: 'none', background: communityMediaTab === t ? '#7c3aed' : '#e2e8f0', color: communityMediaTab === t ? '#fff' : '#64748b', fontWeight: 700, fontSize: 13, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
-                    {t === 'image' ? '🖼️ תמונה' : '🎥 סרטון'}
+                    {t === 'image' ? <IconText icon={ImageIcon}>תמונה</IconText> : <IconText icon={Video}>סרטון</IconText>}
                   </button>
                 ))}
               </div>
@@ -862,7 +867,7 @@ export default function PublicTripDetail() {
                 onChange={e => { const f = e.target.files?.[0]; if (f) { handleAddCommunityMedia(f, 'video'); } e.target.value = ''; }} />
               {(() => {
                 const uploadMediaType = communityMediaTab === 'image' ? 'תמונה' : 'סרטון';
-                const uploadLabel = addingMedia ? '⏳ מעלה...' : `📤 העלה ${uploadMediaType} (+10 XP)`;
+                const uploadLabel = addingMedia ? 'מעלה...' : `העלה ${uploadMediaType} (+10 XP)`;
                 const handleUploadClick = () => {
                   if (communityMediaTab === 'image') { communityImageRef.current?.click(); }
                   else { communityVideoRef.current?.click(); }
@@ -919,13 +924,13 @@ export default function PublicTripDetail() {
         </div>
 
         {/* ── Rate this trip ────────────────────────────────────────────── */}
-        <div style={{ background: '#fff', borderRadius: 20, padding: '18px 20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
-          <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', marginBottom: 12 }}>⭐ דרג את המסלול</div>
+        <div style={{ background: '#fff', borderRadius: 14, padding: '18px 20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
+          <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', marginBottom: 12 }}>דרג את המסלול</div>
           {user ? (
             <div>
               <StarRating value={userRating} onChange={handleRate} readonly={ratingLoading} size={32} />
               {userRating > 0 && (
-                <div style={{ marginTop: 8, fontSize: 13, color: '#0d9e6e', fontWeight: 700 }}>הדירוג שלך: {userRating}/5 ⭐</div>
+                <div style={{ marginTop: 8, fontSize: 13, color: '#0d9e6e', fontWeight: 700 }}>הדירוג שלך: {userRating}/5</div>
               )}
               <div style={{ marginTop: 6, fontSize: 12, color: '#94a3b8' }}>
                 ממוצע: {avgRating > 0 ? avgRating.toFixed(1) : '—'}{ratingsCount > 0 && ` · ${ratingsCount} דירוגים`}
@@ -939,8 +944,8 @@ export default function PublicTripDetail() {
         </div>
 
         {/* ── Stops list ────────────────────────────────────────────────── */}
-        <div style={{ background: '#fff', borderRadius: 20, padding: '20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
-          <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', marginBottom: 14 }}>📍 {trip.locations.length} עצירות במסלול</div>
+        <div style={{ background: '#fff', borderRadius: 14, padding: '20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
+          <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', marginBottom: 14 }}>{trip.locations.length} עצירות במסלול</div>
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             {trip.locations.map((loc, i) => (
               <button type="button" key={`${loc.location_id ?? loc.name ?? i}`}
@@ -973,9 +978,9 @@ export default function PublicTripDetail() {
         </div>
 
         {/* ── Comments ──────────────────────────────────────────────────── */}
-        <div style={{ background: '#fff', borderRadius: 20, padding: '18px 20px', boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
+        <div style={{ background: '#fff', borderRadius: 14, padding: '18px 20px', boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
           <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
-            💬 תגובות {comments.length > 0 && <span style={{ background: '#f0fdf4', color: '#0d9e6e', borderRadius: 20, padding: '2px 10px', fontSize: 13, fontWeight: 700 }}>{comments.length}</span>}
+            תגובות {comments.length > 0 && <span style={{ background: '#f0fdf4', color: '#0d9e6e', borderRadius: 16, padding: '2px 10px', fontSize: 13, fontWeight: 700 }}>{comments.length}</span>}
           </div>
 
           {/* Add comment */}
@@ -1014,7 +1019,7 @@ export default function PublicTripDetail() {
           {/* Comments list */}
           {comments.length === 0 && (
             <div style={{ textAlign: 'center', padding: '28px 0', color: '#94a3b8', fontSize: 14 }}>
-              <div style={{ fontSize: 36, marginBottom: 8 }}>💬</div>
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><MessageCircle size={36} color="#94a3b8" strokeWidth={1.6} aria-hidden="true" /></div>
               <div>אין תגובות עדיין — היה הראשון!</div>
             </div>
           )}
@@ -1036,7 +1041,7 @@ export default function PublicTripDetail() {
                         {c.username}
                       </button>
                       <span style={{ fontSize: 11, color: '#94a3b8' }}>{new Date(c.created_at).toLocaleDateString('he-IL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
-                      {user && (user.id === c.user_id || (user as any).is_admin) && (
+                      {user && (Number(user.id) === c.user_id || (user as any).is_admin) && (
                         <button onClick={() => handleDeleteComment(c.id)} style={{ marginRight: 'auto', background: 'none', border: 'none', cursor: 'pointer', fontSize: 11, color: '#ef4444', fontFamily: 'Heebo, sans-serif', padding: '2px 6px', borderRadius: 6 }}>מחק</button>
                       )}
                     </div>

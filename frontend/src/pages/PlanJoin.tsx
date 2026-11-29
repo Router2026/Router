@@ -7,6 +7,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError, getPlanGuestToken, type PlanInvitePreview } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { C, formatDay, input, kindMeta } from '../components/plans/ui';
+import Glyph from '../components/Glyph';
 
 const big: React.CSSProperties = { width: '100%', minHeight: 50, border: 'none', borderRadius: 16, fontSize: 16, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' };
 
@@ -49,21 +50,21 @@ export default function PlanJoin() {
 
   return (
     <div style={{ minHeight: '100vh', background: 'linear-gradient(160deg, #7c3aed 0%, #0d9e6e 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, direction: 'rtl', fontFamily: 'Heebo, sans-serif' }}>
-      <div style={{ background: '#fff', borderRadius: 24, padding: '28px 22px', width: '100%', maxWidth: 420, textAlign: 'center', boxShadow: '0 12px 40px rgba(0,0,0,0.15)' }}>
+      <div style={{ background: '#fff', borderRadius: 16, padding: '28px 22px', width: '100%', maxWidth: 420, textAlign: 'center', boxShadow: '0 12px 40px rgba(0,0,0,0.15)' }}>
         {status === 'loading' || isLoading ? (
           <div style={{ color: C.faint }}>טוען...</div>
         ) : status === 'invalid' || !preview || !meta ? (
           <>
-            <div style={{ fontSize: 40 }}>🔗</div>
-            <h1 style={{ fontSize: 20, fontWeight: 900, color: C.ink, margin: '8px 0' }}>הקישור כבר לא פעיל</h1>
+            <div style={{ fontSize: 40 }}><Glyph e="🔗" /></div>
+            <h1 style={{ fontSize: 20, fontWeight: 800, color: C.ink, margin: '8px 0' }}>הקישור כבר לא פעיל</h1>
             <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.6 }}>ייתכן שהמארגנים יצרו קישור חדש או כיבו אותו. בקשו מהם קישור עדכני.</p>
             <button type="button" onClick={() => navigate('/')} style={{ ...big, background: '#f1f5f9', color: '#334155', marginTop: 12 }}>לדף הבית</button>
           </>
         ) : (
           <>
-            <div style={{ fontSize: 44 }} aria-hidden="true">{meta.emoji}</div>
+            <div style={{ fontSize: 44 }} aria-hidden="true"><Glyph e={meta.emoji} /></div>
             <div style={{ fontSize: 14, color: C.muted, marginTop: 4 }}>{preview.owner_name} מזמין/ה אתכם לתכנן ביחד</div>
-            <h1 style={{ fontSize: 22, fontWeight: 900, color: C.ink, margin: '6px 0 4px' }}>{preview.title}</h1>
+            <h1 style={{ fontSize: 22, fontWeight: 800, color: C.ink, margin: '6px 0 4px' }}>{preview.title}</h1>
             <div style={{ fontSize: 13, color: C.faint, marginBottom: 16 }}>
               {[meta.label, preview.chosen_date ? formatDay(preview.chosen_date, true) : null, `${preview.members} משתתפים`, `${preview.places} מקומות ברשימה`].filter(Boolean).join(' · ')}
             </div>

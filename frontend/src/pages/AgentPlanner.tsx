@@ -11,6 +11,7 @@ import AgentWorkflow from '../components/AgentWorkflow';
 import { useAgentRun } from '../hooks/useAgentRun';
 import { FREE_TEXT_AGENTS } from '../utils/agents';
 import RouteMap from '../components/RouteMap';
+import Glyph from '../components/Glyph';
 
 const EXAMPLES = [
   'בא לי מסלול מים בצפון',
@@ -148,7 +149,7 @@ export default function AgentPlanner() {
       <div style={{ background: 'linear-gradient(135deg, #0d9e6e, #0b7a57)', padding: '28px 16px 44px', direction: 'rtl' }}>
         <div style={{ maxWidth: 680, margin: '0 auto' }}>
           <button type="button" onClick={() => navigate(-1)} style={{ background: 'rgba(255,255,255,0.18)', border: 'none', color: '#fff', borderRadius: 10, padding: '6px 12px', fontSize: 13, cursor: 'pointer', marginBottom: 14 }}>חזרה</button>
-          <h1 style={{ color: '#fff', fontSize: 24, fontWeight: 900, margin: 0 }}>תכנון יום עם סוכנים</h1>
+          <h1 style={{ color: '#fff', fontSize: 24, fontWeight: 800, margin: 0 }}>תכנון יום עם סוכנים</h1>
           <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: 14, margin: '6px 0 0' }}>
             כתבו מה בא לכם, והסוכנים יחפשו מקומות, יבדקו את התחזית, יתכננו סדר ושעות ויסבירו את הבחירה.
           </p>
@@ -195,7 +196,7 @@ export default function AgentPlanner() {
           <>
             <div ref={resultRef} style={card}>
               <div style={{ fontSize: 12, color: C.muted }}>{formatDate(plan.date)} · <bdi dir="ltr">{plan.startTime}–{plan.endTime}</bdi> · שקיעה <bdi dir="ltr">{plan.sunset}</bdi></div>
-              <h2 style={{ fontSize: 21, fontWeight: 900, color: C.ink, margin: '6px 0 8px' }}>{plan.title}</h2>
+              <h2 style={{ fontSize: 21, fontWeight: 800, color: C.ink, margin: '6px 0 8px' }}>{plan.title}</h2>
               <p style={{ fontSize: 15, color: '#334155', lineHeight: 1.7, margin: 0 }}>{plan.overview}</p>
               {plan.why && (
                 <div style={{ marginTop: 10, background: C.accentSoft, borderRadius: 12, padding: '10px 12px', fontSize: 14, color: '#065f46', lineHeight: 1.7 }}>
@@ -233,7 +234,7 @@ export default function AgentPlanner() {
               {plan.stops.map((s, i) => (
                 <li key={s.id} onClick={() => setActiveStop(s.id)} style={{ ...card, display: 'grid', gap: 6, cursor: 'pointer', outline: activeStop === s.id ? `2px solid ${C.accent}` : 'none' }}>
                   {i > 0 && s.driveMinutesFromPrev > 0 && (
-                    <div style={{ fontSize: 12, color: C.muted }}>🚗 {s.driveMinutesFromPrev} דק׳ נסיעה ({s.distanceFromPrevKm} ק״מ){s.waitMinutes > 0 ? ` · המתנה ${s.waitMinutes} דק׳ לשקיעה` : ''}</div>
+                    <div style={{ fontSize: 12, color: C.muted }}><Glyph e="🚗" /> {s.driveMinutesFromPrev} דק׳ נסיעה ({s.distanceFromPrevKm} ק״מ){s.waitMinutes > 0 ? ` · המתנה ${s.waitMinutes} דק׳ לשקיעה` : ''}</div>
                   )}
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
                     <bdi dir="ltr" style={{ unicodeBidi: 'isolate', fontVariantNumeric: 'tabular-nums', fontWeight: 800, color: C.accent, fontSize: 15, minWidth: 92 }}>{s.arrival}–{s.departure}</bdi>
@@ -249,8 +250,8 @@ export default function AgentPlanner() {
                     {s.hasShade && <span>· צל</span>}
                     {s.accessible && <span>· נגיש</span>}
                   </div>
-                  {s.reason && <div style={{ fontSize: 13, color: '#065f46', background: C.accentSoft, borderRadius: 10, padding: '6px 10px', lineHeight: 1.5 }}>🧭 {s.reason}</div>}
-                  {s.tip && <div style={{ fontSize: 14, color: '#334155', lineHeight: 1.6 }}>💡 {s.tip}</div>}
+                  {s.reason && <div style={{ fontSize: 13, color: '#065f46', background: C.accentSoft, borderRadius: 10, padding: '6px 10px', lineHeight: 1.5 }}><Glyph e="🧭" /> {s.reason}</div>}
+                  {s.tip && <div style={{ fontSize: 14, color: '#334155', lineHeight: 1.6 }}><Glyph e="💡" /> {s.tip}</div>}
                   {s.conditions.length > 0 && (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                       {s.conditions.map((c) => (
