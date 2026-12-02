@@ -120,6 +120,8 @@ export default function RouteGenerator() {
       bucketPois?: POI[];
       userLocation?: { lat: number; lng: number } | null;
       alreadyOrdered?: boolean;
+      /** Open the publish dialog right away (the agents' "פרסם לכולם"). */
+      openPublish?: boolean;
       routeMeta?: {
         smart_plan?: PlanMeta;
         total_distance_km?: number;
@@ -137,32 +139,39 @@ export default function RouteGenerator() {
       setSafetyFooter(meta?.safety_footer ?? null);
       setRouteName(meta?.smart_plan?.route_title || `מסלול נבחר — ${new Date().toLocaleDateString('he-IL')}`);
 
+      // An already-ordered route (the agents' schedule) keeps its order on every
+      // path; the start point is still used for the map.
+      const order = (sp: LatLng | null) =>
+        state.alreadyOrdered ? [...incoming] : optimizeRoute([...incoming], sp);
+
       // If the user already set a start point in TripBucketSheet, use it
       // directly — no need to request GPS again.
       if (state.userLocation) {
         const sp: LatLng = { lat: state.userLocation.lat, lng: state.userLocation.lng };
         setStartPoint(sp);
-        setOptimized(
-          state.alreadyOrdered
-            ? [...incoming]
-            : optimizeRoute([...incoming], sp)
-        );
+        setOptimized(order(sp));
       } else if (navigator.geolocation) {
-        // Fallback: no location from sheet — try GPS as before
+        // Fallback: no location from sheet — try GPS as before. An ordered route
+        // doesn't need the fix, so show it now (publish works while GPS is pending).
+        if (state.alreadyOrdered) setOptimized([...incoming]);
         navigator.geolocation.getCurrentPosition(
           pos => {
             const sp = { lat: pos.coords.latitude, lng: pos.coords.longitude };
             setStartPoint(sp);
-            setOptimized(optimizeRoute([...incoming], sp));
+            setOptimized(order(sp));
           },
-          () => { setOptimized(optimizeRoute([...incoming], null)); },
+          () => { setOptimized(order(null)); },
           { timeout: 5000, enableHighAccuracy: false }
         );
       } else {
-        setOptimized(optimizeRoute([...incoming], null));
+        setOptimized(order(null));
       }
 
       setStep('route');
+      if (state.openPublish) {
+        setPublishDesc(meta?.smart_plan?.overview || '');
+        setShowPublishModal(true);
+      }
       globalThis.history.replaceState({}, '');
     }
      

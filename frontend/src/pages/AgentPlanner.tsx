@@ -107,13 +107,15 @@ export default function AgentPlanner() {
     setError('הבקשה בוטלה.');
   }
 
-  function openOnMap() {
+  function openOnMap(openPublish = false) {
     if (!plan) return;
     // Same hand-off as Smart Build: the stops plus the agents' plan (times, reasons, tips) for saving.
+    // openPublish: the builder opens its publish dialog straight away.
     navigate('/RouteGenerator', {
       state: {
         bucketPois: stopsToPois(plan.stops),
         alreadyOrdered: true,
+        openPublish,
         routeMeta: {
           mode: 'agents',
           total_distance_km: plan.totalDistanceKm,
@@ -265,9 +267,11 @@ export default function AgentPlanner() {
 
             <div style={{ ...card, fontSize: 13, color: C.muted, lineHeight: 1.6 }}>{plan.safetyFooter}</div>
 
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" onClick={openOnMap}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <button type="button" onClick={() => openOnMap()}
                 style={{ flex: 1, background: C.accent, color: '#fff', border: 'none', borderRadius: 12, padding: '12px 16px', fontSize: 15, fontWeight: 800, cursor: 'pointer' }}>פתח במפה ושמור</button>
+              <button type="button" onClick={() => openOnMap(true)}
+                style={{ background: '#faf5ff', color: '#7c3aed', border: '2px solid #7c3aed', borderRadius: 12, padding: '12px 16px', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>פרסם לכולם</button>
               <button type="button" onClick={() => { setPlan(null); setDebug(null); setQuery(''); }}
                 style={{ background: '#fff', color: C.ink, border: `1px solid ${C.line}`, borderRadius: 12, padding: '12px 16px', fontSize: 14, cursor: 'pointer' }}>תכנון חדש</button>
             </div>
