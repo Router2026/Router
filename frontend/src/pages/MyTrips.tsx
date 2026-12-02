@@ -86,13 +86,14 @@ function TripCard({
     <article style={{ background: '#fff', borderRadius: 14, overflow: 'hidden', boxShadow: '0 4px 16px rgba(0,0,0,0.06)', border: `1px solid ${confirming ? '#fecaca' : '#eef2f1'}`, display: 'flex', flexDirection: 'column' }}>
       {/* Cover — the whole top opens the trip */}
       <button type="button" onClick={onOpen} aria-label={`פתח את ${trip.name}`}
-        style={{ position: 'relative', height: 140, padding: 0, border: 'none', cursor: 'pointer', background: 'linear-gradient(160deg, #0d9e6e 0%, #34d399 100%)', display: 'block', width: '100%' }}>
+        style={{ position: 'relative', height: 140, flexShrink: 0, overflow: 'hidden', padding: 0, border: 'none', cursor: 'pointer', background: 'linear-gradient(160deg, #0d9e6e 0%, #34d399 100%)', display: 'block', width: '100%' }}>
         {images.length > 0 && (
-          <div aria-hidden="true" style={{ position: 'absolute', inset: 0, display: 'grid', gridTemplateColumns: images.length === 1 ? '1fr' : '2fr 1fr', gridTemplateRows: images.length === 3 ? '1fr 1fr' : '1fr', gap: 2 }}>
+          // minmax(0, …) so a tall photo can't stretch its track past the 140px cover
+          <div aria-hidden="true" style={{ position: 'absolute', inset: 0, display: 'grid', gridTemplateColumns: images.length === 1 ? 'minmax(0, 1fr)' : 'minmax(0, 2fr) minmax(0, 1fr)', gridTemplateRows: images.length === 3 ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)', gap: 2 }}>
             {images.map((src, i) => (
               <img key={src} src={src} alt="" loading="lazy" decoding="async"
                 onError={e => { e.currentTarget.style.visibility = 'hidden'; }}
-                style={{ width: '100%', height: '100%', objectFit: 'cover', gridRow: i === 0 && images.length === 3 ? '1 / span 2' : undefined }} />
+                style={{ width: '100%', height: '100%', minWidth: 0, minHeight: 0, display: 'block', objectFit: 'cover', gridRow: i === 0 && images.length === 3 ? '1 / span 2' : undefined }} />
             ))}
           </div>
         )}
