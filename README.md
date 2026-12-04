@@ -59,6 +59,16 @@ npm run dev
 
 The frontend runs at `http://localhost:5173`.
 
+### Run both with the Dev Monitor (Windows)
+
+Instead of two terminals, double-click `dev.cmd` in the repo root (or run `node dev-monitor/server.mjs`). It starts `npm run dev` in `backend/` and `frontend/` and opens a dashboard at `http://localhost:4000` with:
+
+- status, PID and uptime per service, plus Start / Stop / Restart buttons
+- live logs with error highlighting, a filter and an "errors only" toggle
+- a health indicator for the local DB (port 54322; down usually means Docker isn't running)
+
+If port 3000 or 5173 is already taken (e.g. a dev server left open in another terminal), the service is not started; the card shows which process holds the port and offers **Free port & start**. Press Ctrl+C or close the window to stop everything. Run `npm install` in both apps first; the monitor itself has no dependencies. Pass `--no-open` to skip opening the browser, and set `DEV_MONITOR_PORT` to use another port.
+
 ### 3. Database Setup
 
 The project uses [Drizzle ORM](https://orm.drizzle.team) against a Supabase PostgreSQL database.

@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Router · Dev Monitor</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #161a21; --panel2: #1c212a; --border: #262c37;
+    --text: #d7dce4; --muted: #8a93a3; --accent: #4f9dff;
+    --ok: #3fb950; --warn: #d29922; --err: #f85149; --off: #6e7681;
+    --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", sans-serif; display: flex; flex-direction: column; }
+
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--panel); }
+  header h1 { font-size: 15px; font-weight: 600; margin: 0; }
+  header .spacer { flex: 1; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--off); flex: none; }
+  .dot.running, .dot.up { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+  .dot.starting, .dot.stopping { background: var(--warn); animation: pulse 1s infinite; }
+  .dot.crashed, .dot.port-busy { background: var(--err); }
+  @keyframes pulse { 50% { opacity: .35; } }
+  #conn.lost { color: var(--err); border-color: var(--err); }
+
+  button { background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .4; cursor: default; }
+  button.danger:hover:not(:disabled) { border-color: var(--err); color: var(--err); }
+
+  main { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--border); min-height: 0; }
+  main.single { grid-template-columns: 1fr; }
+  main.single .svc.hidden { display: none; }
+  .svc { display: flex; flex-direction: column; background: var(--bg); min-height: 0; min-width: 0; }
+
+  .svc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--border); }
+  .svc-head .title { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+  .svc-head .meta { color: var(--muted); font-size: 12px; display: flex; gap: 12px; }
+  .svc-head .meta a { color: var(--accent); text-decoration: none; }
+  .svc-head .meta a:hover { text-decoration: underline; }
+  .svc-head .actions { margin-left: auto; display: flex; gap: 6px; }
+  .status-text { font-size: 12px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .status-text.running { color: var(--ok); } .status-text.crashed, .status-text.port-busy { color: var(--err); } .status-text.starting, .status-text.stopping { color: var(--warn); }
+
+  .toolbar { display: flex; align-items: center; gap: 10px; padding: 6px 14px; background: var(--panel2); border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+  .toolbar input[type=search] { flex: 1; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 4px 8px; font: inherit; }
+  .toolbar label { display: flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; }
+  .badge { background: var(--err); color: #fff; border-radius: 999px; padding: 0 7px; font-size: 11px; font-weight: 600; display: none; }
+  .badge.show { display: inline-block; }
+
+  .logs { flex: 1; overflow: auto; padding: 6px 0; font: 12px/1.5 var(--mono); }
+  .ln { display: flex; gap: 10px; padding: 0 14px; white-space: pre-wrap; word-break: break-word; }
+  .ln:hover { background: var(--panel); }
+  .ln .ts { color: var(--off); flex: none; user-select: none; }
+  .ln.err { color: #ffa198; background: rgba(248,81,73,.06); }
+  .ln.warn { color: #e3b341; }
+  .ln.system { color: var(--accent); }
+  .ln.ok { color: #7ee787; }
+  .ln.hide { display: none; }
+  .empty { color: var(--off); padding: 14px; font-style: italic; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Router · Dev Monitor</h1>
+  <span class="pill" id="conn"><span class="dot up" id="conn-dot"></span><span id="conn-text">connected</span></span>
+  <span class="pill" title="Local Supabase Postgres in Docker. Down usually means Docker isn't running."><span class="dot" id="db-dot"></span><span id="db-text">DB</span></span>
+  <span class="spacer"></span>
+  <button id="layout">Single column</button>
+  <button data-all="start">Start all</button>
+  <button data-all="restart">Restart all</button>
+  <button data-all="stop" class="danger">Stop all</button>
+</header>
+
+<main id="main"></main>
+
+<template id="svc-tpl">
+  <section class="svc">
+    <div class="svc-head">
+      <div class="title"><span class="dot"></span><span class="name"></span></div>
+      <span class="status-text"></span>
+      <div class="meta"><a target="_blank" class="link"></a><span class="pid"></span><span class="uptime"></span></div>
+      <div class="actions">
+        <button data-act="freeport" class="danger" hidden title="Kill the process that holds this port, then start">Free port &amp; start</button>
+        <button data-act="start">Start</button>
+        <button data-act="restart">Restart</button>
+        <button data-act="stop" class="danger">Stop</button>
+        <button data-act="clear">Clear</button>
+      </div>
+    </div>
+    <div class="toolbar">
+      <input type="search" placeholder="Filter logs…">
+      <label><input type="checkbox" class="errors-only"> Errors only</label>
+      <label><input type="checkbox" class="autoscroll" checked> Auto-scroll</label>
+      <span class="badge" title="Errors since last clear"></span>
+    </div>
+    <div class="logs"><div class="empty">No output yet</div></div>
+  </section>
+</template>
+
+<script>
+const main = document.getElementById('main');
+const tpl = document.getElementById('svc-tpl');
+const panels = {};
+let state = null;
+
+const ERR_RE = /\b(error|failed|exception|unhandled|ECONNREFUSED|EADDRINUSE)\b|⨯/i;
+const WARN_RE = /\bwarn(ing)?\b|⚠/i;
+const OK_RE = /\b(ready|compiled|local:)\b|✓/i;
+
+function classify(entry) {
+  if (entry.stream === 'system') return 'system';
+  if (ERR_RE.test(entry.line)) return 'err';
+  // stderr without error words (e.g. deprecation notices) shows as a warning.
+  if (WARN_RE.test(entry.line) || entry.stream === 'err') return 'warn';
+  if (OK_RE.test(entry.line)) return 'ok';
+  return '';
+}
+const fmtTime = (t) => new Date(t).toLocaleTimeString('en-GB');
+
+function makePanel(id) {
+  const el = tpl.content.firstElementChild.cloneNode(true);
+  const p = {
+    el, id, errors: 0,
+    logs: el.querySelector('.logs'),
+    filter: el.querySelector('input[type=search]'),
+    errorsOnly: el.querySelector('.errors-only'),
+    autoscroll: el.querySelector('.autoscroll'),
+    badge: el.querySelector('.badge'),
+  };
+  el.querySelectorAll('[data-act]').forEach((b) => b.onclick = () => act(id, b.dataset.act));
+  p.filter.oninput = p.errorsOnly.onchange = () => applyFilter(p);
+  // Pause auto-scroll when the user scrolls up; resume at the bottom.
+  p.logs.addEventListener('scroll', () => {
+    const atBottom = p.logs.scrollHeight - p.logs.scrollTop - p.logs.clientHeight < 30;
+    p.autoscroll.checked = atBottom;
+  });
+  main.appendChild(el);
+  panels[id] = p;
+  return p;
+}
+
+function visible(p, row) {
+  const q = p.filter.value.trim().toLowerCase();
+  if (p.errorsOnly.checked && !row.classList.contains('err')) return false;
+  return !q || row.textContent.toLowerCase().includes(q);
+}
+function applyFilter(p) {
+  for (const row of p.logs.querySelectorAll('.ln')) row.classList.toggle('hide', !visible(p, row));
+}
+
+function addLines(p, entries) {
+  const empty = p.logs.querySelector('.empty');
+  if (empty && entries.length) empty.remove();
+  const frag = document.createDocumentFragment();
+  for (const e of entries) {
+    const row = document.createElement('div');
+    const cls = classify(e);
+    row.className = 'ln ' + cls;
+    const ts = document.createElement('span'); ts.className = 'ts'; ts.textContent = fmtTime(e.t);
+    const tx = document.createElement('span'); tx.textContent = e.line;
+    row.append(ts, tx);
+    if (!visible(p, row)) row.classList.add('hide');
+    if (cls === 'err') p.errors++;
+    frag.appendChild(row);
+  }
+  p.logs.appendChild(frag);
+  while (p.logs.childElementCount > 3000) p.logs.firstElementChild.remove();
+  p.badge.textContent = p.errors + (p.errors === 1 ? ' error' : ' errors');
+  p.badge.classList.toggle('show', p.errors > 0);
+  if (p.autoscroll.checked) p.logs.scrollTop = p.logs.scrollHeight;
+}
+
+function render() {
+  if (!state) return;
+  for (const s of Object.values(state.services)) {
+    const p = panels[s.id] || makePanel(s.id);
+    const el = p.el;
+    el.querySelector('.name').textContent = s.name;
+    el.querySelector('.title .dot').className = 'dot ' + s.status;
+    const st = el.querySelector('.status-text');
+    st.className = 'status-text ' + s.status;
+    st.textContent = s.status.replace('-', ' ')
+      + (s.status === 'crashed' && s.exitCode != null ? ` (${s.exitCode})` : '')
+      + (s.status === 'port-busy' && s.blocker ? ` · PID ${s.blocker.pid}${s.blocker.name ? ' ' + s.blocker.name : ''}` : '')
+      + (s.status === 'running' && !s.portOpen ? ' · port closed' : '');
+    el.querySelector('[data-act=freeport]').hidden = s.status !== 'port-busy';
+    const a = el.querySelector('.link'); a.href = s.url; a.textContent = s.url.replace('http://', '');
+    el.querySelector('.pid').textContent = s.pid ? 'PID ' + s.pid : '';
+    el.querySelector('[data-act=start]').disabled = !!s.pid || s.status === 'stopping' || s.status === 'starting';
+    el.querySelector('[data-act=stop]').disabled = !s.pid || s.status === 'stopping';
+    el.querySelector('[data-act=restart]').disabled = s.status === 'stopping';
+  }
+  const db = state.probes.db;
+  document.getElementById('db-dot').className = 'dot' + (db.up ? ' up' : ' crashed');
+  document.getElementById('db-text').textContent = `DB :${db.port} ${db.up ? 'up' : 'down'}`;
+  tickUptime();
+}
+
+function tickUptime() {
+  if (!state) return;
+  for (const s of Object.values(state.services)) {
+    const el = panels[s.id]?.el.querySelector('.uptime');
+    if (!el) continue;
+    if (!s.startedAt || !s.pid) { el.textContent = ''; continue; }
+    const sec = Math.floor((Date.now() - s.startedAt) / 1000);
+    const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, ss = sec % 60;
+    el.textContent = 'up ' + (h ? h + 'h ' : '') + (h || m ? m + 'm ' : '') + ss + 's';
+  }
+}
+setInterval(tickUptime, 1000);
+
+async function act(id, action) {
+  if (action === 'clear') {
+    const p = panels[id];
+    p.logs.innerHTML = '<div class="empty">Cleared</div>';
+    p.errors = 0; p.badge.classList.remove('show');
+  }
+  await fetch(`/api/${id}/${action}`, { method: 'POST' }).catch(() => {});
+}
+document.querySelectorAll('[data-all]').forEach((b) => b.onclick = () => act('all', b.dataset.all));
+
+document.getElementById('layout').onclick = (ev) => {
+  const single = main.classList.toggle('single');
+  ev.target.textContent = single ? 'Side by side' : 'Single column';
+  // In single mode, show one panel at a time; clicking a panel title switches.
+  Object.values(panels).forEach((p, i) => p.el.classList.toggle('hidden', single && i > 0));
+};
+main.addEventListener('click', (ev) => {
+  if (!main.classList.contains('single') || !ev.target.closest('.title')) return;
+  const ids = Object.keys(panels);
+  const cur = ids.findIndex((id) => !panels[id].el.classList.contains('hidden'));
+  ids.forEach((id, i) => panels[id].el.classList.toggle('hidden', i !== (cur + 1) % ids.length));
+});
+
+// ---- live connection ----
+function connect() {
+  const es = new EventSource('/events');
+  const conn = document.getElementById('conn');
+  es.onopen = () => {
+    conn.classList.remove('lost');
+    document.getElementById('conn-dot').className = 'dot up';
+    document.getElementById('conn-text').textContent = 'connected';
+  };
+  es.onerror = () => {
+    conn.classList.add('lost');
+    document.getElementById('conn-dot').className = 'dot crashed';
+    document.getElementById('conn-text').textContent = 'monitor offline';
+  };
+  es.addEventListener('state', (e) => { state = JSON.parse(e.data); render(); });
+  es.addEventListener('history', (e) => {
+    const { id, logs } = JSON.parse(e.data);
+    const p = panels[id] || makePanel(id);
+    p.logs.innerHTML = logs.length ? '' : '<div class="empty">No output yet</div>';
+    p.errors = 0;
+    addLines(p, logs);
+  });
+  es.addEventListener('log', (e) => {
+    const entry = JSON.parse(e.data);
+    addLines(panels[entry.id] || makePanel(entry.id), [entry]);
+  });
+  es.addEventListener('cleared', (e) => {
+    const p = panels[JSON.parse(e.data).id];
+    if (p) { p.logs.innerHTML = '<div class="empty">Cleared</div>'; p.errors = 0; p.badge.classList.remove('show'); }
+  });
+}
+connect();
+</script>
+</body>
+</html>
