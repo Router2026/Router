@@ -29,6 +29,20 @@ export async function GET(
   }
 }
 
+const MEDIA_FIELDS = ["user_description", "image_url", "video_url", "points_of_interest", "recommended_stops"] as const;
+
+/** The media / description fields present in the body, or null when there are none. */
+function pickMedia(body: Record<string, unknown>): Partial<Record<(typeof MEDIA_FIELDS)[number], string>> | null {
+  if (!MEDIA_FIELDS.some(f => f in body)) return null;
+  return {
+    user_description:   body.user_description as string | undefined,
+    image_url:          body.image_url as string | undefined,
+    video_url:          body.video_url as string | undefined,
+    points_of_interest: body.points_of_interest as string | undefined,
+    recommended_stops:  body.recommended_stops as string | undefined,
+  };
+}
+
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const auth = await getUserFromRequest(req);
@@ -42,21 +56,19 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     // Branch 1 — Publish: flip is_public flag and award XP
     if (body.is_public === true) {
-      const { trip, xp } = await publishRoute(tripId, auth.id);
+      const { xp } = await publishRoute(tripId, auth.id);
+      // The publish dialog's texts come with the same request.
+      const media = pickMedia(body);
+      if (media) await updateRouteMedia(tripId, auth.id, media);
       invalidatePublicTripsCache();
+      const trip = await getPublicTripById(tripId);
       return NextResponse.json(successResponse({ ...trip, xp_awarded: xp }));
     }
 
     // Branch 2 — Media / description update: any of these fields present
-    const MEDIA_FIELDS = ["user_description", "image_url", "video_url", "points_of_interest", "recommended_stops"];
-    if (MEDIA_FIELDS.some(f => f in body)) {
-      await updateRouteMedia(tripId, auth.id, {
-        user_description:   body.user_description,
-        image_url:          body.image_url,
-        video_url:          body.video_url,
-        points_of_interest: body.points_of_interest,
-        recommended_stops:  body.recommended_stops,
-      });
+    const media = pickMedia(body);
+    if (media) {
+      await updateRouteMedia(tripId, auth.id, media);
       invalidatePublicTripsCache();
       const updated = await getPublicTripById(tripId);
       return NextResponse.json(successResponse(updated));
