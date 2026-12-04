@@ -12,6 +12,7 @@
 
 import { rawDb } from "@/lib/db/raw-client";
 import { awardXp, XP_REWARDS } from "@/lib/xp/xp-service";
+import { createRoute, type RouteStop } from "@/lib/routes/route-service";
 
 export interface RouteImageRow {
   id: number;
@@ -68,15 +69,27 @@ export interface PublicTripLocation {
   smart_insight?:     string;
 }
 
+/** "new": newest first (default, so a just-published route is on top). "top": best rated. */
+export type PublicTripsSort = "new" | "top";
+
 export interface PublicTripsQuery {
   user_id?:    number;
   region?:     string;
   difficulty?: string;
   style?:      string;
   group_type?: string;
+  /** Free text over title, creator, region and descriptions. */
+  q?:          string;
+  sort?:       PublicTripsSort;
   limit?:      number;
   offset?:     number;
 }
+
+const ORDER_BY: Record<PublicTripsSort, string> = {
+  new: "r.created_at DESC, r.id DESC",
+  // Ties (and unrated routes) fall back to newest first.
+  top: "COALESCE(r.average_rating, 0) DESC, COALESCE(r.ratings_count, 0) DESC, COALESCE(r.likes_count, 0) DESC, r.created_at DESC, r.id DESC",
+};
 
 /** Paginated result for infinite-scroll feeds. */
 export interface PaginatedTrips {
@@ -219,8 +232,18 @@ export async function getPublicTrips(query: PublicTripsQuery = {}): Promise<Publ
     params.push(query.group_type);
     conditions.push(`r.group_type = $${params.length}`);
   }
+  if (query.q?.trim()) {
+    // Escape LIKE wildcards so the user's text is matched literally.
+    params.push(`%${query.q.trim().replace(/[\\%_]/g, c => `\\${c}`)}%`);
+    const p = `$${params.length}`;
+    conditions.push(
+      `(r.name ILIKE ${p} OR u.username ILIKE ${p} OR reg.name ILIKE ${p}` +
+      ` OR r.description ILIKE ${p} OR r.user_description ILIKE ${p})`
+    );
+  }
 
   const where    = `WHERE ${conditions.join(" AND ")}`;
+  const orderBy  = ORDER_BY[query.sort ?? "new"] ?? ORDER_BY.new;
   const limit    = Math.min(query.limit  || 50, 100);
   const offset   = query.offset || 0;
   params.push(limit);  const limitIdx  = params.length;
@@ -232,7 +255,7 @@ export async function getPublicTrips(query: PublicTripsQuery = {}): Promise<Publ
      JOIN   users u ON u.id = r.user_id
      LEFT   JOIN regions reg ON reg.id = r.region_id
      ${where}
-     ORDER  BY r.average_rating DESC, r.likes_count DESC, r.created_at DESC
+     ORDER  BY ${orderBy}
      LIMIT  $${limitIdx} OFFSET $${offsetIdx}`,
     params
   );
@@ -290,34 +313,71 @@ export async function getPublicTripById(tripId: number): Promise<PublicTrip | nu
   return trip;
 }
 
+export interface CreatePublicTripInput {
+  title:          string;
+  description?:   string;
+  is_public?:     boolean;
+  /** Legacy: bare stop ids, scheduled 09:00 / 60 min. Ignored when `stops` is given. */
+  location_ids?:  number[];
+  /** Full stops with the planned schedule (arrival, duration, tip, reason). */
+  stops?:         RouteStop[];
+  region?:        string;
+  difficulty?:    string;
+  group_type?:    string;
+  style?:         string;
+  total_duration_hours?: number;
+  total_distance_km?:    number;
+  why?:           string | null;
+  user_description?:   string;
+  points_of_interest?: string;
+  recommended_stops?:  string;
+}
+
+const clipText = (v: unknown, max: number): string | null =>
+  typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null;
+
 export async function createTrip(
   userId: number,
-  data: {
-    title:          string;
-    description?:   string;
-    route_geojson?: object;
-    is_public?:     boolean;
-    location_ids?:  number[];
-  }
+  data: CreatePublicTripInput
 ): Promise<{ trip: PublicTrip; xp?: { new_xp: number; new_level: number; level_label: string; leveled_up: boolean } }> {
   const isPublic = data.is_public ?? false;
-  const { rows } = await rawDb.query(
-    `INSERT INTO routes (user_id, name, description, difficulty, group_type, style, total_duration_hours, is_public)
-     VALUES ($1, $2, $3, 'בינוני', 'משפחה', 'טבע', 0, $4)
-     RETURNING id`,
-    [userId, data.title, data.description || null, isPublic]
-  );
-  const routeId = rows[0].id as number;
 
-  if (data.location_ids?.length) {
-    for (let i = 0; i < data.location_ids.length; i++) {
-      await rawDb.query(
-        `INSERT INTO route_stops (route_id, location_id, order_index, arrival_time, duration_minutes)
-         VALUES ($1, $2, $3, '09:00', 60)`,
-        [routeId, data.location_ids[i], i]
-      );
-    }
-  }
+  const stops: RouteStop[] = data.stops?.length
+    ? data.stops.map((s, i) => ({ ...s, order_index: i }))
+    : (data.location_ids ?? []).map((id, i) => ({
+        location_id: id, order_index: i, arrival_time: "09:00", duration_minutes: 60,
+      }));
+
+  // Same insert path as a saved route, so region, details and schedule are kept.
+  const route = await createRoute({
+    name:                 data.title,
+    description:          data.description,
+    region:               data.region,
+    difficulty:           data.difficulty,
+    group_type:           data.group_type,
+    style:                data.style,
+    total_duration_hours: data.total_duration_hours ?? 0,
+    total_distance_km:    data.total_distance_km,
+    why:                  data.why ?? null,
+    user_id:              userId,
+    stops,
+  });
+  const routeId = route.id;
+
+  await rawDb.query(
+    `UPDATE routes
+        SET is_public = $2,
+            user_description   = COALESCE($3, user_description),
+            points_of_interest = COALESCE($4, points_of_interest),
+            recommended_stops  = COALESCE($5, recommended_stops)
+      WHERE id = $1`,
+    [
+      routeId, isPublic,
+      clipText(data.user_description, 5000),
+      clipText(data.points_of_interest, 5000),
+      clipText(data.recommended_stops, 5000),
+    ]
+  );
 
   const result = await getPublicTripById(routeId);
   if (!result) throw new Error("Failed to fetch created trip");

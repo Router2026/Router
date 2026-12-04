@@ -260,25 +260,31 @@ export default function MyTrips() {
     try {
       const trip = trips.find(t => String(t.id) === id);
       if (!trip) return;
+      // Publish a public copy with everything the saved route has: region, details, schedule.
+      const desc = publishDesc.trim();
       const result = await api.publicTrips.create({
         title: trip.name,
-        description: publishDesc || trip.description || undefined,
+        description: trip.description || undefined,
         is_public: true,
-        location_ids: trip.stops?.map(s => s.location_id).filter((x): x is number => !!x) || [],
+        stops: trip.stops ?? [],
+        region: trip.region,
+        difficulty: trip.difficulty,
+        group_type: trip.group_type,
+        style: trip.style,
+        total_duration_hours: trip.total_duration_hours,
+        total_distance_km: trip.total_distance_km,
+        why: trip.why ?? null,
+        user_description: desc && desc !== trip.description ? desc : undefined,
+        points_of_interest: publishPOI.trim() || undefined,
+        recommended_stops: publishStops.trim() || undefined,
       });
-      if (publishPOI || publishStops) {
-        await api.publicTrips.updateMedia(result.id, {
-          points_of_interest: publishPOI || undefined,
-          recommended_stops: publishStops || undefined,
-        });
-      }
       // The publish endpoint returns the XP result in xp_awarded when XP was given.
       if (result.xp_awarded && typeof result.xp_awarded === 'object') setShareXp(result.xp_awarded as XpResult);
       setPublishedIds(prev => new Set(prev).add(id));
       setShowPublishModal(null);
       setPublishDesc(''); setPublishPOI(''); setPublishStops('');
       toast.success('המסלול פורסם לכולם');
-      qc.invalidateQueries({ queryKey: ['publicTrips', 'list'] });
+      qc.invalidateQueries({ queryKey: ['publicTrips'] });
       qc.invalidateQueries({ queryKey: tripKeys.routes() });
     } catch (err) {
       console.error('Publish failed:', err);

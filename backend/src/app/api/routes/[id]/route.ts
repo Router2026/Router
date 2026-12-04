@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getRouteById, deleteRoute, updateRoute, canViewRoute } from "@/lib/routes/route-service";
 import { getUserFromRequest } from "@/lib/auth/tokens";
 import { successResponse, errorResponse } from "@/lib/api/response";
+import { invalidatePublicTripsCache } from "@/lib/public-trips/feed-cache";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -48,6 +49,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     if ("error" in authz) return authz.error;
 
     await deleteRoute(authz.routeId);
+    invalidatePublicTripsCache();
     return NextResponse.json(successResponse({ deleted: true }));
   } catch (err) {
     console.error("[DELETE /api/routes/[id]]", err);
@@ -63,6 +65,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     const body = await req.json();
     const updated = await updateRoute(authz.routeId, body);
+    invalidatePublicTripsCache();
     return NextResponse.json(successResponse(updated));
   } catch (err) {
     console.error("[PATCH /api/routes/[id]]", err);

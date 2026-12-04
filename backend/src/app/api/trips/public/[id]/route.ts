@@ -6,6 +6,7 @@ import { successResponse, errorResponse } from "@/lib/api/response";
 import { getPublicTripById, updateRouteStops, publishRoute } from "@/lib/public-trips/public-trips-service";
 import { updateRouteMedia } from "@/lib/public-trips/route-social-service";
 import { getUserFromRequest } from "@/lib/auth/tokens";
+import { invalidatePublicTripsCache } from "@/lib/public-trips/feed-cache";
 
 export async function GET(
   _req: NextRequest,
@@ -42,6 +43,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     // Branch 1 — Publish: flip is_public flag and award XP
     if (body.is_public === true) {
       const { trip, xp } = await publishRoute(tripId, auth.id);
+      invalidatePublicTripsCache();
       return NextResponse.json(successResponse({ ...trip, xp_awarded: xp }));
     }
 
@@ -55,6 +57,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         points_of_interest: body.points_of_interest,
         recommended_stops:  body.recommended_stops,
       });
+      invalidatePublicTripsCache();
       const updated = await getPublicTripById(tripId);
       return NextResponse.json(successResponse(updated));
     }
@@ -64,6 +67,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       return NextResponse.json(errorResponse("location_ids array, is_public flag, or media fields required", "VALIDATION_ERROR"), { status: 400 });
     }
     await updateRouteStops(tripId, auth.id, body.location_ids);
+    invalidatePublicTripsCache();
     const updated = await getPublicTripById(tripId);
     return NextResponse.json(successResponse(updated));
   } catch (err: any) {

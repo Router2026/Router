@@ -471,7 +471,7 @@ export interface PublicTrip {
   route_geojson: object | null; is_public: boolean; created_at: string;
   creator_username: string; creator_avatar: string | null;
   creator_xp: number; location_count: number; locations: PublicTripLocation[];
-  region?: string; difficulty?: string; style?: string; total_duration_hours?: number; group_type?: string;
+  region?: string; difficulty?: string; style?: string; total_duration_hours?: number; total_distance_km?: number; group_type?: string;
   // user content
   user_description?: string; image_url?: string; video_url?: string;
   points_of_interest?: string; recommended_stops?: string;
@@ -971,21 +971,30 @@ export const api = {
     // { items, has_more } from the same /trips/public endpoint (default page
     // size 10). This is the paginated counterpart to `list` above — used by
     // the Community feed instead of fetching everything in one request.
-    listPaginated: async (params?: { region?: string; difficulty?: string; style?: string; group_type?: string; limit?: number; offset?: number }): Promise<PaginatedTrips> => {
+    /** One page of the community feed: newest first unless sort is 'top'; q searches on the server. */
+    listPaginated: async (params?: { region?: string; difficulty?: string; style?: string; group_type?: string; q?: string; sort?: 'new' | 'top'; limit?: number; offset?: number }): Promise<PaginatedTrips> => {
       const qs = new URLSearchParams();
       if (params?.region) qs.set('region', params.region);
       if (params?.difficulty) qs.set('difficulty', params.difficulty);
       if (params?.style) qs.set('style', params.style);
       if (params?.group_type) qs.set('group_type', params.group_type);
+      if (params?.q) qs.set('q', params.q);
+      if (params?.sort) qs.set('sort', params.sort);
       qs.set('limit', String(params?.limit ?? 10));
       qs.set('offset', String(params?.offset ?? 0));
       return (await apiFetch<{ data: PaginatedTrips }>(`/trips/public?${qs}`)).data;
     },
     get: async (id: number): Promise<PublicTrip> =>
       (await apiFetch<{ data: PublicTrip }>(`/trips/public/${id}`)).data,
+    /** Pass `stops` and the route details so the published route keeps its region and schedule. */
     create: async (data: {
-      title: string; description?: string;
-      route_geojson?: object; is_public?: boolean; location_ids?: number[];
+      title: string; description?: string; is_public?: boolean;
+      /** Legacy: bare stop ids, scheduled 09:00 / 60 min. Ignored when stops is given. */
+      location_ids?: number[];
+      stops?: TripStop[];
+      region?: string; difficulty?: string; group_type?: string; style?: string;
+      total_duration_hours?: number; total_distance_km?: number; why?: string | null;
+      user_description?: string; points_of_interest?: string; recommended_stops?: string;
     }): Promise<PublicTrip & { xp_awarded?: any }> =>
       (await apiFetch<{ data: any }>('/trips/public', { method: 'POST', body: JSON.stringify(data) })).data,
     myTrips: async (): Promise<{ id: number; title: string; description: string | null; is_public: boolean; created_at: string; location_count: number }[]> =>
