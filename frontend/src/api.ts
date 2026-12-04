@@ -241,6 +241,8 @@ export interface Trip {
   difficulty?: string; group_type?: string; style?: string;
   /** In My Trips: the user joined this trip through an invite link rather than own it. */
   is_shared?: boolean;
+  /** Published to the community feed. */
+  is_public?: boolean;
   stops: TripStop[];
 }
 
@@ -539,7 +541,7 @@ function mapTrip(r: any): Trip {
     region: r.region || r.region_name,
     total_duration_hours: Number.parseFloat(r.total_duration_hours) || 0,
     total_distance_km: r.total_distance_km, difficulty: r.difficulty,
-    group_type: r.group_type, style: r.style, is_shared: r.is_shared === true,
+    group_type: r.group_type, style: r.style, is_shared: r.is_shared === true, is_public: r.is_public === true,
     stops: (r.stops || []).map((s: any) => ({
       poi_name: s.poi_name || s.location_name || '', arrival_time: s.arrival_time || '',
       duration_minutes: s.duration_minutes || 60, smart_insight: s.smart_insight, reason: s.reason ?? null,
@@ -1031,8 +1033,9 @@ export const api = {
     },
     updateStops: async (id: number, location_ids: number[]): Promise<PublicTrip> =>
       (await apiFetch<{ data: PublicTrip }>(`/trips/public/${id}`, { method: 'PATCH', body: JSON.stringify({ location_ids }) })).data,
-    publish: async (id: number): Promise<{ trip: PublicTrip; xp_awarded?: any }> => {
-      const data = (await apiFetch<{ data: any }>(`/trips/public/${id}`, { method: 'PATCH', body: JSON.stringify({ is_public: true }) })).data;
+    /** Make one of your routes public (no copy); the publish dialog's texts can come along. */
+    publish: async (id: number, texts?: { user_description?: string; points_of_interest?: string; recommended_stops?: string }): Promise<{ trip: PublicTrip; xp_awarded?: any }> => {
+      const data = (await apiFetch<{ data: any }>(`/trips/public/${id}`, { method: 'PATCH', body: JSON.stringify({ ...texts, is_public: true }) })).data;
       return { trip: data, xp_awarded: data.xp_awarded };
     },
     getCommunityMedia: async (id: number): Promise<CommunityMedia[]> =>

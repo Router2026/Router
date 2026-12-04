@@ -67,12 +67,12 @@ const actionBtn: React.CSSProperties = {
 
 function TripCard({
   trip, confirming, deleting, sharing, shared, published,
-  onOpen, onAskDelete, onDelete, onCancelDelete, onShare, onPublish,
+  onOpen, onAskDelete, onDelete, onCancelDelete, onShare, onPublish, onOpenPublic,
 }: Readonly<{
   trip: Trip;
   confirming: boolean; deleting: boolean; sharing: boolean; shared: boolean; published: boolean;
   onOpen: () => void; onAskDelete: () => void; onDelete: () => void; onCancelDelete: () => void;
-  onShare: () => void; onPublish: () => void;
+  onShare: () => void; onPublish: () => void; onOpenPublic: () => void;
 }>) {
   const stops = trip.stops ?? [];
   const images = [...new Set(stops.map(s => s.main_image).filter((x): x is string => !!x))].slice(0, 3);
@@ -150,7 +150,8 @@ function TripCard({
             </button>
             {/* Publishing and deleting belong to the owner; a joined member only plans along. */}
             {!trip.is_shared && (published ? (
-              <span style={{ ...actionBtn, cursor: 'default', borderColor: C.purple, color: C.purple, background: '#faf5ff' }}>✓ ציבורי</span>
+              <a href={`/trips/${trip.id}`} onClick={e => { e.preventDefault(); onOpenPublic(); }} title="לעמוד המסלול בקהילה"
+                style={{ ...actionBtn, borderColor: C.purple, color: C.purple, background: '#faf5ff' }}>✓ ציבורי</a>
             ) : (
               <button type="button" onClick={onPublish} title="פרסם לכולם וקבל +25 XP" style={{ ...actionBtn, borderColor: '#ddd6fe', color: C.purple }}><Globe size={13} aria-hidden="true" /> פרסם</button>
             ))}
@@ -260,20 +261,9 @@ export default function MyTrips() {
     try {
       const trip = trips.find(t => String(t.id) === id);
       if (!trip) return;
-      // Publish a public copy with everything the saved route has: region, details, schedule.
+      // Publish the route itself (not a copy), so it shows as public here after a reload too.
       const desc = publishDesc.trim();
-      const result = await api.publicTrips.create({
-        title: trip.name,
-        description: trip.description || undefined,
-        is_public: true,
-        stops: trip.stops ?? [],
-        region: trip.region,
-        difficulty: trip.difficulty,
-        group_type: trip.group_type,
-        style: trip.style,
-        total_duration_hours: trip.total_duration_hours,
-        total_distance_km: trip.total_distance_km,
-        why: trip.why ?? null,
+      const result = await api.publicTrips.publish(Number(id), {
         user_description: desc && desc !== trip.description ? desc : undefined,
         points_of_interest: publishPOI.trim() || undefined,
         recommended_stops: publishStops.trim() || undefined,
@@ -384,13 +374,14 @@ export default function MyTrips() {
                       deleting={deleteRoute.isPending && deleteRoute.variables === id}
                       sharing={sharingId === id}
                       shared={sharedIds.has(id)}
-                      published={publishedIds.has(id)}
+                      published={!!trip.is_public || publishedIds.has(id)}
                       onOpen={() => navigate(`/TripDetail?id=${id}`)}
                       onAskDelete={() => setConfirmId(id)}
                       onCancelDelete={() => setConfirmId(null)}
                       onDelete={() => handleDelete(id)}
                       onShare={() => handleShare(id)}
                       onPublish={() => setShowPublishModal(id)}
+                      onOpenPublic={() => navigate(`/trips/${id}`)}
                     />
                   );
                 })}
