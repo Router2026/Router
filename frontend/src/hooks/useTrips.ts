@@ -67,6 +67,10 @@ export type PublicTripFilters = {
   difficulty?: string;
   style?: string;
   group_type?: string;
+  /** Server-side text search (title, creator, region, description). */
+  q?: string;
+  /** 'new' (default): newest first. 'top': best rated. */
+  sort?: 'new' | 'top';
 };
 
 export function usePublicTrips(filters: PublicTripFilters = {}) {
@@ -97,7 +101,8 @@ export function usePublicTripsInfinite(filters: PublicTripFilters = {}) {
     initialPageParam: 0,
     getNextPageParam: (lastPage, allPages) =>
       lastPage.has_more ? allPages.length * PAGE_SIZE : undefined,
-    staleTime: 3 * 60 * 1000,
+    // Short: a route someone just published should show up when they come back.
+    staleTime: 30 * 1000,
     gcTime: 15 * 60 * 1000,
   });
 }

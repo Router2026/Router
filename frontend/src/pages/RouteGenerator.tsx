@@ -5,6 +5,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { api, streamSmartBuild, toast, type POI, type Region } from '../api';
 import { useRegions } from '../hooks/useLocations';
 import { useAgentRun } from '../hooks/useAgentRun';
@@ -79,6 +80,7 @@ type Step = 'region' | 'pois' | 'route';
 
 export default function RouteGenerator() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const routerLocation = useLocation();
 
   const [step, setStep] = useState<Step>('region');
@@ -285,31 +287,36 @@ export default function RouteGenerator() {
   );
   const regionName = selectedRegion?.name || optimized[0]?.region || '';
 
+  /** The route as it is saved: details, planned schedule, tips. Shared by save and publish. */
+  const buildRoutePayload = () => {
+    const minutes = Math.max(0, toMinutesSafe(schedule.endTime) - toMinutesSafe(schedule.startTime));
+    return {
+      name: routeName.trim() || `מסלול ב${regionName}`,
+      description: schedule.planned ? (plan?.overview || plan?.route_description || undefined) : undefined,
+      why: schedule.planned ? (plan?.why || null) : null,
+      region: regionName || undefined,
+      total_duration_hours: Math.round((minutes / 60) * 10) / 10,
+      total_distance_km: Math.round(dist * 10) / 10,
+      difficulty: details.tripDifficulty,
+      group_type: details.tripType,
+      style: details.tripStyle,
+      stops: schedule.stops.map((st, i) => ({
+        poi_name: st.poi.name,
+        location_id: Number.parseInt(st.poi.id, 10),
+        arrival_time: st.arrival,
+        duration_minutes: st.durationMinutes,
+        smart_insight: st.tip ?? undefined,
+        reason: st.reason,
+        order_index: i,
+      })),
+    };
+  };
+
   const handleSave = async () => {
     if (!schedule.stops.length) return;
     setSaving(true);
     try {
-      const minutes = Math.max(0, toMinutesSafe(schedule.endTime) - toMinutesSafe(schedule.startTime));
-      const saved = await api.trips.create({
-        name: routeName.trim() || `מסלול ב${regionName}`,
-        description: schedule.planned ? (plan?.overview || plan?.route_description || undefined) : undefined,
-        why: schedule.planned ? (plan?.why || null) : null,
-        region: regionName || undefined,
-        total_duration_hours: Math.round((minutes / 60) * 10) / 10,
-        total_distance_km: Math.round(dist * 10) / 10,
-        difficulty: details.tripDifficulty,
-        group_type: details.tripType,
-        style: details.tripStyle,
-        stops: schedule.stops.map((st, i) => ({
-          poi_name: st.poi.name,
-          location_id: Number.parseInt(st.poi.id, 10),
-          arrival_time: st.arrival,
-          duration_minutes: st.durationMinutes,
-          smart_insight: st.tip ?? undefined,
-          reason: st.reason,
-          order_index: i,
-        })),
-      });
+      const saved = await api.trips.create(buildRoutePayload());
       navigate(`/TripDetail?id=${saved.id}`);
     } catch (e) {
       console.error('Saving the route failed:', e);
@@ -324,22 +331,22 @@ export default function RouteGenerator() {
   };
 
   const handlePublish = async () => {
-    if (!optimized.length) return;
+    if (!schedule.stops.length) return;
     setPublishing(true);
     try {
+      const { name, ...route } = buildRoutePayload();
       const publicTrip = await api.publicTrips.create({
-        title: routeName || `מסלול ב${regionName}`,
-        description: publishDesc || undefined,
+        ...route,
+        title: name,
+        description: route.description,
         is_public: true,
-        location_ids: optimized.map(p => Number.parseInt(p.id)),
+        // The dialog is pre-filled with the agents' overview: don't store it twice.
+        user_description: publishDesc.trim() && publishDesc.trim() !== route.description ? publishDesc.trim() : undefined,
+        points_of_interest: publishPOI.trim() || undefined,
+        recommended_stops: publishStops.trim() || undefined,
       });
-      if (publishDesc || publishPOI || publishStops) {
-        await api.publicTrips.updateMedia(publicTrip.id, {
-          user_description: publishDesc || undefined,
-          points_of_interest: publishPOI || undefined,
-          recommended_stops: publishStops || undefined,
-        });
-      }
+      // The community feed is cached: drop it so the new route is there on the way back.
+      queryClient.invalidateQueries({ queryKey: ['publicTrips'] });
       setShowPublishModal(false);
       // The builder is done: swap it for the community list in history, then open the
       // new route. "Back" from the route now lands on the community, not the builder.

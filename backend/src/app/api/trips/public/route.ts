@@ -12,19 +12,24 @@
 // `{ items: PublicTrip[]; has_more: boolean }`. The only frontend consumer
 // (usePublicTrips / PublicTrips.tsx) has been updated to match.
 //
-// Caching: in-memory cache keyed by filters + limit + offset (2 min TTL), so
-// re-requesting a page already seen recently (e.g. user scrolls up, or a
-// second visitor loads the same page) hits memory instead of Postgres.
+// Caching: in-memory cache keyed by filters + limit + offset (30 s TTL),
+// cleared on every write that changes the feed (see feed-cache.ts). No CDN
+// caching: a shared cache can't be cleared on publish, and the author must
+// see their route right away.
 
 import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest } from "@/lib/auth/tokens";
 import { successResponse, errorResponse } from "@/lib/api/response";
-import { getPublicTripsPaginated, createTrip } from "@/lib/public-trips/public-trips-service";
-import { cacheGet, cacheSet } from "@/lib/cache/mem-cache";
+import {
+  getPublicTripsPaginated, createTrip,
+  type PaginatedTrips, type PublicTripsSort,
+} from "@/lib/public-trips/public-trips-service";
+import type { RouteStop } from "@/lib/routes/route-service";
+import { getCachedFeed, setCachedFeed, invalidatePublicTripsCache } from "@/lib/public-trips/feed-cache";
 
-const PUBLIC_TRIPS_TTL = 120; // seconds
 const DEFAULT_PAGE_SIZE = 10;
 const MAX_PAGE_SIZE = 50;
+const NO_SHARED_CACHE = { "Cache-Control": "private, no-cache" };
 
 export async function GET(req: NextRequest) {
   try {
@@ -35,6 +40,7 @@ export async function GET(req: NextRequest) {
     const limit = Math.min(Number.isNaN(rawLimit) || rawLimit <= 0 ? DEFAULT_PAGE_SIZE : rawLimit, MAX_PAGE_SIZE);
     const rawOffset = sp.get("offset") ? Number.parseInt(sp.get("offset")!, 10) : 0;
     const offset = Number.isNaN(rawOffset) || rawOffset < 0 ? 0 : rawOffset;
+    const sort: PublicTripsSort = sp.get("sort") === "top" ? "top" : "new";
 
     const filters = {
       user_id:    userIdParam && !Number.isNaN(userIdParam) ? userIdParam : undefined,
@@ -42,35 +48,48 @@ export async function GET(req: NextRequest) {
       difficulty: sp.get("difficulty") || undefined,
       style:      sp.get("style")      || undefined,
       group_type: sp.get("group_type") || undefined,
+      q:          sp.get("q")?.trim().slice(0, 100) || undefined,
+      sort,
       limit,
       offset,
     };
 
     // Cache key includes limit/offset so each page is cached independently
-    const cacheKey = `public-trips:${JSON.stringify(filters)}`;
-    const cached = cacheGet<Awaited<ReturnType<typeof getPublicTripsPaginated>>>(cacheKey);
+    const cacheKey = JSON.stringify(filters);
+    const cached = getCachedFeed<PaginatedTrips>(cacheKey);
     if (cached) {
-      return NextResponse.json(successResponse(cached), {
-        headers: {
-          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120",
-          "X-Cache": "HIT",
-        },
-      });
+      return NextResponse.json(successResponse(cached), { headers: { ...NO_SHARED_CACHE, "X-Cache": "HIT" } });
     }
 
     const result = await getPublicTripsPaginated(filters);
-    cacheSet(cacheKey, result, PUBLIC_TRIPS_TTL);
+    setCachedFeed(cacheKey, result);
 
-    return NextResponse.json(successResponse(result), {
-      headers: {
-        "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120",
-        "X-Cache": "MISS",
-      },
-    });
+    return NextResponse.json(successResponse(result), { headers: { ...NO_SHARED_CACHE, "X-Cache": "MISS" } });
   } catch (err) {
     console.error("[GET /api/trips/public]", err);
     return NextResponse.json(errorResponse("Failed to fetch trips", "DB_ERROR"), { status: 500 });
   }
+}
+
+const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined);
+
+/** Keep only well-formed stops; the service clips the free-text fields. */
+function parseStops(raw: unknown): RouteStop[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const stops = raw
+    .filter((s): s is Record<string, unknown> => !!s && typeof s === "object")
+    .map((s, i) => ({
+      location_id:      Number.isInteger(s.location_id) && (s.location_id as number) > 0 ? (s.location_id as number) : undefined,
+      poi_name:         str(s.poi_name)?.slice(0, 200),
+      order_index:      i,
+      arrival_time:     /^\d{1,2}:\d{2}$/.test(String(s.arrival_time ?? "")) ? String(s.arrival_time) : "09:00",
+      duration_minutes: Math.min(24 * 60, Math.max(5, Math.round(num(s.duration_minutes) ?? 60))),
+      smart_insight:    str(s.smart_insight),
+      reason:           str(s.reason) ?? null,
+    }))
+    .filter(s => s.location_id || s.poi_name);
+  return stops.length ? stops.slice(0, 50) : undefined;
 }
 
 export async function POST(req: NextRequest) {
@@ -84,13 +103,26 @@ export async function POST(req: NextRequest) {
     }
 
     const { trip, xp } = await createTrip(auth.id, {
-      title:          body.title.trim(),
-      description:    body.description?.trim() || undefined,
-      route_geojson:  body.route_geojson || undefined,
-      is_public:      body.is_public ?? false,
-      location_ids:   Array.isArray(body.location_ids) ? body.location_ids : [],
+      title:          body.title.trim().slice(0, 200),
+      description:    str(body.description),
+      is_public:      body.is_public === true,
+      location_ids:   Array.isArray(body.location_ids)
+        ? body.location_ids.filter((x: unknown) => Number.isInteger(x) && (x as number) > 0)
+        : [],
+      stops:          parseStops(body.stops),
+      region:         str(body.region),
+      difficulty:     str(body.difficulty)?.slice(0, 50),
+      group_type:     str(body.group_type)?.slice(0, 50),
+      style:          str(body.style)?.slice(0, 50),
+      total_duration_hours: num(body.total_duration_hours),
+      total_distance_km:    num(body.total_distance_km),
+      why:                  str(body.why) ?? null,
+      user_description:     str(body.user_description),
+      points_of_interest:   str(body.points_of_interest),
+      recommended_stops:    str(body.recommended_stops),
     });
 
+    invalidatePublicTripsCache();
     return NextResponse.json(successResponse({ ...trip, xp_awarded: xp }), { status: 201 });
   } catch (err) {
     console.error("[POST /api/trips/public]", err);
