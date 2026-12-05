@@ -24,6 +24,8 @@ const RequestSchema = z.object({
     .nullable()
     .optional(),
   maxStops: z.number().int().min(MIN_STOPS).max(MAX_STOPS).nullable().optional(),
+  /** Trip day, "YYYY-MM-DD" (Israel). Missing or past → today. Drives the weather check. */
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   // Accepted for backward compatibility; food/coffee are not part of the nature planner.
   includeFood: z.boolean().optional(),
   includeCoffee: z.boolean().optional(),
@@ -37,6 +39,8 @@ export interface ParsedRouteRequest {
   dayEnd: string;
   start: { lat: number; lng: number } | null;
   maxStops: number | null;
+  /** "YYYY-MM-DD" as sent by the form; resolved against today in wizardIntent. */
+  date: string | null;
 }
 
 export type ParseResult =
@@ -73,6 +77,7 @@ export function parseRouteRequest(body: unknown): ParseResult {
       dayEnd,
       start: v.userLocation ?? null,
       maxStops: v.maxStops ?? null,
+      date: v.date ?? null,
     },
   };
 }
@@ -121,7 +126,20 @@ export interface ApiRoute {
   /** How the day was built (trip agents only). */
   why?: string;
   sunset?: string;
+  conditions?: RouteConditions;
   stops: ApiRouteStop[];
+}
+
+/** Weather and safety for the trip day (trip agents only). Saved with the route (migration 0024). */
+export interface RouteConditions {
+  /** "YYYY-MM-DD" the forecast was checked for. */
+  date: string;
+  forecast_available: boolean;
+  /** Agent 5's sentence about the day's weather, if there was anything to say. */
+  note: string | null;
+  /** Places left out or flagged because of the weather, and places that did not fit the day. */
+  warnings: string[];
+  safety: string;
 }
 
 /** Maps a planned route to the API response. Every stop field comes from the DB candidate. */

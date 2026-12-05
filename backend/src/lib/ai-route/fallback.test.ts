@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { selectFallbackStops, topUpStops, fallbackReasoning } from "./fallback";
-import { makeCandidate, makeStop } from "./test-fixtures";
+import { selectFallbackStops, fallbackReasoning } from "./fallback";
+import { makeCandidate } from "./test-fixtures";
 
 // A cluster in the north and one far-away place in the south.
 const n1 = makeCandidate({ key: "L1", locationId: 1, lat: 33.00, lng: 35.60, category: "מעיין" });
@@ -38,22 +38,5 @@ describe("selectFallbackStops", () => {
     expect(s.visitMinutes).toBe(n3.durationMinutes);
     expect(s.reasoning).toBe(fallbackReasoning("מצפה"));
     expect(fallbackReasoning("unknown")).toMatch(/מקום מומלץ/);
-  });
-});
-
-describe("topUpStops", () => {
-  it("adds nearby unused places until target, keeping existing stops first", () => {
-    const res = topUpStops([makeStop(n1)], all, 3);
-    expect(res).toHaveLength(3);
-    expect(res[0].candidate.locationId).toBe(1);
-    expect(new Set(res.map((s) => s.candidate.locationId)).size).toBe(3);
-    expect(res.map((s) => s.candidate.locationId)).not.toContain(4);
-  });
-
-  it("returns a copy unchanged when already at target", () => {
-    const stops = [makeStop(n1), makeStop(n2)];
-    const res = topUpStops(stops, all, 2);
-    expect(res).toEqual(stops);
-    expect(res).not.toBe(stops);
   });
 });

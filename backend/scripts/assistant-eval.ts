@@ -2,7 +2,7 @@
  * Scenario eval for the AI trip assistant (real model + DB + search calls; read-only DB).
  *
  *   npm run assistant:eval
- *   npm run assistant:eval -- --models=gpt-5.4-mini,gpt-4.1-mini,gpt-5.5
+ *   npm run assistant:eval -- --models=claude-haiku-5-5,claude-sonnet-5-5
  *   npm run assistant:eval -- --only=replace,dogs
  *
  * Each scenario is a conversation plus checks on: which places were shown (via SQL predicates),
@@ -105,12 +105,12 @@ const SCENARIOS: Scenario[] = [
 
 async function main() {
   const arg = (k: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.split("=")[1];
-  const models = (arg("models") ?? process.env.OPENAI_ASSISTANT_MODEL ?? "gpt-5.4-mini").split(",");
+  const models = (arg("models") ?? process.env.ASSISTANT_MODEL ?? "claude-haiku-5-5").split(",");
   const only = arg("only")?.split(",");
 
   const { rawDb } = await import("../src/lib/db/raw-client");
   const { runAssistant, getDefaultAgentDeps } = await import("../src/lib/assistant/agent");
-  const { OpenAIChatModel } = await import("../src/lib/assistant/model");
+  const { AnthropicChatModel } = await import("../src/lib/assistant/model");
 
   const idOf = async (name: string) => {
     const { rows } = await rawDb.query<{ id: number }>("SELECT id FROM locations WHERE name = $1 ORDER BY id LIMIT 1", [name]);
@@ -124,7 +124,7 @@ async function main() {
 
   for (const modelName of models) {
     console.log(`\n══ ${modelName} ══`);
-    const deps = { ...getDefaultAgentDeps(), model: new OpenAIChatModel(modelName) };
+    const deps = { ...getDefaultAgentDeps(), model: new AnthropicChatModel(modelName) };
     let pass = 0;
     let totalMs = 0;
     let inTok = 0;

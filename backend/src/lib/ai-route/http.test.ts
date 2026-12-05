@@ -10,7 +10,7 @@ describe("parseRouteRequest", () => {
     const res = parseRouteRequest({ ...base, styles: ["water", "bogus", "water"] });
     expect(res).toEqual({
       ok: true,
-      value: { region: "גולן", groupType: "family", styles: ["water"], dayStart: "09:00", dayEnd: "16:00", start: null, maxStops: null },
+      value: { region: "גולן", groupType: "family", styles: ["water"], dayStart: "09:00", dayEnd: "16:00", start: null, maxStops: null, date: null },
     });
   });
 
@@ -55,7 +55,7 @@ describe("parseRouteRequest", () => {
 
 describe("toApiRoute", () => {
   const req: ParsedRouteRequest = {
-    region: "גולן", groupType: "couple", styles: ["water", "photo"], dayStart: "09:00", dayEnd: "16:00", start: null, maxStops: null,
+    region: "גולן", groupType: "couple", styles: ["water", "photo"], dayStart: "09:00", dayEnd: "16:00", start: null, maxStops: null, date: null,
   };
   const c = makeCandidate({ key: "L1", locationId: 55, name: "בניאס", category: "מעיין", lat: 33.24, lng: 35.69, mainImage: "img.jpg" });
   const route: PlannedRoute = {

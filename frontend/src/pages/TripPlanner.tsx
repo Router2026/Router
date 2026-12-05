@@ -13,6 +13,9 @@ import {
 import IconText from '../components/IconText';
 import { REGION_ICONS } from '../utils/regionIcons';
 
+/** Today in Israel, "YYYY-MM-DD": the earliest trip date the form accepts. */
+const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date());
+
 // These stay local — UI-only choices not stored in backend
 const GROUP_TYPES = [
   { id: 'solo',    name: 'יחיד',           icon: User },
@@ -140,6 +143,7 @@ export default function TripPlanner() {
         endTime,
         maxStops: Number.parseInt(stops, 10) || undefined,
         userLocation,
+        date: date || null,
       }, agents.onStep, controller.signal);
 
       if (controller.signal.aborted) return;
@@ -149,6 +153,7 @@ export default function TripPlanner() {
         name: route.name,
         description: route.description,
         why: route.why ?? null,
+        conditions: route.conditions ?? null,
         region: route.region,
         region_id: route.region_id,
         group_type: GROUP_TYPES.find(g => g.id === route.group_type)?.name ?? route.group_type,
@@ -370,11 +375,15 @@ export default function TripPlanner() {
               <label htmlFor="tp-date" style={{ fontSize: 14, fontWeight: 800, color: '#475569', display: 'block', marginBottom: 8, textAlign: 'right' }}>
                 תאריך הטיול (אופציונלי)
               </label>
-              <input id="tp-date" type="date" value={date} onChange={e => setDate(e.target.value)} style={{
+              <input id="tp-date" type="date" value={date} min={todayIso()} onChange={e => setDate(e.target.value)}
+                aria-describedby="tp-date-hint" style={{
                 width: '100%', padding: '14px 16px', border: '2px solid #e2e8f0', boxSizing: 'border-box',
-                borderRadius: 14, fontSize: 15, marginBottom: 24, fontFamily: 'Heebo, sans-serif',
+                borderRadius: 14, fontSize: 15, marginBottom: 6, fontFamily: 'Heebo, sans-serif',
                 textAlign: 'right', outline: 'none', background: '#f8fafc', color: '#334155'
               }} />
+              <div id="tp-date-hint" style={{ fontSize: 12, color: '#64748b', marginBottom: 24, textAlign: 'right' }}>
+                לפי התאריך נבדוק את התחזית ונתאים את המסלול למזג האוויר. בלי תאריך נבדוק את היום.
+              </div>
 
               <div style={{ fontSize: 14, fontWeight: 800, color: '#475569', display: 'block', marginBottom: 10, textAlign: 'right' }}>
                 שעות הטיול

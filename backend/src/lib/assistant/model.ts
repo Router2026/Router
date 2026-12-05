@@ -1,80 +1,94 @@
-// Provider-agnostic chat model interface + OpenAI implementation (Chat Completions with tools).
-// Kept behind an interface so other providers can be compared with scripts/assistant-eval.ts.
+// Chat model interface + Anthropic implementation (Messages API with tools).
+// Kept behind an interface so models can be compared with scripts/assistant-eval.ts and faked in tests.
 
-import OpenAI from "openai";
-import type {
-  ChatCompletionMessageParam,
-  ChatCompletionTool,
-} from "openai/resources/chat/completions";
-import type { ReasoningEffort } from "openai/resources/shared";
+import type Anthropic from "@anthropic-ai/sdk";
+import { getAnthropic } from "@/lib/trip-agents/llm";
 
-export type ChatMessage = ChatCompletionMessageParam;
-export type ToolDefinition = ChatCompletionTool;
+export type ChatMessage = Anthropic.MessageParam;
+export type ToolDefinition = Anthropic.Tool;
 
 export interface ToolCall {
   id: string;
   name: string;
-  /** Raw JSON string from the model — parse and validate before use. */
-  arguments: string;
+  /** Tool input as parsed by the SDK — untrusted, validate before use. */
+  input: unknown;
 }
 
 export interface ModelTurn {
   text: string | null;
   toolCalls: ToolCall[];
+  /**
+   * The model's full content for this turn, to append as the assistant message before the tool
+   * results. Keeps tool_use and thinking blocks exactly as returned, which the API requires.
+   */
+  content: Anthropic.ContentBlockParam[];
   usage?: { inputTokens: number; outputTokens: number };
+}
+
+export interface ChatRequest {
+  system: string;
+  messages: ChatMessage[];
+  tools: ToolDefinition[];
 }
 
 export interface ChatModel {
   readonly name: string;
-  complete(messages: ChatMessage[], tools: ToolDefinition[], opts: { timeoutMs: number }): Promise<ModelTurn>;
+  complete(req: ChatRequest, opts: { timeoutMs: number }): Promise<ModelTurn>;
 }
 
-export const DEFAULT_ASSISTANT_MODEL = "gpt-5.4-mini";
+/** Fast and cheap, like the trip agents. Override with ASSISTANT_MODEL. */
+export const DEFAULT_ASSISTANT_MODEL = "claude-haiku-5-5";
 
-/**
- * Reasoning-family models. In Chat Completions, newer ones reject function tools combined with
- * any reasoning_effort other than "none" (API: "Function tools with reasoning_effort are not
- * supported ... set reasoning_effort to 'none'"), so we send "none" for them.
- */
-function isReasoningModel(model: string): boolean {
-  return /^(gpt-5|gpt-6|o\d)/.test(model);
+type Effort = "low" | "medium" | "high" | "max";
+const EFFORTS: readonly Effort[] = ["low", "medium", "high", "max"];
+
+/** Chat replies should be quick, so "low" unless ASSISTANT_EFFORT says otherwise. */
+function assistantEffort(): Effort {
+  const e = process.env.ASSISTANT_EFFORT?.trim().toLowerCase() as Effort | undefined;
+  return e && EFFORTS.includes(e) ? e : "low";
 }
 
-export class OpenAIChatModel implements ChatModel {
-  private readonly client: OpenAI;
+export class AnthropicChatModel implements ChatModel {
+  constructor(
+    readonly name: string = process.env.ASSISTANT_MODEL || DEFAULT_ASSISTANT_MODEL,
+    private readonly client?: Pick<Anthropic, "messages">,
+  ) {}
 
-  constructor(readonly name: string = process.env.OPENAI_ASSISTANT_MODEL ?? DEFAULT_ASSISTANT_MODEL, client?: OpenAI) {
-    if (client) {
-      this.client = client;
-    } else {
-      if (!process.env.OPENAI_API_KEY) throw new Error("OPENAI_API_KEY is not set");
-      this.client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, maxRetries: 1 });
-    }
-  }
-
-  async complete(messages: ChatMessage[], tools: ToolDefinition[], opts: { timeoutMs: number }): Promise<ModelTurn> {
-    const res = await this.client.chat.completions.create(
+  async complete(req: ChatRequest, opts: { timeoutMs: number }): Promise<ModelTurn> {
+    const client = this.client ?? getAnthropic();
+    const res = await client.messages.create(
       {
         model: this.name,
-        messages,
-        tools,
-        tool_choice: "auto",
-        max_completion_tokens: 1500,
-        ...(isReasoningModel(this.name)
-          ? { reasoning_effort: (process.env.OPENAI_ASSISTANT_REASONING ?? "none") as ReasoningEffort }
-          : { temperature: 0.4 }),
+        // Room for adaptive thinking plus a short reply / tool calls.
+        max_tokens: 4096,
+        output_config: { effort: assistantEffort() },
+        system: req.system,
+        tools: req.tools,
+        tool_choice: { type: "auto" },
+        messages: req.messages,
       },
       { timeout: opts.timeoutMs },
     );
-    const msg = res.choices[0]?.message;
-    return {
-      text: msg?.content ?? null,
-      toolCalls: (msg?.tool_calls ?? [])
-        .filter((c) => c.type === "function")
-        .map((c) => ({ id: c.id, name: c.function.name, arguments: c.function.arguments })),
-      usage: res.usage
-        ? { inputTokens: res.usage.prompt_tokens, outputTokens: res.usage.completion_tokens }
-        : undefined,
-    };
+    const usage = { inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens };
+
+    // A refusal ends the turn with no usable content; the agent then answers with its fallback reply.
+    if (res.stop_reason === "refusal") {
+      console.warn("[assistant] model refused the request");
+      return { text: null, toolCalls: [], content: [], usage };
+    }
+
+    const text = res.content
+      .filter((b): b is Anthropic.TextBlock => b.type === "text")
+      .map((b) => b.text)
+      .join("")
+      .trim();
+    // At max_tokens a tool call may be cut off, so don't run any.
+    const toolCalls = res.stop_reason === "max_tokens"
+      ? []
+      : res.content
+          .filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use")
+          .map((b) => ({ id: b.id, name: b.name, input: b.input }));
+
+    return { text: text || null, toolCalls, content: res.content as Anthropic.ContentBlockParam[], usage };
   }
 }

@@ -4,14 +4,18 @@
 import type { ApiRoute, ParsedRouteRequest } from "@/lib/ai-route/http";
 import type { StepListener } from "./progress";
 
-/** "groq" forces the old planner; anything else (default) tries the agents first. */
-export function routePlanner(): "agents" | "groq" {
-  return process.env.ROUTE_PLANNER?.trim().toLowerCase() === "groq" ? "groq" : "agents";
+/**
+ * "basic" skips the agents and uses the non-AI backup planner (an off switch for when Anthropic is
+ * down). "groq" is the old name for the same switch and still works. Anything else: the agents.
+ */
+export function routePlanner(): "agents" | "basic" {
+  const v = process.env.ROUTE_PLANNER?.trim().toLowerCase();
+  return v === "basic" || v === "groq" ? "basic" : "agents";
 }
 
 /**
  * Time the agents get inside the route's 60 s limit (they usually take 25-38 s). After a timeout the
- * route uses the deterministic planner (~1 s), not Groq's model, so the request still ends in time.
+ * route uses the non-AI backup planner (~1-3 s), so the request still ends in time.
  * A late agents run keeps going in the background; its result is discarded.
  */
 export const AGENTS_BUDGET_MS = 45_000;
@@ -20,7 +24,7 @@ export class AgentsTimeoutError extends Error {
   constructor() { super(`trip agents took longer than ${AGENTS_BUDGET_MS} ms`); this.name = "AgentsTimeoutError"; }
 }
 
-/** The trip agents for the form. Returns null when they found nothing usable (→ Groq backup). */
+/** The trip agents for the form. Returns null when they found nothing usable (→ backup planner). */
 export async function planWithAgents(
   input: ParsedRouteRequest,
   region: { id: number; name: string; slug: string },

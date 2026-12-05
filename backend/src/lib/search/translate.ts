@@ -3,7 +3,7 @@
 // (e.g. "waterfall in the Golan" ranked a Dead Sea spring above Gamla).
 
 import OpenAI from "openai";
-import { GROQ_BASE_URL, defaultReasoningEffort } from "@/lib/ai-route/groq";
+import type { ReasoningEffort } from "openai/resources/shared";
 import { MAX_QUERY_CHARS } from "@/lib/embeddings";
 import { containsHebrew } from "./regions";
 
@@ -13,6 +13,20 @@ export interface QueryTranslator {
 }
 
 export const DEFAULT_TRANSLATE_MODEL = "openai/gpt-oss-120b";
+
+/** Groq's OpenAI-compatible API. Groq is used only here (Explore search). */
+export const GROQ_BASE_URL = "https://api.groq.com/openai/v1";
+
+/**
+ * Reasoning models think before answering, and those tokens count against the output limit. A short
+ * translation needs little: Qwen3 can turn it off ("none"); gpt-oss's lowest level is "low".
+ * Undefined for models where the parameter should not be sent.
+ */
+export function defaultReasoningEffort(model: string): ReasoningEffort | undefined {
+  if (model.startsWith("qwen/qwen3")) return "none";
+  if (model.startsWith("openai/gpt-oss")) return "low";
+  return undefined;
+}
 
 const LATIN_RE = /[a-z]/i;
 

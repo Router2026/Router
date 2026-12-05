@@ -17,6 +17,13 @@ describe('describeRouteError', () => {
 
   it('maps NO_LOCATIONS to a suggestion to change region', () => {
     expect(describeRouteError(new ApiError('x', 'NO_LOCATIONS', 404)).kind).toBe('no_locations');
+    // Errors sent on the progress stream arrive with status 500.
+    expect(describeRouteError(new ApiError('x', 'NO_LOCATIONS', 500)).kind).toBe('no_locations');
+  });
+
+  it('shows the weather message when no place is safe on that day', () => {
+    const info = describeRouteError(new ApiError('בתאריך הזה מזג האוויר לא מאפשר...', 'WEATHER_BLOCKED', 500));
+    expect(info).toMatchObject({ kind: 'weather', canRetry: false, message: 'בתאריך הזה מזג האוויר לא מאפשר...' });
   });
 
   it('shows the backend Hebrew message for 400', () => {

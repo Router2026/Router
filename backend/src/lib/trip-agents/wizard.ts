@@ -4,10 +4,11 @@
 // shape so the page and saving keep working unchanged.
 
 import { resolveCategories, type TripStyle } from "@/lib/ai-route/categories";
-import { GROUP_LABELS, STYLE_LABELS, type ApiRoute, type ParsedRouteRequest } from "@/lib/ai-route/http";
+import { GROUP_LABELS, STYLE_LABELS, type ApiRoute, type ParsedRouteRequest, type RouteConditions } from "@/lib/ai-route/http";
 import { MAX_STOPS as FORM_MAX_STOPS, MIN_STOPS as FORM_MIN_STOPS } from "@/lib/ai-route/plan-input";
 import { parseTime } from "@/lib/ai-route/sequence";
 import type { TripIntent } from "./intent-agent";
+import { conditionHe, DROP_REASON_HE, REJECT_CODES } from "./labels";
 import { israelToday } from "./llm";
 import type { PipelineResult } from "./pipeline";
 import { planReason, stopReasons } from "./reasons";
@@ -35,6 +36,13 @@ export function stopsForWindow(dayStart: string, dayEnd: string, maxStops: numbe
   return Math.max(FORM_MIN_STOPS, Math.min(cap, FORM_MAX_STOPS, fit));
 }
 
+/** The form's trip day, or today when it is missing, invalid or already past. */
+export function tripDate(requested: string | null, now: Date = new Date()): string {
+  const today = israelToday(now).date;
+  if (!requested || Number.isNaN(Date.parse(`${requested}T00:00:00Z`))) return today;
+  return requested < today ? today : requested;
+}
+
 export function wizardIntent(req: ParsedRouteRequest, regionSlug: string, now: Date = new Date()): TripIntent {
   const styles = req.styles;
   const phrase = styles.length ? styles.map((s) => STYLE_PHRASE[s]).join(", ") : "טבע ונוף";
@@ -46,7 +54,7 @@ export function wizardIntent(req: ParsedRouteRequest, regionSlug: string, now: D
     needs_water: styles.includes("water"),
     needs_shade: false,
     needs_accessible: false,
-    date: israelToday(now).date,
+    date: tripDate(req.date, now),
     start_time: req.dayStart,
     end_time: req.dayEnd,
     max_stops: stopsForWindow(req.dayStart, req.dayEnd, req.maxStops),
@@ -68,6 +76,32 @@ export function wizardRequestText(req: ParsedRouteRequest, regionName: string): 
   ].filter(Boolean).join(", ");
 }
 
+/** Weather and fit for the day, in Hebrew, so the user sees why places are in or out. */
+export function routeConditions(r: Pick<PipelineResult, "plan" | "summary" | "conditions">): RouteConditions {
+  const warnings = [
+    ...r.conditions.rejected.map((p) => {
+      const why = p.codes.filter((c) => REJECT_CODES.has(c)).map(conditionHe);
+      return `${p.name} הוצא מהמסלול: ${why.length ? why.join(", ") : "תנאי מזג האוויר"}`;
+    }),
+    // Kept in the plan, but worth knowing (rain, heat, wind). "No forecast" is said once below.
+    ...r.plan.stops.flatMap((s) => {
+      const notes = s.conditions.filter((c) => c.severity === "warning" && c.code !== "no_forecast");
+      return notes.length ? [`${s.place.name}: ${notes.map((c) => conditionHe(c.code)).join(", ")}`] : [];
+    }),
+    ...r.plan.dropped.map((d) => `${d.place.name} לא נכנס למסלול: ${DROP_REASON_HE[d.reason] ?? d.reason}`),
+  ];
+  if (!r.conditions.forecastAvailable) {
+    warnings.unshift("עדיין אין תחזית לתאריך הזה (היא זמינה עד כשבועיים מראש), אז מזג האוויר לא נבדק. כדאי לבדוק שוב לפני היציאה.");
+  }
+  return {
+    date: r.conditions.date,
+    forecast_available: r.conditions.forecastAvailable,
+    note: r.summary.conditionsNote,
+    warnings,
+    safety: r.summary.safetyFooter,
+  };
+}
+
 /** Agents result → the route planner's existing response shape. */
 export function agentsToApiRoute(r: PipelineResult, req: ParsedRouteRequest, region: { id: number; name: string }): ApiRoute {
   const totalMinutes = Math.max(0, parseTime(r.plan.endTime) - parseTime(req.dayStart));
@@ -77,6 +111,7 @@ export function agentsToApiRoute(r: PipelineResult, req: ParsedRouteRequest, reg
     description: r.summary.overview,
     why: r.summary.whyThisRoute || planReason(r.plan),
     sunset: r.plan.sunset,
+    conditions: routeConditions(r),
     region: region.name,
     region_id: region.id,
     group_type: req.groupType,

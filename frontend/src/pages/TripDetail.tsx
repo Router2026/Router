@@ -12,6 +12,7 @@ import { api } from "../api";
 import XpToast from "../components/XpToast";
 import TripExportButtons from "../components/TripExportButtons";
 import TripCollabPanel from "../components/TripCollabPanel";
+import TripConditions from "../components/TripConditions";
 import { useAuth } from "../context/AuthContext";
 import { getSavedTrip, isTripSaved, refreshSavedTrip, removeSavedTrip, saveTripOffline } from "../utils/offlineTrips";
 import { toast } from "sonner";
@@ -200,6 +201,8 @@ export default function TripDetail() {
               )}
             </div>
           )}
+
+          {trip.conditions && <TripConditions conditions={trip.conditions} />}
 
           {/* Map */}
           {stopsWithCoords.length > 0 && (

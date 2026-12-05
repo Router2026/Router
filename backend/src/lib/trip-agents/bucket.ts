@@ -11,26 +11,11 @@ import { emptyUsage, israelToday, type AgentUsage } from "./llm";
 import { MAX_LEG_MINUTES, runPlannerAgent, type DayPlan, type PlannerDeps, type Slot } from "./planner-agent";
 import { planReason, stopReasons } from "./reasons";
 import { conditionsDetail, plannerDetail, summaryDetail, type StepListener } from "./progress";
+import { conditionHe, DROP_REASON_HE } from "./labels";
 import { fallbackSummary, runSummaryAgent, type SummaryDeps, type TripSummary } from "./summary-agent";
 import type { PoiCandidate } from "./types";
 
 export const SLOT_LABEL_HE: Record<Slot, string> = { morning: "בוקר", midday: "צהריים", afternoon: "אחר הצהריים", sunset: "שקיעה" };
-
-const DROP_REASON_HE: Record<string, string> = {
-  no_daylight: "לא נשאר מספיק אור יום למסלול הליכה",
-  day_full: "לא נכנס ביום עד החשכה",
-  too_many_stops: "יותר מדי עצירות ליום אחד",
-  second_hard_hike: "מסלול מאתגר שני באותו יום",
-  hiking_limit: "יותר מדי שעות הליכה ביום אחד",
-  too_far: "רחוק מדי מהעצירה הקודמת",
-  past_end_time: "לא נכנס עד שעת הסיום",
-};
-const CONDITION_HE: Record<string, string> = {
-  flash_flood_risk: "סכנת שיטפונות בנחל מדברי",
-  heavy_rain_streams: "גשם כבד בנחלים",
-  extreme_heat_hard_hike: "חום כבד במסלול מאתגר",
-  extreme_heat_exposed: "חום כבד במקום ללא צל",
-};
 
 export function bucketPoiToCandidate(p: BucketPoi): PoiCandidate {
   return {
@@ -122,7 +107,7 @@ export async function runBucketPipeline(pois: BucketPoi[], deps: BucketDeps = {}
   onStep("summary", "done", summaryDetail(summary));
 
   const warnings = [
-    ...conditions.rejected.map((r) => `${r.place.name} הוצא מהמסלול: ${r.notes.filter((n) => n.severity === "reject").map((n) => CONDITION_HE[n.code] ?? n.code).join(", ")}`),
+    ...conditions.rejected.map((r) => `${r.place.name} הוצא מהמסלול: ${r.notes.filter((n) => n.severity === "reject").map((n) => conditionHe(n.code)).join(", ")}`),
     ...plan.dropped.map((d) => `${d.place.name} לא נכנס למסלול: ${DROP_REASON_HE[d.reason] ?? d.reason}`),
     // The user picked the places, so a long leg stays in the plan, but say so.
     // (Not the first stop: its drive is from the user's start point, which is expected to be long.)

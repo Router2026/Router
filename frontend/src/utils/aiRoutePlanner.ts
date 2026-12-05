@@ -3,7 +3,7 @@
 
 import { ApiError } from '../api';
 
-export type RouteErrorKind = 'auth' | 'rate_limit' | 'no_locations' | 'input' | 'network' | 'server';
+export type RouteErrorKind = 'auth' | 'rate_limit' | 'no_locations' | 'weather' | 'input' | 'network' | 'server';
 
 export interface RouteErrorInfo {
   kind: RouteErrorKind;
@@ -34,8 +34,16 @@ export function describeRouteError(err: unknown): RouteErrorInfo {
       const wait = err.retryAfterSec ? ` בעוד ${minutesText(err.retryAfterSec)}` : ' מאוחר יותר';
       return { kind: 'rate_limit', message: `הגעת למכסת המסלולים לשעה. אפשר לנסות שוב${wait}`, canRetry: false };
     }
-    if (err.status === 404 && err.code === 'NO_LOCATIONS') {
+    // By code, not status: errors sent on the progress stream arrive with status 500.
+    if (err.code === 'NO_LOCATIONS') {
       return { kind: 'no_locations', message: 'לא מצאנו מספיק מקומות באזור הזה. נסו אזור או סגנון אחר', canRetry: false };
+    }
+    if (err.code === 'WEATHER_BLOCKED') {
+      return {
+        kind: 'weather',
+        message: err.message || 'בתאריך הזה מזג האוויר לא מאפשר לטייל בבטחה באזור. נסו תאריך אחר או אזור אחר',
+        canRetry: false,
+      };
     }
     if (err.status === 400) {
       // The backend already returns a short Hebrew message for validation errors.

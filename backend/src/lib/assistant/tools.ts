@@ -31,64 +31,52 @@ export interface ToolContext {
 
 export const TOOL_DEFINITIONS: ToolDefinition[] = [
   {
-    type: "function",
-    function: {
-      name: "search_places",
-      description:
-        "Search Router's database of Israeli nature/travel places. Write the query in Hebrew when possible " +
-        "(the content is Hebrew). Region names, 'accessible', 'shaded', 'water', 'challenging' in the query are understood.",
-      parameters: {
-        type: "object",
-        properties: {
-          query: { type: "string", description: "What to look for, e.g. 'חוף בכנרת' or 'מעיין מוצל ליד זכרון יעקב'" },
-          near_user: { type: "boolean", description: "Only places near the user's current location (requires known location)" },
-          radius_km: { type: "number", description: "Radius for near_user, 1-100 km. Default 25." },
-          limit: { type: "integer", description: "Max results, 1-10. Default 8." },
-        },
-        required: ["query"],
-        additionalProperties: false,
+    name: "search_places",
+    description:
+      "Search Router's database of Israeli nature/travel places. Write the query in Hebrew when possible " +
+      "(the content is Hebrew). Region names, 'accessible', 'shaded', 'water', 'challenging' in the query are understood.",
+    input_schema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "What to look for, e.g. 'חוף בכנרת' or 'מעיין מוצל ליד זכרון יעקב'" },
+        near_user: { type: "boolean", description: "Only places near the user's current location (requires known location)" },
+        radius_km: { type: "number", description: "Radius for near_user, 1-100 km. Default 25." },
+        limit: { type: "integer", description: "Max results, 1-10. Default 8." },
       },
+      required: ["query"],
+      additionalProperties: false,
     },
   },
   {
-    type: "function",
-    function: {
-      name: "show_places",
-      description:
-        "Display place cards to the user (photo, name, distance, 'add to route' button). Use after search_places " +
-        "with the 3-6 best ids, best first. The cards carry the details, so keep your text short.",
-      parameters: {
-        type: "object",
-        properties: { ids: { type: "array", items: { type: "integer" }, description: "Place ids, best first" } },
-        required: ["ids"],
-        additionalProperties: false,
-      },
+    name: "show_places",
+    description:
+      "Display place cards to the user (photo, name, distance, 'add to route' button). Use after search_places " +
+      "with the 3-6 best ids, best first. The cards carry the details, so keep your text short.",
+    input_schema: {
+      type: "object",
+      properties: { ids: { type: "array", items: { type: "integer" }, description: "Place ids, best first" } },
+      required: ["ids"],
+      additionalProperties: false,
     },
   },
   {
-    type: "function",
-    function: {
-      name: "add_to_route",
-      description: "Add a place to the user's route. Only when the user asks to add it. The id must come from search results or earlier shown places.",
-      parameters: {
-        type: "object",
-        properties: { id: { type: "integer" } },
-        required: ["id"],
-        additionalProperties: false,
-      },
+    name: "add_to_route",
+    description: "Add a place to the user's route. Only when the user asks to add it. The id must come from search results or earlier shown places.",
+    input_schema: {
+      type: "object",
+      properties: { id: { type: "integer" } },
+      required: ["id"],
+      additionalProperties: false,
     },
   },
   {
-    type: "function",
-    function: {
-      name: "remove_from_route",
-      description: "Remove a place from the user's route. Only when the user asks. The id must be in the current route.",
-      parameters: {
-        type: "object",
-        properties: { id: { type: "integer" } },
-        required: ["id"],
-        additionalProperties: false,
-      },
+    name: "remove_from_route",
+    description: "Remove a place from the user's route. Only when the user asks. The id must be in the current route.",
+    input_schema: {
+      type: "object",
+      properties: { id: { type: "integer" } },
+      required: ["id"],
+      additionalProperties: false,
     },
   },
 ];
@@ -118,19 +106,22 @@ function forModel(p: Place) {
   };
 }
 
-function parseArgs<T>(schema: z.ZodType<T>, raw: string): { ok: true; value: T } | { ok: false; error: string } {
-  let json: unknown;
-  try {
-    json = JSON.parse(raw || "{}");
-  } catch {
-    return { ok: false, error: "arguments are not valid JSON" };
+/** Tool input from the model (already parsed by the SDK), or a JSON string (tests, older callers). */
+function parseArgs<T>(schema: z.ZodType<T>, raw: unknown): { ok: true; value: T } | { ok: false; error: string } {
+  let json: unknown = raw ?? {};
+  if (typeof raw === "string") {
+    try {
+      json = JSON.parse(raw || "{}");
+    } catch {
+      return { ok: false, error: "arguments are not valid JSON" };
+    }
   }
   const r = schema.safeParse(json);
   return r.success ? { ok: true, value: r.data } : { ok: false, error: r.error.issues.map((i) => i.message).join("; ") };
 }
 
 /** Executes one tool call and returns the JSON-serializable result sent back to the model. */
-export async function executeTool(name: string, rawArgs: string, ctx: ToolContext, deps: ToolDeps): Promise<unknown> {
+export async function executeTool(name: string, rawArgs: unknown, ctx: ToolContext, deps: ToolDeps): Promise<unknown> {
   switch (name) {
     case "search_places": {
       const a = parseArgs(SearchArgs, rawArgs);

@@ -1,3 +1,4 @@
+import type { RouteConditions } from "@/lib/ai-route/http";
 import { rawDb } from "@/lib/db/raw-client";
 
 export interface RouteStop {
@@ -23,6 +24,8 @@ export interface Route {
   description?: string;
   /** How the trip agents built the day. */
   why?: string | null;
+  /** Weather and safety for the trip day (trip agents, migration 0024). */
+  conditions?: RouteConditions | null;
   region_id?: number;
   region?: string;
   user_id?: number;
@@ -148,6 +151,27 @@ const clip = (v: unknown, max: number): string | null =>
   typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null;
 
 /** One multi-row INSERT for all stops (avoids a round trip per stop). */
+/**
+ * The client sends conditions back when it saves a planned route, so rebuild the object from known
+ * fields with length limits instead of storing whatever JSON arrives. Returns a JSON string or null.
+ */
+export function cleanConditions(v: unknown): string | null {
+  if (!v || typeof v !== "object") return null;
+  const c = v as Record<string, unknown>;
+  const date = typeof c.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(c.date) ? c.date : null;
+  if (!date) return null;
+  const out: RouteConditions = {
+    date,
+    forecast_available: c.forecast_available === true,
+    note: clip(c.note, 500),
+    warnings: Array.isArray(c.warnings)
+      ? c.warnings.map((w) => clip(w, 300)).filter((w): w is string => w !== null).slice(0, 20)
+      : [],
+    safety: clip(c.safety, 500) ?? "",
+  };
+  return JSON.stringify(out);
+}
+
 async function insertStops(routeId: number, stops: RouteStop[]): Promise<void> {
   if (stops.length === 0) return;
   const COLS = 8;
@@ -175,8 +199,8 @@ async function insertStops(routeId: number, stops: RouteStop[]): Promise<void> {
 
 export async function createRoute(data: Partial<Route> & { user_id?: number }): Promise<Route> {
   const { rows } = await rawDb.query(
-    `INSERT INTO routes (name, description, region_id, total_duration_hours, difficulty, group_type, style, user_id, total_distance_km, why)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+    `INSERT INTO routes (name, description, region_id, total_duration_hours, difficulty, group_type, style, user_id, total_distance_km, why, conditions)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
     [
       data.name || "מסלול חדש",
       data.description || null,
@@ -191,6 +215,7 @@ export async function createRoute(data: Partial<Route> & { user_id?: number }): 
         ? Math.min(9999.99, Math.max(0, data.total_distance_km))
         : null,
       clip(data.why, 1000),
+      cleanConditions(data.conditions),
     ]
   );
   const routeId = rows[0].id as number;
