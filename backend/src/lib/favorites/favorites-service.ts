@@ -16,6 +16,10 @@ export interface FavoriteLocation {
   main_image?:  string;
   difficulty?:  string;
   average_rating?: number;
+  google_rating?: string | null;
+  google_rating_count?: number | null;
+  user_rating_avg?: string | null;
+  user_rating_count?: number;
 }
 
 export async function addFavorite(userId: number, locationId: number): Promise<FavoriteLocation> {
@@ -47,7 +51,8 @@ export async function removeFavorite(userId: number, locationId: number): Promis
 export async function getUserFavorites(userId: number): Promise<FavoriteLocation[]> {
   const { rows } = await rawDb.query<FavoriteLocation>(
     `SELECT f.*, l.name, l.category, r.name AS region_name,
-            l.latitude, l.longitude, l.main_image, l.difficulty, l.average_rating
+            l.latitude, l.longitude, l.main_image, l.difficulty, l.average_rating,
+            l.google_rating, l.google_rating_count, l.user_rating_avg, l.user_rating_count
      FROM favorites f
      JOIN locations l ON l.id = f.location_id
      LEFT JOIN regions r ON r.id = l.region_id

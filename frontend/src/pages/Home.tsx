@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Camera, Car, ChevronLeft, Droplets, Landmark, Leaf, Map as MapIcon,
-  MapPin, Megaphone, Mountain, Route, Star, Telescope, Users,
+  MapPin, Megaphone, Mountain, Route, Telescope, Users,
   type LucideIcon,
 } from 'lucide-react';
 import { REGION_ICONS } from '../utils/regionIcons';
@@ -10,6 +10,7 @@ import { type POI, type NearbyPOI } from '../api';
 import { useFeaturedLocations, useRegions, useNearbyUserLocations } from '../hooks/useLocations';
 import { useAuth } from '../context/AuthContext';
 import Disclaimer from '../components/Disclaimer';
+import RatingBadges from '../components/RatingBadges';
 import RecapReminder from '../components/RecapReminder';
 
 // Visual scale used across this page: cards 14px radius, chips 8px; titles 800, card titles 700.
@@ -92,17 +93,8 @@ function PlaceCard({ poi, badge, onClick }: Readonly<PlaceCardProps>) {
         )}
         {!img && <CategoryIcon category={poi.category} color={color} />}
         {badge && <div style={{ position: 'absolute', top: 8, right: 8, zIndex: 1 }}>{badge}</div>}
-        {poi.average_rating > 0 && (
-          <div style={{
-            position: 'absolute', bottom: 8, left: 8, zIndex: 1,
-            background: 'rgba(0,0,0,0.55)', borderRadius: R_CHIP, padding: '2px 6px',
-            fontSize: 11, color: '#fff', fontWeight: 600,
-            display: 'flex', alignItems: 'center', gap: 3,
-          }}>
-            <Star size={11} fill="#fbbf24" color="#fbbf24" aria-hidden="true" />
-            {poi.average_rating.toFixed(1)}
-          </div>
-        )}
+        <RatingBadges place={poi} tone="dark" size={12}
+          style={{ position: 'absolute', bottom: 8, left: 8, zIndex: 1, borderRadius: R_CHIP }} />
       </div>
       <div style={{ padding: '10px 12px 12px' }}>
         <div style={{

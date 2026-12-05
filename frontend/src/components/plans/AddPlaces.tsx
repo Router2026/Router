@@ -12,16 +12,17 @@ import { useFavorites } from '../../context/FavoritesContext';
 import { C, btn, card, chip, input, label, primaryBtn, showError } from './ui';
 import type { Act } from './types';
 import Glyph from '../Glyph';
+import { ratingFromRow, ratingText } from '../../utils/ratings';
 
 type Mode = 'browse' | 'search' | 'mine';
 const PAGE = 12;
 
 /** A place the user can add, from any of the three sources. */
-interface Option { id: number; name: string; region?: string | null; category?: string | null; image?: string | null; rating?: number | null }
+interface Option { id: number; name: string; region?: string | null; category?: string | null; image?: string | null; rating?: string | null }
 
 const fromPoi = (p: POI): Option => ({
   id: Number(p.id), name: p.name, region: p.region, category: p.category, image: p.thumbnail || p.main_image || p.images?.[0] || null,
-  rating: Number.isFinite(p.average_rating) ? p.average_rating : null,
+  rating: ratingText(p),
 });
 
 export default function AddPlaces({ state, act, busy }: Readonly<{ state: PlanState; act: Act; busy: string | null }>) {
@@ -141,7 +142,7 @@ function PlaceTile({ o, taken, busy, onAdd }: Readonly<{ o: Option; taken: boole
         <div style={{ padding: '7px 9px 0' }}>
           <div style={{ fontSize: 13, fontWeight: 800, color: C.ink, lineHeight: 1.3 }}>{o.name}</div>
           <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>
-            {[o.category, o.region, o.rating ? `★ ${o.rating.toFixed(1)}` : null].filter(Boolean).join(' · ')}
+            {[o.category, o.region, o.rating].filter(Boolean).join(' · ')}
           </div>
         </div>
       </a>
@@ -225,7 +226,7 @@ function Mine({ planId, onList, busy, act }: Readonly<{ planId: number; onList: 
     const inBucket = new Set(fromBucket.map(o => o.id));
     const fromFavs: Option[] = favorites
       .filter(f => !inBucket.has(f.location_id))
-      .map(f => ({ id: f.location_id, name: f.name ?? 'מקום', region: f.region_name, category: f.category, image: f.main_image ?? null, rating: f.average_rating ?? null }));
+      .map(f => ({ id: f.location_id, name: f.name ?? 'מקום', region: f.region_name, category: f.category, image: f.main_image ?? null, rating: ratingText(ratingFromRow(f as unknown as Record<string, unknown>)) }));
     return { fromBucket, fromFavs };
   }, [bucket, favorites]);
 

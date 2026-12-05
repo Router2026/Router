@@ -47,6 +47,7 @@ const RouteGenerator  = lazy(() => import('./pages/RouteGenerator'));
 const AdminPanel      = lazy(() => import('./pages/AdminPanel'));
 const AgentPlanner    = lazy(() => import('./pages/AgentPlanner'));
 const AdminPlaces     = lazy(() => import('./pages/AdminPlaces'));
+const AdminGoogleSync = lazy(() => import('./pages/AdminGoogleSync'));
 const ContributePOI   = lazy(() => import('./pages/ContributePOI'));
 const PublicTrips     = lazy(() => import('./pages/PublicTrips'));
 const PublicTripDetail = lazy(() => import('./pages/PublicTripDetail'));
@@ -178,6 +179,7 @@ function AppRoutes() {
         <Route path="/RouteGenerator" element={<RequireAuth><Wrap name="RouteGenerator"><RouteGenerator /></Wrap></RequireAuth>} />
         <Route path="/Admin" element={<RequireAuth><Wrap name="Admin"><AdminPanel /></Wrap></RequireAuth>} />
         <Route path="/Admin/places" element={<RequireAuth><Wrap name="AdminPlaces"><AdminPlaces /></Wrap></RequireAuth>} />
+        <Route path="/Admin/google" element={<RequireAuth><Wrap name="AdminGoogleSync"><AdminGoogleSync /></Wrap></RequireAuth>} />
         {/* Admin preview of the six trip agents (the page redirects non-admins). */}
         <Route path="/AgentPlanner" element={<RequireAuth><Wrap name="AgentPlanner"><AgentPlanner /></Wrap></RequireAuth>} />
         <Route path="/favorites" element={<RequireAuth><Wrap name="Favorites"><Favorites /></Wrap></RequireAuth>} />

@@ -9,6 +9,8 @@ import { useAuth } from '../context/AuthContext';
 import { useFavorites } from '../context/FavoritesContext';
 import FavoriteButton from '../components/FavoriteButton';
 import Glyph from '../components/Glyph';
+import RatingBadges from '../components/RatingBadges';
+import { ratingFromRow } from '../utils/ratings';
 
 const DIFF_COLOR: Record<string, string> = {
   'קל - משפחות': '#16a34a', 'קל': '#16a34a',
@@ -128,11 +130,7 @@ export default function Favorites() {
                     </span>
                   )}
                 </div>
-                {fav.average_rating != null && !Number.isNaN(Number(fav.average_rating)) && (
-                  <div style={{ fontSize: 12, color: '#f59e0b', marginTop: 3 }}>
-                    ★ {Number(fav.average_rating).toFixed(1)}
-                  </div>
-                )}
+                <RatingBadges place={ratingFromRow(fav as unknown as Record<string, unknown>)} size={12} style={{ marginTop: 3 }} />
               </div>
 
               {/* Heart button */}

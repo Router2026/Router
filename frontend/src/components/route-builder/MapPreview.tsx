@@ -1,10 +1,11 @@
 // Build-it-yourself, map view: the tapped place's details in a card over the map — photos, rating,
 // facts, a short description — with add / remove and a link to the full page.
 
-import { Accessibility, Check, ChevronLeft, Clock, Droplets, MapPin, Plus, Star, Trees, X } from 'lucide-react';
+import { Accessibility, Check, ChevronLeft, Clock, Droplets, MapPin, Plus, Trees, X } from 'lucide-react';
 import type { POI } from '../../api';
 import { useLocation } from '../../hooks/useLocations';
 import { C } from './ui';
+import RatingBadges from '../RatingBadges';
 
 export default function MapPreview({ place: listed, n, onToggle, onOpen, onClose }: Readonly<{
   place: POI;
@@ -60,11 +61,7 @@ export default function MapPreview({ place: listed, n, onToggle, onOpen, onClose
       <div style={{ padding: '10px 12px 12px' }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
           <div style={{ fontSize: 16, fontWeight: 800, color: C.ink, lineHeight: 1.25 }}>{place.name}</div>
-          {place.average_rating > 0 && (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 13, fontWeight: 800, color: '#d97706', flexShrink: 0 }}>
-              <Star size={13} fill="#fbbf24" color="#fbbf24" aria-hidden="true" />{place.average_rating.toFixed(1)}
-            </span>
-          )}
+          <RatingBadges place={place} size={12} style={{ flexShrink: 0 }} />
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 3, fontSize: 12, color: C.muted }}>
           <span>{[place.category, place.difficulty].filter(Boolean).join(' · ')}</span>

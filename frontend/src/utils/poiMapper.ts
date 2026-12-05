@@ -1,4 +1,5 @@
 import type { POI } from '../api';
+import { ratingFromRow } from './ratings';
 
 /**
  * Maps a slim location row from the backend (/api/locations, /api/locations/search,
@@ -22,7 +23,8 @@ export function mapRawToPoi(raw: Record<string, unknown>): POI {
     has_shade: raw.has_shade,
     accessible: raw.accessible,
     is_featured: raw.is_featured,
-    average_rating: raw.average_rating ?? 4,
+    average_rating: Number(raw.average_rating) || 0,
+    ...ratingFromRow(raw),
     photo_credit: raw.photo_credit,
     uploaded_by: raw.uploaded_by,
     distance_meters: raw.distance_meters,

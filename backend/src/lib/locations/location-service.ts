@@ -32,7 +32,20 @@ export interface Location {
   has_shade?: boolean;
   accessible?: boolean;
   is_featured?: boolean;
+  /** Ranking score (seeded / admin-set). 0 = none. For display use google_* and user_* below. */
   average_rating: number;
+  /** Google's rating — admin Google refresh (migration 0025). Show with Google attribution. */
+  google_rating?: number | null;
+  google_rating_count?: number | null;
+  google_maps_uri?: string;
+  /** Router users' rating, kept in step with reviews by a DB trigger (migration 0025). */
+  user_rating?: number | null;
+  user_rating_count?: number;
+  /** Detail only (getLocationById): from the Google refresh. */
+  google_website?: string;
+  google_phone?: string;
+  /** Google's weekday lines in Hebrew, e.g. "יום ראשון: 8:00–16:00". */
+  google_opening_hours?: string[];
   photo_credit?: string;
   uploaded_by?: string;
   /** 'wikipedia' → show attribution linking description_source_url (CC BY-SA). See migration 0011. */
@@ -87,6 +100,29 @@ export interface LocationMeta {
 
 // ── Row mappers ───────────────────────────────────────────────────────────────
 
+const numOrNull = (v: unknown): number | null => {
+  if (v == null) return null;
+  const n = typeof v === "number" ? v : Number.parseFloat(String(v));
+  return Number.isFinite(n) ? n : null;
+};
+
+/** Google and Router-user rating fields, shared by the list and detail mappers. */
+function ratingFields(row: Record<string, unknown>) {
+  return {
+    average_rating: numOrNull(row.average_rating) ?? 0,
+    google_rating: numOrNull(row.google_rating),
+    google_rating_count: numOrNull(row.google_rating_count),
+    google_maps_uri: (row.google_maps_uri as string) || undefined,
+    user_rating: numOrNull(row.user_rating_avg),
+    user_rating_count: numOrNull(row.user_rating_count) ?? 0,
+  };
+}
+
+function openingHoursLines(v: unknown): string[] | undefined {
+  const lines = (v as { weekdayDescriptions?: unknown } | null)?.weekdayDescriptions;
+  return Array.isArray(lines) && lines.every(l => typeof l === "string") ? lines : undefined;
+}
+
 /**
  * Maps a full DB row (all columns) → Location.
  * Used by getLocationById, upsertLocation, updateLocation, deleteLocation.
@@ -114,7 +150,10 @@ function rowToLocation(row: Record<string, unknown>): Location {
     has_shade: row.has_shade as boolean | undefined,
     accessible: row.accessible as boolean | undefined,
     is_featured: row.is_featured as boolean | undefined,
-    average_rating: Number.parseFloat(row.average_rating as string) || 4,
+    ...ratingFields(row),
+    google_website: (row.google_website as string) || undefined,
+    google_phone: (row.google_phone as string) || undefined,
+    google_opening_hours: openingHoursLines(row.google_opening_hours),
     photo_credit: (row.photo_credit as string) || undefined,
     uploaded_by: (row.uploaded_by as string) || undefined,
     description_source: (row.description_source as Location["description_source"]) || undefined,
@@ -150,7 +189,7 @@ export function rowToLocationSlim(row: Record<string, unknown>): Location {
     has_shade: row.has_shade as boolean | undefined,
     accessible: row.accessible as boolean | undefined,
     is_featured: row.is_featured as boolean | undefined,
-    average_rating: Number.parseFloat(row.average_rating as string) || 4,
+    ...ratingFields(row),
     photo_credit: (row.photo_credit as string) || undefined,
     uploaded_by: (row.uploaded_by as string) || undefined,
     created_at: new Date(0),               // not needed in list view
@@ -168,6 +207,8 @@ export const LIST_COLUMNS = `
   l.difficulty, l.duration_minutes,
   l.has_water, l.water_seasonal, l.has_shade, l.accessible, l.is_featured,
   l.average_rating,
+  l.google_rating, l.google_rating_count, l.google_maps_uri,
+  l.user_rating_avg, l.user_rating_count,
   l.photo_credit, l.uploaded_by,
   l.region_id,
   r.name AS region_name
@@ -262,7 +303,8 @@ export async function getLocations(query: LocationQuery): Promise<LocationWithDi
   const hasCoords = query.user_lat !== undefined && query.user_lng !== undefined;
 
   let distanceSelect = "";
-  let orderBy = "ORDER BY l.average_rating DESC, l.name";
+  // l.id last: a total order, so offset pages never repeat or skip rows with equal rating and name
+  let orderBy = "ORDER BY l.average_rating DESC NULLS LAST, l.name, l.id";
 
   if (hasCoords) {
     params.push(query.user_lng!);   // MakePoint(lng, lat)
@@ -448,7 +490,7 @@ export async function getFeaturedLocations(limit: number = 10): Promise<Location
        FROM   locations l
        LEFT   JOIN regions r ON l.region_id = r.id
        WHERE  l.is_featured = TRUE
-       ORDER  BY l.average_rating DESC, l.name
+       ORDER  BY l.average_rating DESC NULLS LAST, l.name
        LIMIT  $1`,
       [limit]
     ));
@@ -459,7 +501,7 @@ export async function getFeaturedLocations(limit: number = 10): Promise<Location
         `SELECT ${LIST_COLUMNS}
          FROM   locations l
          LEFT   JOIN regions r ON l.region_id = r.id
-         ORDER  BY l.average_rating DESC, l.name
+         ORDER  BY l.average_rating DESC NULLS LAST, l.name
          LIMIT  $1`,
         [limit]
       ));
@@ -526,7 +568,7 @@ export async function getLocationsInBounds(bounds: MapBounds): Promise<Location[
      FROM locations l
      LEFT JOIN regions r ON l.region_id = r.id
      WHERE ST_Within(l.geom::geometry, ST_MakeEnvelope($1, $2, $3, $4, 4326))
-     ORDER BY l.average_rating DESC
+     ORDER BY l.average_rating DESC NULLS LAST
      LIMIT 500`,
     [west, south, east, north]
   );

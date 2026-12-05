@@ -5,6 +5,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, type POI } from '../api';
+import RatingBadges from './RatingBadges';
+import { hasAnyRating } from '../utils/ratings';
 import { fromMinutes, toMinutes } from '../utils/routeSchedule';
 
 export interface PopupStop {
@@ -70,7 +72,7 @@ export default function StopPopup({ stop, index }: Readonly<{ stop: PopupStop; i
         <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 8 }}>
           {time && <bdi dir="ltr" style={{ ...pill, background: C.soft, color: C.accent, fontVariantNumeric: 'tabular-nums' }}>{time}</bdi>}
           {poi?.difficulty && <span style={pill}>{poi.difficulty}</span>}
-          {poi && Number.isFinite(poi.average_rating) && poi.average_rating > 0 && <span style={pill}>★ {poi.average_rating.toFixed(1)}</span>}
+          {poi && hasAnyRating(poi) && <span style={pill}><RatingBadges place={poi} size={11} /></span>}
           {features.map(f => <span key={f} style={pill}>{f}</span>)}
         </div>
 

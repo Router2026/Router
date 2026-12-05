@@ -38,6 +38,7 @@ import { useGuestLock } from '../components/LockedFeature';
 import { useTripBucket } from '../context/TripBucketContext';
 import TripBucketSheet from '../components/TripBucketSheet';
 import TripBucketFab from '../components/TripBucketFab';
+import RatingBadges, { GooglePlaceInfo, GoogleRatingBlock } from '../components/RatingBadges';
 import FavoriteButton from '../components/FavoriteButton';
 import UploadPhotoButton from '../components/UploadPhotoButton';
 import XpToast from '../components/XpToast';
@@ -353,8 +354,14 @@ function StarRating({
             </button>
           ))}
         </div>
-        <span style={{ fontWeight: 800, color: '#1a2e2a', fontSize: 18 }}>{displayRating.toFixed(1)}</span>
-        <span style={{ fontSize: 12, color: '#94a3b8' }}>({ratingCount} דירוגים)</span>
+        {ratingCount > 0 ? (
+          <>
+            <span style={{ fontWeight: 800, color: '#1a2e2a', fontSize: 18 }}>{displayRating.toFixed(1)}</span>
+            <span style={{ fontSize: 12, color: '#94a3b8' }}>({ratingCount} {ratingCount === 1 ? 'דירוג' : 'דירוגים'})</span>
+          </>
+        ) : (
+          <span style={{ fontSize: 12, color: '#94a3b8' }}>אין דירוגים עדיין</span>
+        )}
       </div>
       {justRated && <div style={{ fontSize: 12, color: '#0d9e6e', fontWeight: 700 }}>✓ הדירוג שלך נשמר!</div>}
       {!isLoggedIn && <div style={{ fontSize: 11, color: '#94a3b8' }}>התחבר כדי לדרג את המקום</div>}
@@ -538,7 +545,7 @@ function NearbyPlaces({ locationId, onPrefetch }: { locationId: number; onPrefet
               <div style={{ fontSize: 12, fontWeight: 800, color: '#1a2e2a', marginBottom: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontFamily: 'Heebo' }}>{place.name}</div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 600 }}>{place.category}</span>
-                <span style={{ fontSize: 11, color: '#f59e0b', fontWeight: 700 }}>★ {place.average_rating.toFixed(1)}</span>
+                <RatingBadges place={place} size={11} />
               </div>
             </div>
           </button>
@@ -831,10 +838,18 @@ export default function POIDetail() {
         <div style={{ maxWidth: 600, margin: '0 auto', padding: '0 16px', marginTop: -20, position: 'relative', zIndex: 20, paddingBottom: 100 }}>
           {/* Info card */}
           <div style={{ background: '#fff', borderRadius: 16, boxShadow: '0 8px 32px rgba(0,0,0,0.08)', padding: '24px 20px', marginBottom: 16 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16, direction: 'rtl' }}>
+            <div style={{ marginBottom: 16, direction: 'rtl' }}>
               <span style={{ background: '#f0fdf8', color: '#0d9e6e', borderRadius: 10, padding: '6px 14px', fontSize: 13, fontWeight: 800 }}>{poi.category}</span>
-              <StarRating locationId={poiIdNum} initialSummary={ratingSummary} isLoggedIn={isLoggedIn} />
             </div>
+            {/* Two ratings, kept apart: Google's and Router users' (the stars a user can set) */}
+            <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start', marginBottom: 16, direction: 'rtl' }}>
+              <div>
+                <div style={{ fontSize: 11, color: '#94a3b8', fontWeight: 700, marginBottom: 2 }}>דירוג משתמשי Router</div>
+                <StarRating locationId={poiIdNum} initialSummary={ratingSummary} isLoggedIn={isLoggedIn} />
+              </div>
+              <GoogleRatingBlock place={poi} />
+            </div>
+            <GooglePlaceInfo place={poi} />
             <p style={{ fontSize: 15, color: '#475569', lineHeight: 1.8, textAlign: 'right', marginBottom: poi.description_source === 'wikipedia' ? 6 : 24 }}>{poi.description}</p>
             {poi.description_source === 'wikipedia' && poi.description_source_url && (
               // CC BY-SA 4.0 requires attribution with a link to the source and the license.
