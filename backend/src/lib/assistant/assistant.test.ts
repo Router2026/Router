@@ -5,7 +5,7 @@ vi.mock('@/lib/db/raw-client', () => ({ rawDb: { query: vi.fn() } }))
 import { executeTool, type ToolContext, type ToolDeps } from './tools'
 import { runAssistant, buildSystemPrompt, detectUnsupportedTopics, MAX_MODEL_CALLS, type AgentDeps } from './agent'
 import { AssistantRequestSchema, type Place } from './types'
-import type { ChatModel, ModelTurn } from './model'
+import type { ChatModel, ChatRequest, ModelTurn } from './model'
 
 function place(id: number, name: string, extra: Partial<Place> = {}): Place {
   return {
@@ -99,20 +99,34 @@ describe('executeTool', () => {
   })
 })
 
-/** Model that replays scripted turns and records what it was sent. */
-function scripted(turns: ModelTurn[]): ChatModel & { calls: unknown[][] } {
-  const calls: unknown[][] = []
+type Turn = Omit<ModelTurn, 'content'>
+
+/** Model that replays scripted turns (as Anthropic content blocks) and records what it was sent. */
+function scripted(turns: Turn[]): ChatModel & { calls: ChatRequest[] } {
+  const calls: ChatRequest[] = []
   let i = 0
   return {
     name: 'fake',
     calls,
-    complete: vi.fn(async (messages) => {
-      calls.push(structuredClone(messages))
-      return turns[Math.min(i++, turns.length - 1)]
+    complete: vi.fn(async (req: ChatRequest) => {
+      calls.push(structuredClone(req))
+      const t = turns[Math.min(i++, turns.length - 1)]
+      const content: ModelTurn['content'] = [
+        ...(t.text ? [{ type: 'text' as const, text: t.text }] : []),
+        ...t.toolCalls.map((c) => ({ type: 'tool_use' as const, id: c.id, name: c.name, input: c.input })),
+      ]
+      return { ...t, content }
     }),
   }
 }
-const call = (id: string, name: string, args: object) => ({ id, name, arguments: JSON.stringify(args) })
+const call = (id: string, name: string, args: object) => ({ id, name, input: args })
+
+/** tool_result blocks sent back to the model in a request. */
+function toolResults(req: ChatRequest): { tool_use_id: string; content: string; is_error?: boolean }[] {
+  return req.messages.flatMap((m) =>
+    Array.isArray(m.content) ? (m.content as { type: string }[]).filter((b) => b.type === 'tool_result') as never[] : [],
+  )
+}
 
 describe('runAssistant', () => {
   const base = { messages: [{ role: 'user' as const, content: 'חוף בכנרת' }], route: [] }
@@ -128,9 +142,10 @@ describe('runAssistant', () => {
     expect(out.places.map((p) => p.id)).toEqual([2, 1])
     expect(out.actions).toEqual([])
     expect(out.meta).toEqual({ model: 'fake', toolCalls: 2, modelCalls: 3, inputTokens: 0, outputTokens: 0 })
-    // tool results are fed back to the model
-    const last = model.calls[2] as { role: string; content: string }[]
-    expect(last.filter((m) => m.role === 'tool')).toHaveLength(2)
+    // tool results are fed back to the model, after the assistant turn that asked for them
+    const last = model.calls[2]
+    expect(toolResults(last).map((r) => r.tool_use_id)).toEqual(['a', 'b'])
+    expect(last.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user'])
   })
 
   it('replace flow: remove then add, using a place shown in an earlier turn', async () => {
@@ -151,8 +166,10 @@ describe('runAssistant', () => {
     )
     expect(out.actions).toEqual([{ type: 'remove', id: 3, name: 'עין צור' }, { type: 'add', place: DB[4] }])
     // earlier shown places are visible to the model as a compact note
-    const sent = model.calls[0] as { role: string; content: string }[]
+    const sent = model.calls[0].messages
     expect(sent.find((m) => m.role === 'assistant')!.content).toContain('[places shown: [3] עין צור, [4] חוף דור]')
+    // both tool results go back in one user message
+    expect(toolResults(model.calls[1]).map((r) => r.tool_use_id)).toEqual(['a', 'b'])
   })
 
   it('stops after MAX_MODEL_CALLS and returns a fallback reply', async () => {
@@ -171,8 +188,31 @@ describe('runAssistant', () => {
     ])
     const out = await runAssistant(base, { ...d, model } as AgentDeps)
     expect(out.reply).toBe('יש לי תקלה זמנית בחיפוש.')
-    const toolMsg = (model.calls[1] as { role: string; content: string }[]).find((m) => m.role === 'tool')!
-    expect(toolMsg.content).toContain('tool failed')
+    const [result] = toolResults(model.calls[1])
+    expect(result.content).toContain('tool failed')
+    expect(result.is_error).toBe(true)
+  })
+})
+
+describe('history', () => {
+  it('drops empty and leading assistant messages, which the API rejects', async () => {
+    const model = scripted([{ text: 'ok', toolCalls: [] }])
+    await runAssistant(
+      {
+        messages: [
+          { role: 'assistant', content: 'שלום! איך אפשר לעזור?' },
+          { role: 'user', content: 'חוף בכנרת' },
+          { role: 'assistant', content: '' },
+          { role: 'user', content: 'ומעיין?' },
+        ],
+        route: [],
+      },
+      { ...deps(), model } as AgentDeps,
+    )
+    expect(model.calls[0].messages).toEqual([
+      { role: 'user', content: 'חוף בכנרת' },
+      { role: 'user', content: 'ומעיין?' },
+    ])
   })
 })
 
@@ -185,19 +225,17 @@ describe('unsupported topics', () => {
     expect(detectUnsupportedTopics('a dogged hike')).toEqual([]) // word boundary
   })
 
-  it('adds a per-turn system notice for the latest message only', async () => {
+  it('adds a per-turn notice to the system prompt for the latest message only', async () => {
     const model = scripted([{ text: 'אין לי מידע על התאמה לכלבים.', toolCalls: [] }])
     await runAssistant({ messages: [{ role: 'user', content: 'מסלול לכלבים' }], route: [] }, { ...deps(), model } as AgentDeps)
-    const sent = model.calls[0] as { role: string; content: string }[]
-    expect(sent.at(-1)).toMatchObject({ role: 'system', content: expect.stringContaining('dog / pet friendliness') })
+    expect(model.calls[0].system).toContain('asks about: dog / pet friendliness')
 
     const model2 = scripted([{ text: 'ok', toolCalls: [] }])
     await runAssistant(
       { messages: [{ role: 'user', content: 'מסלול לכלבים' }, { role: 'assistant', content: 'אין לי מידע' }, { role: 'user', content: 'אז חוף בכנרת' }], route: [] },
       { ...deps(), model: model2 } as AgentDeps,
     )
-    const sent2 = model2.calls[0] as { role: string; content: string }[]
-    expect(sent2.filter((m) => m.role === 'system')).toHaveLength(1)
+    expect(model2.calls[0].system).not.toContain('asks about')
   })
 })
 

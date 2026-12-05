@@ -2,7 +2,8 @@ import { rawDb } from "@/lib/db/raw-client";
 import { LIST_COLUMNS, rowToLocationSlim } from "@/lib/locations/location-service";
 import { sanitizeForPrompt } from "@/lib/ai-route/text";
 import { searchLocations } from "@/lib/search/search";
-import { OpenAIChatModel, type ChatMessage, type ChatModel } from "./model";
+import type Anthropic from "@anthropic-ai/sdk";
+import { AnthropicChatModel, type ChatMessage, type ChatModel } from "./model";
 import { TOOL_DEFINITIONS, executeTool, type ToolContext, type ToolDeps } from "./tools";
 import { MAX_HISTORY_MESSAGES, type AssistantRequest, type AssistantResponse, type Place } from "./types";
 
@@ -44,8 +45,8 @@ export function buildSystemPrompt(ctx: Pick<ToolContext, "route" | "userLocation
 }
 
 /**
- * Topics the place data cannot answer. A prompt rule alone wasn't reliable: in the eval,
- * gpt-5.4-mini answered "trails that suit dogs" 3/3 times. A per-turn notice fixes that.
+ * Topics the place data cannot answer. A prompt rule alone wasn't reliable (an earlier model
+ * answered "trails that suit dogs" 3/3 times in the eval), so a per-turn notice is added.
  */
 const UNSUPPORTED_TOPICS: { label: string; re: RegExp }[] = [
   { label: "dog / pet friendliness", re: /(כלב|כלבים|כלבה|חיית מחמד|חיות מחמד|\bdogs?\b|\bpets?\b|\bpuppy\b)/iu },
@@ -57,15 +58,34 @@ export function detectUnsupportedTopics(text: string): string[] {
   return UNSUPPORTED_TOPICS.filter((t) => t.re.test(text)).map((t) => t.label);
 }
 
-/** Maps client history to model messages; earlier shown places become a compact note on that message. */
+/** The notice for the latest message, appended to the system prompt for this turn only. */
+export function unsupportedNotice(topics: string[]): string {
+  return (
+    `The user's latest message asks about: ${topics.join(", ")}. Router's data has NO information about this. ` +
+    "Your reply MUST start by saying clearly that you don't have this information (in the user's language). " +
+    "Do not claim or imply that any place suits this. You may then offer alternatives you can support (area, shade, water, accessibility)."
+  );
+}
+
+/**
+ * Maps client history to model messages; earlier shown places become a compact note on that message.
+ * The API needs the first message to be the user's and rejects empty text, so leading assistant
+ * messages and empty ones are dropped.
+ */
 function historyToMessages(messages: AssistantRequest["messages"]): ChatMessage[] {
-  return messages.slice(-MAX_HISTORY_MESSAGES).map((m) => {
-    if (m.role === "user") return { role: "user", content: m.content };
+  const out: ChatMessage[] = [];
+  for (const m of messages.slice(-MAX_HISTORY_MESSAGES)) {
+    if (m.role === "user") {
+      out.push({ role: "user", content: m.content });
+      continue;
+    }
     const shown = m.places?.length
       ? `\n[places shown: ${m.places.map((p) => `[${p.id}] ${sanitizeForPrompt(p.name, 120)}`).join(", ")}]`
       : "";
-    return { role: "assistant", content: (m.content || "") + shown };
-  });
+    const content = ((m.content || "") + shown).trim();
+    if (content && out.length) out.push({ role: "assistant", content });
+  }
+  return out;
 }
 
 async function lookupPlaces(ids: number[], near: { lat: number; lng: number } | null): Promise<Place[]> {
@@ -98,7 +118,7 @@ export interface AgentDeps extends ToolDeps {
 
 let defaultDeps: AgentDeps | null = null;
 export function getDefaultAgentDeps(): AgentDeps {
-  defaultDeps ??= { model: new OpenAIChatModel(), search: (i) => searchLocations(i), lookup: lookupPlaces };
+  defaultDeps ??= { model: new AnthropicChatModel(), search: (i) => searchLocations(i), lookup: lookupPlaces };
   return defaultDeps;
 }
 
@@ -115,21 +135,9 @@ export async function runAssistant(req: AssistantRequest, deps: AgentDeps = getD
     actions: [],
   };
 
-  const messages: ChatMessage[] = [
-    { role: "system", content: buildSystemPrompt(ctx) },
-    ...historyToMessages(req.messages),
-  ];
-
+  const messages = historyToMessages(req.messages);
   const unsupported = detectUnsupportedTopics(req.messages[req.messages.length - 1].content);
-  if (unsupported.length) {
-    messages.push({
-      role: "system",
-      content:
-        `The user's latest message asks about: ${unsupported.join(", ")}. Router's data has NO information about this. ` +
-        "Your reply MUST start by saying clearly that you don't have this information (in the user's language). " +
-        "Do not claim or imply that any place suits this. You may then offer alternatives you can support (area, shade, water, accessibility).",
-    });
-  }
+  const system = [buildSystemPrompt(ctx), ...(unsupported.length ? ["", unsupportedNotice(unsupported)] : [])].join("\n");
 
   let reply: string | null = null;
   let toolCalls = 0;
@@ -138,7 +146,7 @@ export async function runAssistant(req: AssistantRequest, deps: AgentDeps = getD
   let outputTokens = 0;
 
   while (modelCalls < MAX_MODEL_CALLS) {
-    const turn = await deps.model.complete(messages, TOOL_DEFINITIONS, { timeoutMs: MODEL_TIMEOUT_MS });
+    const turn = await deps.model.complete({ system, messages, tools: TOOL_DEFINITIONS }, { timeoutMs: MODEL_TIMEOUT_MS });
     modelCalls++;
     inputTokens += turn.usage?.inputTokens ?? 0;
     outputTokens += turn.usage?.outputTokens ?? 0;
@@ -148,22 +156,22 @@ export async function runAssistant(req: AssistantRequest, deps: AgentDeps = getD
       break;
     }
 
-    messages.push({
-      role: "assistant",
-      content: turn.text ?? null,
-      tool_calls: turn.toolCalls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: c.arguments } })),
-    });
+    messages.push({ role: "assistant", content: turn.content });
+    // Tools run in order (an add can depend on a remove before it); all results go back in one message.
+    const results: Anthropic.ToolResultBlockParam[] = [];
     for (const call of turn.toolCalls) {
       toolCalls++;
       let result: unknown;
       try {
-        result = await executeTool(call.name, call.arguments, ctx, deps);
+        result = await executeTool(call.name, call.input, ctx, deps);
       } catch (err) {
         console.error(`[assistant] tool ${call.name} failed`, err);
         result = { error: "tool failed, try again or continue without it" };
       }
-      messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+      const isError = typeof result === "object" && result !== null && "error" in result;
+      results.push({ type: "tool_result", tool_use_id: call.id, content: JSON.stringify(result), ...(isError ? { is_error: true } : {}) });
     }
+    messages.push({ role: "user", content: results });
   }
 
   console.info(
