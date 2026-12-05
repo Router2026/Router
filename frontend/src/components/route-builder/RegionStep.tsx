@@ -1,15 +1,14 @@
 // Build-it-yourself, step 1: where you start from (optional) and which region.
 
-import type { Region } from '../../api';
-import { MapPin } from 'lucide-react';
-import Glyph from '../Glyph';
+import type { POI, Region } from '../../api';
+import { Backpack, ChevronLeft, LocateFixed, MapPin } from 'lucide-react';
 import IconText from '../IconText';
 import { REGION_ICONS } from '../../utils/regionIcons';
 
 const C = { ink: '#1a2e2a', muted: '#64748b', faint: '#94a3b8', line: '#e2e8f0', accent: '#0d9e6e', soft: '#f0fdf8', blue: '#2563eb' };
 
 export default function RegionStep({
-  regions, hasStart, geoLoading, geoError, loadingRegionId, onLocate, onClearStart, onSelect,
+  regions, hasStart, geoLoading, geoError, loadingRegionId, onLocate, onClearStart, onSelect, picked, pickedRegion,
 }: Readonly<{
   regions: Region[];
   hasStart: boolean;
@@ -19,9 +18,32 @@ export default function RegionStep({
   onLocate: () => void;
   onClearStart: () => void;
   onSelect: (r: Region) => void;
+  /** Places already in the trip bucket, and the region most of them are in. */
+  picked: POI[];
+  pickedRegion: Region | null;
 }>) {
   return (
     <>
+      {picked.length > 0 && (
+        <div style={{ background: C.soft, border: '1.5px solid #bbf7d0', borderRadius: 16, padding: '14px 16px', marginBottom: 18 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ width: 38, height: 38, borderRadius: 12, background: C.accent, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <Backpack size={19} color="#fff" aria-hidden="true" />
+            </span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 14, fontWeight: 800, color: C.ink }}>בסל שלכם כבר יש {picked.length} מקומות</div>
+              <div style={{ fontSize: 12, color: C.muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{picked.map(p => p.name).join(' · ')}</div>
+            </div>
+          </div>
+          {pickedRegion && (
+            <button type="button" onClick={() => onSelect(pickedRegion)} disabled={loadingRegionId !== null}
+              style={{ marginTop: 12, width: '100%', padding: '10px 14px', border: 'none', borderRadius: 12, background: C.accent, color: '#fff', fontSize: 14, fontWeight: 800, cursor: loadingRegionId !== null ? 'default' : 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+              {loadingRegionId === pickedRegion.id ? 'טוען...' : <>להמשיך ב{pickedRegion.name} <ChevronLeft size={16} aria-hidden="true" /></>}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Start point */}
       <div style={{ background: '#fff', borderRadius: 16, padding: '16px 18px', marginBottom: 18, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
         <div style={{ fontSize: 15, fontWeight: 800, color: C.ink }}>מאיפה יוצאים?</div>
@@ -38,7 +60,7 @@ export default function RegionStep({
             style={{ width: '100%', padding: '11px 14px', border: `2px solid ${C.accent}`, borderRadius: 14, background: C.soft, color: C.accent, fontSize: 14, fontWeight: 800, cursor: geoLoading ? 'default' : 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: geoLoading ? 0.7 : 1 }}>
             {geoLoading
               ? <span aria-hidden="true" style={{ width: 14, height: 14, border: '2px solid #d1fae5', borderTopColor: C.accent, borderRadius: '50%', display: 'inline-block', animation: 'spin 0.7s linear infinite' }} />
-              : <span aria-hidden="true"><Glyph e="📡" /></span>}
+              : <LocateFixed size={17} aria-hidden="true" />}
             {geoLoading ? 'מאתר מיקום...' : 'השתמשו במיקום הנוכחי שלי'}
           </button>
         )}

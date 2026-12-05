@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import RouteMap from './RouteMap';
 import { googleMapsRouteUrl, type Schedule } from '../utils/routeSchedule';
-import Glyph from './Glyph';
+import { Car, Compass, Lightbulb, MapPin, Pencil, Sparkles, X } from 'lucide-react';
 
 export const TRIP_TYPES = [['יחיד', 'יחיד'], ['זוג', 'זוג'], ['משפחה', 'משפחה'], ['חברים', 'חברים']] as const;
 export const TRIP_STYLES = ['טבע', 'היסטוריה', 'מים', 'נוף', 'מסלולים', 'חופים', 'גיאולוגיה', 'יין ואוכל'] as const;
@@ -62,12 +62,12 @@ export default function RouteReview({
       {/* Title + where it came from */}
       <div style={{ ...card, paddingBottom: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-          <span style={{ fontSize: 11, fontWeight: 800, borderRadius: 999, padding: '3px 10px', background: schedule.planned ? C.soft : '#f1f5f9', color: schedule.planned ? C.deep : C.muted }}>
-            {schedule.planned ? '🤖 תוכנן ע״י הסוכנים' : 'מסלול שבנית · זמנים משוערים'}
+          <span style={{ fontSize: 11, fontWeight: 800, borderRadius: 999, padding: '3px 10px', background: schedule.planned ? C.soft : '#f1f5f9', color: schedule.planned ? C.deep : C.muted, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            {schedule.planned ? <><Sparkles size={12} aria-hidden="true" /> תוכנן ע״י הסוכנים</> : <><MapPin size={12} aria-hidden="true" /> מסלול שבנית · זמנים משוערים</>}
           </span>
           {onEdit && (
-            <button type="button" onClick={onEdit} style={{ background: 'none', border: 'none', color: C.accent, fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
-              ערוך עצירות
+            <button type="button" onClick={onEdit} style={{ background: 'none', border: 'none', color: C.accent, fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <Pencil size={13} aria-hidden="true" /> ערוך עצירות
             </button>
           )}
         </div>
@@ -134,7 +134,7 @@ export default function RouteReview({
             return (
               <li key={s.poi.id}>
                 {(i > 0 || start) && s.driveMinutesFromPrev > 0 && (
-                  <div style={{ fontSize: 12, color: C.faint, padding: '4px 30px 6px 0' }}><Glyph e="🚗" /> {s.driveMinutesFromPrev} דק' נסיעה</div>
+                  <div style={{ fontSize: 12, color: C.faint, padding: '4px 30px 6px 0', display: 'flex', alignItems: 'center', gap: 5 }}><Car size={13} aria-hidden="true" /> {s.driveMinutesFromPrev} דק' נסיעה</div>
                 )}
                 <div role="button" tabIndex={0} onClick={() => setActiveId(s.poi.id)} onKeyDown={e => { if (e.key === 'Enter') setActiveId(s.poi.id); }}
                   style={{ display: 'flex', gap: 12, padding: 10, borderRadius: 14, cursor: 'pointer', background: active ? C.soft : 'transparent', outline: active ? `2px solid ${C.accent}` : 'none' }}>
@@ -147,12 +147,12 @@ export default function RouteReview({
                     <div style={{ fontSize: 11, color: C.faint, marginTop: 1 }}>
                       {[s.poi.category, s.slotLabel, `${s.durationMinutes} דק'`].filter(Boolean).join(' · ')}
                     </div>
-                    {s.reason && <div style={{ marginTop: 6, fontSize: 12.5, color: C.deep, background: C.soft, borderRadius: 10, padding: '5px 9px', lineHeight: 1.5 }}><Glyph e="🧭" /> {s.reason}</div>}
-                    {s.tip && <div style={{ marginTop: 5, fontSize: 12.5, color: '#92400e', background: '#fffbeb', borderRadius: 10, padding: '5px 9px', lineHeight: 1.5 }}><Glyph e="💡" /> {s.tip}</div>}
+                    {s.reason && <div style={{ marginTop: 6, fontSize: 12.5, color: C.deep, background: C.soft, borderRadius: 10, padding: '5px 9px', lineHeight: 1.5, display: 'flex', gap: 6 }}><Compass size={14} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" /><span>{s.reason}</span></div>}
+                    {s.tip && <div style={{ marginTop: 5, fontSize: 12.5, color: '#92400e', background: '#fffbeb', borderRadius: 10, padding: '5px 9px', lineHeight: 1.5, display: 'flex', gap: 6 }}><Lightbulb size={14} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" /><span>{s.tip}</span></div>}
                   </div>
                   {onRemove && (
                     <button type="button" aria-label={`הסר את ${s.poi.name}`} onClick={e => { e.stopPropagation(); onRemove(s.poi.id); }}
-                      style={{ alignSelf: 'flex-start', background: 'none', border: 'none', color: C.faint, fontSize: 18, cursor: 'pointer', lineHeight: 1, padding: 2 }}>×</button>
+                      style={{ alignSelf: 'flex-start', background: 'none', border: 'none', color: C.faint, cursor: 'pointer', padding: 2, display: 'flex' }}><X size={17} aria-hidden="true" /></button>
                   )}
                 </div>
               </li>

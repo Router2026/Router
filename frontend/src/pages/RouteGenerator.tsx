@@ -4,10 +4,11 @@
 // shortest distance. Smart Build / the free-text planner also land directly on step 3.
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, streamSmartBuild, toast, type POI, type Region } from '../api';
 import { useRegions } from '../hooks/useLocations';
+import { useTripBucket } from '../context/TripBucketContext';
 import { useAgentRun } from '../hooks/useAgentRun';
 import { SMART_BUILD_AGENTS } from '../utils/agents';
 import RouteReview, { type RouteDetails } from '../components/RouteReview';
@@ -16,7 +17,7 @@ import RegionStep from '../components/route-builder/RegionStep';
 import PlacesStep, { SMART_BUILD_MAX } from '../components/route-builder/PlacesStep';
 import { buildSchedule, haversineKm as haversineLatLng, type PlanMeta } from '../utils/routeSchedule';
 import type { LatLng } from '../utils/types';
-import Glyph from '../components/Glyph';
+import { Check, Route, X } from 'lucide-react';
 
 /** Places per region request (the API caps a page at 100) and how many pages to load at most. */
 const PLACES_PAGE = 100;
@@ -82,12 +83,17 @@ export default function RouteGenerator() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const routerLocation = useLocation();
+  // The picked region is kept in the URL (?region=<id>): opening a place's page and coming back
+  // returns to that region's places instead of step 1.
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [step, setStep] = useState<Step>('region');
   const { data: regions = [] } = useRegions();
   const [selectedRegion, setSelectedRegion] = useState<Region | null>(null);
   const [pois, setPois] = useState<POI[]>([]);
-  const [selectedPois, setSelectedPois] = useState<POI[]>([]);
+  // Picks live in the shared trip bucket: places added in Explore / the map show up here, and back.
+  const { items: bucketItems, addPoi, removePoi, hasPoi, clearBucket } = useTripBucket();
+  const selectedPois = useMemo(() => bucketItems.map(i => i.poi), [bucketItems]);
   const [optimized, setOptimized] = useState<POI[]>([]);
   const [routeName, setRouteName] = useState('');
   const [loadingPois, setLoadingPois] = useState(false);
@@ -134,7 +140,6 @@ export default function RouteGenerator() {
     if (state?.bucketPois && state.bucketPois.length >= 2) {
       const incoming = state.bucketPois;
       const meta = state.routeMeta;
-      setSelectedPois(incoming);
       setPlan(meta?.smart_plan ?? null);
       setPlanDistanceKm(typeof meta?.total_distance_km === 'number' ? meta.total_distance_km : null);
       setWarnings(meta?.warnings ?? []);
@@ -204,6 +209,11 @@ export default function RouteGenerator() {
     setGeoError('');
   };
 
+  const backToRegions = useCallback(() => {
+    setStep('region');
+    setSearchParams({}, { replace: true });
+  }, [setSearchParams]);
+
   const selectRegion = useCallback(async (region: Region) => {
     setLoadingRegionId(region.id);
     setLoadingPois(true);
@@ -214,12 +224,11 @@ export default function RouteGenerator() {
         all.push(...batch);
         if (batch.length < PLACES_PAGE) break;
       }
-      // Keep earlier picks only if they're in this region.
-      const ids = new Set(all.map(p => p.id));
-      setSelectedPois(prev => prev.filter(p => ids.has(p.id)));
+      // Picks from other regions stay in the bucket: they're part of the route too.
       setSelectedRegion(region);
       setPois(all);
       setStep('pois');
+      setSearchParams({ region: String(region.id) }, { replace: true });
       globalThis.scrollTo({ top: 0 });
     } catch (e) {
       console.error('Loading places failed:', e);
@@ -228,15 +237,21 @@ export default function RouteGenerator() {
       setLoadingPois(false);
       setLoadingRegionId(null);
     }
-  }, []);
+  }, [setSearchParams]);
+
+  // Back from a place's page (or a shared link): reopen the region from the URL.
+  const regionParam = searchParams.get('region');
+  const restoredRef = useRef(false);
+  useEffect(() => {
+    if (restoredRef.current || !regionParam || step !== 'region' || regions.length === 0) return;
+    restoredRef.current = true;
+    const region = regions.find(r => String(r.id) === regionParam);
+    if (region) selectRegion(region);
+  }, [regionParam, regions, step, selectRegion]);
 
   const togglePOI = useCallback((poi: POI) => {
-    setSelectedPois(prev =>
-      prev.some(p => p.id === poi.id)
-        ? prev.filter(p => p.id !== poi.id)
-        : [...prev, poi]
-    );
-  }, []);
+    if (hasPoi(poi.id)) removePoi(poi.id); else addPoi(poi);
+  }, [hasPoi, addPoi, removePoi]);
 
   const handleOptimize = useCallback(() => {
     const opt = optimizeRoute([...selectedPois], startPoint);
@@ -287,6 +302,14 @@ export default function RouteGenerator() {
   );
   const regionName = selectedRegion?.name || optimized[0]?.region || '';
 
+  // Places already in the bucket (e.g. from Explore): offer to continue in the region most of them are in.
+  const bucketRegion = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of selectedPois) if (p.region) counts.set(p.region, (counts.get(p.region) ?? 0) + 1);
+    const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    return regions.find(r => r.name === top) ?? null;
+  }, [selectedPois, regions]);
+
   /** The route as it is saved: details, planned schedule, tips. Shared by save and publish. */
   const buildRoutePayload = () => {
     const minutes = Math.max(0, toMinutesSafe(schedule.endTime) - toMinutesSafe(schedule.startTime));
@@ -317,6 +340,7 @@ export default function RouteGenerator() {
     setSaving(true);
     try {
       const saved = await api.trips.create(buildRoutePayload());
+      if (selectedRegion) clearBucket(); // built here from the bucket: the picks are a saved route now
       navigate(`/TripDetail?id=${saved.id}`);
     } catch (e) {
       console.error('Saving the route failed:', e);
@@ -327,7 +351,7 @@ export default function RouteGenerator() {
 
   const removeStop = (id: string) => {
     setOptimized(prev => prev.filter(p => p.id !== id));
-    setSelectedPois(prev => prev.filter(p => p.id !== id));
+    removePoi(id);
   };
 
   const handlePublish = async () => {
@@ -347,6 +371,7 @@ export default function RouteGenerator() {
       });
       // The community feed is cached: drop it so the new route is there on the way back.
       queryClient.invalidateQueries({ queryKey: ['publicTrips'] });
+      if (selectedRegion) clearBucket();
       setShowPublishModal(false);
       // The builder is done: swap it for the community list in history, then open the
       // new route. "Back" from the route now lands on the community, not the builder.
@@ -370,7 +395,7 @@ export default function RouteGenerator() {
         display: 'flex', alignItems: 'center', gap: 12, direction: 'rtl',
       }}>
         <button type="button" aria-label="חזרה"
-          onClick={() => { if (step === 'pois') setStep('region'); else if (step === 'route' && selectedRegion) setStep('pois'); else navigate(-1); }}
+          onClick={() => { if (step === 'pois') backToRegions(); else if (step === 'route' && selectedRegion) setStep('pois'); else navigate(-1); }}
           style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4 }}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
             stroke="#1a2e2a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -378,7 +403,7 @@ export default function RouteGenerator() {
           </svg>
         </button>
         <div style={{ flex: 1, textAlign: 'right' }}>
-          <div style={{ fontSize: 18, fontWeight: 800, color: '#1a2e2a' }}><Glyph e="🗺️" /> {step === 'route' ? 'המסלול שלך' : 'בנה מסלול בעצמך'}</div>
+          <div style={{ fontSize: 18, fontWeight: 800, color: '#1a2e2a' }}>{step === 'route' ? 'המסלול שלך' : 'בנה מסלול בעצמך'}</div>
           <div style={{ fontSize: 12, color: '#94a3b8' }}>{step === 'route' ? 'בדקו, תנו שם ושמרו' : 'בוחרים מקומות, ואנחנו מסדרים את היום'}</div>
         </div>
       </div>
@@ -403,7 +428,7 @@ export default function RouteGenerator() {
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   fontSize: 12, fontWeight: 800,
                 }}>
-                  {done ? '✓' : i + 1}
+                  {done ? <Check size={15} strokeWidth={3} aria-hidden="true" /> : i + 1}
                 </div>
                 <div style={{
                   fontSize: 10, fontWeight: 600,
@@ -435,6 +460,8 @@ export default function RouteGenerator() {
             onLocate={requestGeolocation}
             onClearStart={clearStartPoint}
             onSelect={selectRegion}
+            picked={selectedPois}
+            pickedRegion={bucketRegion}
           />
         )}
 
@@ -447,8 +474,9 @@ export default function RouteGenerator() {
             picked={selectedPois}
             start={startPoint}
             onToggle={togglePOI}
-            onClear={() => setSelectedPois([])}
-            onChangeRegion={() => setStep('region')}
+            onClear={clearBucket}
+            onChangeRegion={backToRegions}
+            onOpenPlace={p => navigate(`/POIDetail?id=${p.id}`)}
             onBuildSmart={handleBuildSmart}
             onBuildDistance={handleOptimize}
           />
@@ -494,16 +522,16 @@ export default function RouteGenerator() {
       {showPublishModal && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', direction: 'rtl', padding: 16 }}>
           <button type="button" aria-label="סגור" onClick={() => setShowPublishModal(false)} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.6)', border: 'none', cursor: 'default', padding: 0 }} />
-          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 520, maxHeight: '92vh', overflowY: 'auto', boxShadow: '0 24px 64px rgba(0,0,0,0.25)', position: 'relative', zIndex: 1 }}>
+          <div style={{ background: '#fff', borderRadius: 20, width: '100%', maxWidth: 520, maxHeight: '92vh', overflowY: 'auto', boxShadow: '0 24px 64px rgba(0,0,0,0.25)', position: 'relative', zIndex: 1 }}>
 
             {/* Header */}
-            <div style={{ padding: '20px 22px 16px', borderBottom: '1px solid #f1f5f9', position: 'sticky', top: 0, background: '#fff', zIndex: 10, borderRadius: '24px 24px 0 0' }}>
+            <div style={{ padding: '20px 22px 16px', borderBottom: '1px solid #f1f5f9', position: 'sticky', top: 0, background: '#fff', zIndex: 10, borderRadius: '20px 20px 0 0' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
                   <div style={{ fontWeight: 800, fontSize: 18, color: '#0f172a' }}>פרסם מסלול ציבורי</div>
                   <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 3 }}>הוסף פרטים שיעזרו למטיילים אחרים</div>
                 </div>
-                <button onClick={() => setShowPublishModal(false)} style={{ border: 'none', background: '#f1f5f9', borderRadius: '50%', width: 36, height: 36, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b', fontSize: 20 }}>×</button>
+                <button type="button" onClick={() => setShowPublishModal(false)} aria-label="סגור" style={{ border: 'none', background: '#f1f5f9', borderRadius: '50%', width: 36, height: 36, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b' }}><X size={18} aria-hidden="true" /></button>
               </div>
             </div>
 
@@ -511,7 +539,7 @@ export default function RouteGenerator() {
 
               {/* Route name preview */}
               <div style={{ background: 'linear-gradient(135deg, #f0fdf4, #dcfce7)', borderRadius: 14, padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{ fontSize: 28 }}><Glyph e="🗺️" /></div>
+                <div style={{ width: 44, height: 44, borderRadius: 12, background: '#0d9e6e', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Route size={22} color="#fff" aria-hidden="true" /></div>
                 <div>
                   <div style={{ fontWeight: 800, fontSize: 15, color: '#0f172a' }}>{routeName || `מסלול ב${regionName}`}</div>
                   <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>{optimized.length} עצירות · {regionName}</div>
@@ -574,7 +602,7 @@ export default function RouteGenerator() {
                 <div style={{ fontSize: 13, fontWeight: 700, color: '#475569', marginBottom: 10 }}>עצירות במסלול</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {optimized.map((p, i) => (
-                    <div key={p.name} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <div style={{ width: 22, height: 22, borderRadius: '50%', background: '#0d9e6e', color: '#fff', fontSize: 11, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{i + 1}</div>
                       <div style={{ fontSize: 13, color: '#374151', fontWeight: 600 }}>{p.name}</div>
                       <div style={{ fontSize: 11, color: '#94a3b8', marginRight: 'auto' }}>{p.category}</div>
