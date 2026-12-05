@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Accessibility, ChevronDown, ChevronUp, Clock, Droplets, List, Map as MapIcon, MapPin, Plus,
-  Route, Search, Sparkles, Star, Trees, X,
+  Route, Search, Star, Trees, X,
 } from 'lucide-react';
 import type { POI, Region } from '../../api';
 import PlacePickerMap from '../PlacePickerMap';
@@ -261,7 +261,7 @@ export default function PlacesStep({
               )}
 
               <div style={{ display: 'flex', gap: 8 }}>
-                <BuildButton primary disabled={smartDisabled} onClick={onBuildSmart} Icon={Sparkles}
+                <BuildButton primary disabled={smartDisabled} onClick={onBuildSmart} emoji="🤖"
                   label="בנייה חכמה"
                   sub={!canBuild ? 'עוד מקום אחד' : picked.length > SMART_BUILD_MAX ? `עד ${SMART_BUILD_MAX} מקומות` : 'לפי שעות היום ומזג האוויר'} />
                 <BuildButton disabled={!canBuild} onClick={onBuildDistance} Icon={Route}
@@ -321,8 +321,10 @@ function PlaceRow({ place: p, n, start, onOpen, onToggle, onMap }: Readonly<{
   );
 }
 
-function BuildButton({ primary, disabled, onClick, Icon, label, sub }: Readonly<{
-  primary?: boolean; disabled: boolean; onClick: () => void; Icon: typeof Sparkles; label: string; sub: string;
+function BuildButton({ primary, disabled, onClick, Icon, emoji, label, sub }: Readonly<{
+  primary?: boolean; disabled: boolean; onClick: () => void; label: string; sub: string;
+  /** A line icon, or an emoji (the agents keep their 🤖). */
+  Icon?: typeof Route; emoji?: string;
 }>) {
   const style: React.CSSProperties = primary
     ? { flex: 3, border: 'none', background: disabled ? C.line : C.grad, color: disabled ? C.faint : '#fff' }
@@ -330,7 +332,7 @@ function BuildButton({ primary, disabled, onClick, Icon, label, sub }: Readonly<
   return (
     <button type="button" onClick={onClick} disabled={disabled}
       style={{ ...style, padding: '8px 10px', borderRadius: 14, cursor: disabled ? 'not-allowed' : 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 800 }}><Icon size={16} aria-hidden="true" />{label}</span>
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 800 }}>{emoji ? <span aria-hidden="true">{emoji}</span> : Icon && <Icon size={16} aria-hidden="true" />}{label}</span>
       <span style={{ fontSize: 10.5, fontWeight: 600, opacity: 0.85 }}>{sub}</span>
     </button>
   );

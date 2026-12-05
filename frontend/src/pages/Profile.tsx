@@ -10,6 +10,7 @@
 //     already returns ≤10; kept for safety.
 
 import { useState } from 'react';
+import { openOnboardingTour } from '../components/OnboardingTour';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api, type UserProfile, type CommunityReport, type Review } from '../api';
@@ -227,6 +228,9 @@ export default function Profile() {
               {item.label} <span style={{ color: '#94a3b8', fontSize: 18 }}>›</span>
             </button>
           ))}
+          <button onClick={openOnboardingTour} style={{ width: '100%', padding: '14px 18px', border: 'none', borderRadius: 14, background: '#fff', color: '#1a2e2a', fontFamily: 'Heebo, sans-serif', fontWeight: 700, fontSize: 15, cursor: 'pointer', textAlign: 'right', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            🧭 הדרכה על האפליקציה <span style={{ color: '#94a3b8', fontSize: 18 }}>›</span>
+          </button>
           <button onClick={handleLogout} style={{ width: '100%', padding: '14px 18px', border: '1.5px solid #fecaca', borderRadius: 14, background: '#fff', color: '#ef4444', fontFamily: 'Heebo, sans-serif', fontWeight: 700, fontSize: 15, cursor: 'pointer', marginTop: 8 }}>
             🚪 התנתקות
           </button>

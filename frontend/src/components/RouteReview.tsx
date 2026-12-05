@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import RouteMap from './RouteMap';
 import { googleMapsRouteUrl, type Schedule } from '../utils/routeSchedule';
-import { Car, Compass, Lightbulb, MapPin, Pencil, Sparkles, X } from 'lucide-react';
+import { Car, Compass, Lightbulb, MapPin, Pencil, X } from 'lucide-react';
 
 export const TRIP_TYPES = [['יחיד', 'יחיד'], ['זוג', 'זוג'], ['משפחה', 'משפחה'], ['חברים', 'חברים']] as const;
 export const TRIP_STYLES = ['טבע', 'היסטוריה', 'מים', 'נוף', 'מסלולים', 'חופים', 'גיאולוגיה', 'יין ואוכל'] as const;
@@ -63,7 +63,7 @@ export default function RouteReview({
       <div style={{ ...card, paddingBottom: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
           <span style={{ fontSize: 11, fontWeight: 800, borderRadius: 999, padding: '3px 10px', background: schedule.planned ? C.soft : '#f1f5f9', color: schedule.planned ? C.deep : C.muted, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            {schedule.planned ? <><Sparkles size={12} aria-hidden="true" /> תוכנן ע״י הסוכנים</> : <><MapPin size={12} aria-hidden="true" /> מסלול שבנית · זמנים משוערים</>}
+            {schedule.planned ? <><span aria-hidden="true">🤖</span> תוכנן ע״י הסוכנים</> : <><MapPin size={12} aria-hidden="true" /> מסלול שבנית · זמנים משוערים</>}
           </span>
           {onEdit && (
             <button type="button" onClick={onEdit} style={{ background: 'none', border: 'none', color: C.accent, fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
