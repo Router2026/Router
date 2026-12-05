@@ -2,6 +2,7 @@
 // Updated to include explicit user_id linkage (Feature 2).
 
 import { rawDb } from "@/lib/db/raw-client";
+import { cacheDeletePrefix } from "@/lib/cache/mem-cache";
 import { CreateReviewInput, Review } from "./types";
 
 export async function getReviews(locationId?: number): Promise<Review[]> {
@@ -15,12 +16,22 @@ export async function getReviews(locationId?: number): Promise<Review[]> {
 }
 
 
+/**
+ * One review per user per location (unique index, migration 0025): reviewing the same place
+ * again replaces the earlier rating and text. XP and reviews_count are only awarded for the
+ * first one. The rating also goes to location_ratings (see below).
+ */
 export async function createReview(data: CreateReviewInput): Promise<Review> {
-  const { rows } = await rawDb.query<Review>(
+  const { rows } = await rawDb.query<Review & { inserted: boolean }>(
     `INSERT INTO reviews
        (user_id, location_id, poi_name, reviewer_name, rating, content)
      VALUES ($1, $2, $3, $4, $5, $6)
-     RETURNING *`,
+     ON CONFLICT (user_id, location_id) WHERE location_id IS NOT NULL
+     DO UPDATE SET rating        = EXCLUDED.rating,
+                   content       = EXCLUDED.content,
+                   reviewer_name = EXCLUDED.reviewer_name,
+                   created_at    = NOW()
+     RETURNING *, (xmax = 0) AS inserted`,
     [
       data.user_id ?? null,
       data.location_id ?? null,
@@ -31,8 +42,23 @@ export async function createReview(data: CreateReviewInput): Promise<Review> {
     ]
   );
 
-  // Increment the user's review counter and award XP
-  if (data.user_id) {
+  const { inserted, ...review } = rows[0];
+
+  // The review's stars are the user's rating of the place: location_ratings is the one source
+  // for the place's user rating (one per user per place; migration 0025's trigger updates it).
+  if (data.location_id && data.user_id) {
+    await rawDb.query(
+      `INSERT INTO location_ratings (location_id, user_id, rating)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (location_id, user_id) DO UPDATE SET rating = EXCLUDED.rating`,
+      [data.location_id, data.user_id, data.rating]
+    );
+    // The place page is cached; drop it so the new user rating shows right away
+    cacheDeletePrefix(`locations:id:${data.location_id}`);
+  }
+
+  // Increment the user's review counter and award XP — first review of this place only
+  if (data.user_id && inserted !== false) {
     await rawDb.query(
       `UPDATE users
        SET reviews_count = reviews_count + 1,
@@ -42,5 +68,5 @@ export async function createReview(data: CreateReviewInput): Promise<Review> {
     );
   }
 
-  return rows[0];
+  return review;
 }
