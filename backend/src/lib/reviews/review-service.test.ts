@@ -58,11 +58,41 @@ describe('createReview', () => {
     await createReview({
       user_id: 5, location_id: 10, reviewer_name: 'Alice', rating: 4, content: 'Good',
     })
-    expect(mockDb.query).toHaveBeenCalledTimes(2)
-    const [xpSql, xpParams] = mockDb.query.mock.calls[1]
+    expect(mockDb.query).toHaveBeenCalledTimes(3)
+    const [xpSql, xpParams] = mockDb.query.mock.calls[2]
     expect(xpSql).toContain('xp_points')
     expect(xpSql).toContain('+ 20')
     expect(xpParams).toContain(5)
+  })
+
+  it('upserts on (user_id, location_id) so a second rating replaces the first', async () => {
+    mockDb.query.mockResolvedValue({ rows: [{ ...sampleReview, inserted: true }] })
+    const result = await createReview({ user_id: 5, location_id: 10, rating: 5, content: 'x' })
+    const [sql] = mockDb.query.mock.calls[0]
+    expect(sql).toContain('ON CONFLICT (user_id, location_id) WHERE location_id IS NOT NULL')
+    expect(result).not.toHaveProperty('inserted')
+  })
+
+  it('does not award XP again when the review replaced an earlier one', async () => {
+    mockDb.query.mockResolvedValue({ rows: [{ ...sampleReview, rating: 2, inserted: false }] })
+    const result = await createReview({ user_id: 5, location_id: 10, rating: 2, content: 'changed my mind' })
+    expect(mockDb.query).toHaveBeenCalledTimes(2) // review + location rating, no XP
+    expect(result.rating).toBe(2)
+  })
+
+  it("writes the review's stars as the user's location rating", async () => {
+    mockDb.query.mockResolvedValue({ rows: [{ ...sampleReview, inserted: true }] })
+    await createReview({ user_id: 5, location_id: 10, rating: 4, content: 'nice' })
+    const [sql, params] = mockDb.query.mock.calls[1]
+    expect(sql).toContain('INSERT INTO location_ratings')
+    expect(sql).toContain('ON CONFLICT (location_id, user_id) DO UPDATE SET rating = EXCLUDED.rating')
+    expect(params).toEqual([10, 5, 4])
+  })
+
+  it('does not write a location rating for a review without a location', async () => {
+    mockDb.query.mockResolvedValue({ rows: [{ ...sampleReview, location_id: null, inserted: true }] })
+    await createReview({ user_id: 5, location_id: null, poi_name: 'somewhere', rating: 4, content: 'nice' })
+    expect(mockDb.query.mock.calls.some(([sql]) => String(sql).includes('location_ratings'))).toBe(false)
   })
 
   it('does not update XP when user_id is null', async () => {

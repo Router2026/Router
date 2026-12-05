@@ -178,7 +178,15 @@ export interface POI {
   region: string; region_id?: number; latitude: number; longitude: number;
   images: string[]; main_image: string; thumbnail: string; difficulty: string;
   duration_minutes?: number; has_water?: boolean; has_shade?: boolean;
-  accessible?: boolean; is_featured?: boolean; average_rating: number;
+  accessible?: boolean; is_featured?: boolean;
+  /** Ranking score only (seeded / admin-set); 0 = none. Don't show it — show the two ratings below. */
+  average_rating: number;
+  /** Google's rating (admin Google refresh). Always shown with "Google" attribution. */
+  google_rating?: number | null; google_rating_count?: number | null; google_maps_uri?: string;
+  /** Router users' own rating. */
+  user_rating?: number | null; user_rating_count?: number;
+  /** Detail only: from Google. google_opening_hours = Hebrew weekday lines. */
+  google_website?: string; google_phone?: string; google_opening_hours?: string[];
   /** Optional photographer credit shown as a watermark on the main image */
   photo_credit?: string;
   /** Username of the community member who originally contributed this place */
@@ -198,6 +206,32 @@ export interface POI {
 // ── AI trip assistant ─────────────────────────────────────────────────────────
 // Mirrors backend/src/lib/assistant/types.ts. Places come back in the slim
 // location shape — convert with mapRawToPoi (utils/poiMapper).
+
+// ── Admin Google refresh (backend: api/admin/locations/enrich) ──
+export type GoogleSyncPart = 'rating' | 'details' | 'photos';
+export type GoogleSyncScope = 'all' | 'never_synced' | 'stale' | 'missing_photos';
+export interface GoogleSyncStatus {
+  configured: boolean;
+  stats: {
+    total: number; with_place_id: number; with_google_rating: number; never_synced: number;
+    stale_30d: number; missing_photos: number; with_user_ratings: number; shared_place_id: number;
+    last_synced_at: string | null;
+  };
+}
+export interface GoogleSyncRequest {
+  parts: GoogleSyncPart[]; scope?: GoogleSyncScope; staleDays?: number;
+  afterId?: number; batchSize?: number; locationId?: number;
+}
+export interface GoogleSyncResult {
+  id: number; name: string; status: 'updated' | 'not_found' | 'error';
+  rating?: number | null; ratingCount?: number | null; photosAdded?: number;
+  placeIdChanged?: boolean; placeIdCleared?: boolean; error?: string;
+}
+export interface GoogleSyncBatch {
+  results: GoogleSyncResult[];
+  summary: { total: number; updated: number; not_found: number; errors: number; photos_added: number; place_ids_changed: number; place_ids_cleared: number };
+  nextAfterId: number | null;
+}
 
 export interface AssistantPlaceRef { id: number; name: string }
 
@@ -509,6 +543,9 @@ export interface FavoriteLocation {
   name?: string; category?: string; region_name?: string;
   latitude?: number; longitude?: number;
   main_image?: string; difficulty?: string; average_rating?: number;
+  // raw DB numerics arrive as strings — read them with utils/ratings ratingFromRow
+  google_rating?: string | number | null; google_rating_count?: number | null;
+  user_rating_avg?: string | number | null; user_rating_count?: number;
 }
 
 export interface ShareTripResult {
@@ -516,6 +553,12 @@ export interface ShareTripResult {
 }
 
 // ── Mapper helpers ─────────────────────────────────────────────────────────
+
+function numOrNull(v: unknown): number | null {
+  if (v == null || v === '') return null;
+  const n = typeof v === 'number' ? v : Number.parseFloat(String(v));
+  return Number.isFinite(n) ? n : null;
+}
 
 function mapLocation(r: any): POI {
   const mainImage: string = r.main_image || '';
@@ -534,7 +577,13 @@ function mapLocation(r: any): POI {
     duration_minutes: r.duration_minutes, has_water: !!r.has_water && !r.water_seasonal,
     has_shade: r.has_shade, accessible: r.accessible,
     is_featured: r.is_featured ?? false,
-    average_rating: Number.parseFloat(r.average_rating) || 4,
+    average_rating: Number.parseFloat(r.average_rating) || 0,
+    google_rating: numOrNull(r.google_rating), google_rating_count: numOrNull(r.google_rating_count),
+    google_maps_uri: r.google_maps_uri || undefined,
+    // the API sends user_rating; raw DB rows (favorites) send user_rating_avg
+    user_rating: numOrNull(r.user_rating ?? r.user_rating_avg), user_rating_count: numOrNull(r.user_rating_count) ?? 0,
+    google_website: r.google_website || undefined, google_phone: r.google_phone || undefined,
+    google_opening_hours: Array.isArray(r.google_opening_hours) ? r.google_opening_hours : undefined,
     photo_credit: r.photo_credit || r.credit || undefined,
     uploaded_by: r.uploaded_by || undefined,
     distance_meters: r.distance_meters !== undefined && r.distance_meters !== null
@@ -1197,6 +1246,11 @@ export const api = {
       api.locations.approveImage(locationId, imageId),
     rejectImage: async (locationId: number, imageId: number): Promise<void> =>
       api.locations.rejectImage(locationId, imageId),
+    googleSyncStats: async (): Promise<GoogleSyncStatus> =>
+      (await apiFetch<{ data: GoogleSyncStatus }>('/admin/locations/enrich')).data,
+    /** One batch of the Google refresh; call again with afterId = nextAfterId until it is null. */
+    googleSyncBatch: async (body: GoogleSyncRequest): Promise<GoogleSyncBatch> =>
+      (await apiFetch<{ data: GoogleSyncBatch }>('/admin/locations/enrich', { method: 'POST', body: JSON.stringify(body) })).data,
   },
 };
 

@@ -6,6 +6,7 @@ import { useTripBucket } from '../context/TripBucketContext';
 import { useFavorites } from '../context/FavoritesContext';
 import { useAuth } from '../context/AuthContext';
 import TripBucketFab from '../components/TripBucketFab';
+import RatingBadges from '../components/RatingBadges';
 import TripBucketSheet from '../components/TripBucketSheet';
 import AssistantLauncher from '../components/assistant/AssistantLauncher';
 import { useGuestLock } from '../components/LockedFeature';
@@ -395,10 +396,7 @@ const POICard = React.memo(function POICard({ poi, onDelete, onBeforeNavigate }:
 
       <div style={{ padding: '14px 14px 16px', direction: 'rtl' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="#f59e0b"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
-            <span style={{ fontWeight: 800, color: '#f59e0b', fontSize: 14 }}>{poi.average_rating}</span>
-          </div>
+          <RatingBadges place={poi} size={13} />
           <span style={{ fontSize: 16, fontWeight: 800, color: '#1a2e2a', fontFamily: 'Heebo, sans-serif' }}>{poi.name}</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>

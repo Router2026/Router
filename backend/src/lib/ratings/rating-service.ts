@@ -2,6 +2,7 @@
 // Handles location ratings: upsert a user's rating, fetch summary.
 
 import { rawDb } from "@/lib/db/raw-client";
+import { cacheDeletePrefix } from "@/lib/cache/mem-cache";
 
 export interface RatingSummary {
   average: number;
@@ -30,6 +31,9 @@ export async function rateLocation(
      DO UPDATE SET rating = EXCLUDED.rating`,
     [locationId, userId, rating]
   );
+  // locations.user_rating_avg/count are updated by a DB trigger (migration 0025);
+  // drop the cached place page so it shows the new rating
+  cacheDeletePrefix(`locations:id:${locationId}`);
 
   return getRatingSummary(locationId, userId);
 }

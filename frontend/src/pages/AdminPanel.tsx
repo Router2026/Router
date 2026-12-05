@@ -559,6 +559,10 @@ export default function AdminPanel() {
                 style={{ marginTop: 8, background: 'rgba(255,255,255,0.15)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)', borderRadius: 10, padding: '6px 12px', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
                 תכנון יום עם סוכנים (בדיקה)
               </button>
+              <button type="button" onClick={() => navigate('/Admin/google')}
+                style={{ marginTop: 8, marginRight: 8, background: 'rgba(255,255,255,0.15)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)', borderRadius: 10, padding: '6px 12px', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
+                סנכרון Google (דירוגים, פרטים, תמונות)
+              </button>
             </div>
           </div>
 

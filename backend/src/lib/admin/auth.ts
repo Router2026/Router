@@ -57,3 +57,14 @@ export async function requireAdmin(req: NextRequest): Promise<{ ok: boolean }> {
   // Return the result in the expected object format.
   return { ok: isValid };
 }
+
+/**
+ * Admin check for API routes that serve both admin UIs: the legacy admin_token cookie
+ * (ADMIN_SECRET) or a user JWT whose user has is_admin (the SPA admin pages).
+ */
+export async function isAdminRequest(req: NextRequest): Promise<boolean> {
+  if (await verifyAdminRequest(req)) return true;
+  const { getUserFromRequest } = await import("@/lib/auth/tokens");
+  const user = await getUserFromRequest(req);
+  return user?.is_admin === true;
+}

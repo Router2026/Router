@@ -20,6 +20,7 @@ import { type POI, type Region } from '../api';
 import { useRegions, useLocationsByRegion } from '../hooks/useLocations';
 import { useTripBucket } from '../context/TripBucketContext';
 import TripBucketFab from '../components/TripBucketFab';
+import RatingBadges from '../components/RatingBadges';
 import TripBucketSheet from '../components/TripBucketSheet';
 import AssistantLauncher from '../components/assistant/AssistantLauncher';
 import RouteLayer from '../components/RouteLayer';
@@ -504,10 +505,7 @@ export default function MapView() {
             )}
             <div style={{ padding: '14px 16px 16px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="#f59e0b"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
-                  <span style={{ fontSize: 14, fontWeight: 800, color: '#f59e0b' }}>{selectedPOI.average_rating}</span>
-                </div>
+                <RatingBadges place={selectedPOI} size={13} />
                 <div style={{ fontSize: 17, fontWeight: 800, color: '#1a2e2a' }}>{selectedPOI.name}</div>
               </div>
               <div style={{ fontSize: 12, color: '#94a3b8', textAlign: 'right', marginBottom: 14 }}>{selectedPOI.category}</div>

@@ -107,7 +107,19 @@ export const locations = pgTable("locations", {
   hasWater:        boolean("has_water").default(false),
   hasShade:        boolean("has_shade").default(false),
   accessible:      boolean("accessible").default(false),
-  averageRating:   numeric("average_rating", { precision: 3, scale: 2 }).default("4.0"),
+  // No default since migration 0025: NULL = no rating, never a made-up 4.0
+  averageRating:   numeric("average_rating", { precision: 3, scale: 2 }),
+  // Google rating, written only by the admin Google refresh; show with Google attribution (0025)
+  googleRating:      numeric("google_rating", { precision: 2, scale: 1 }),
+  googleRatingCount: integer("google_rating_count"),
+  googleMapsUri:     text("google_maps_uri"),
+  googleWebsite:     text("google_website"),
+  googlePhone:       varchar("google_phone", { length: 50 }),
+  googleOpeningHours: jsonb("google_opening_hours"),
+  googleSyncedAt:    timestamp("google_synced_at", { withTimezone: true }),
+  // Router users' rating from location_ratings, kept in step by a DB trigger — never write it directly (0025)
+  userRatingAvg:     numeric("user_rating_avg", { precision: 3, scale: 2 }),
+  userRatingCount:   integer("user_rating_count").notNull().default(0),
   photoCredit:     varchar("photo_credit", { length: 255 }),
   isFeatured:      boolean("is_featured").default(false),
   // FALSE = coordinates not from a precise source (migration 0010); excluded from route planning
@@ -197,6 +209,8 @@ export const syncJobs = pgTable("sync_jobs", {
 
 export const reviews = pgTable("reviews", {
   id:           serial("id").primaryKey(),
+  // unique (user_id, location_id) where location_id is set — one rating per user per place (0025)
+  userId:       integer("user_id").notNull().references(() => routerUsers.id),
   locationId:   integer("location_id").references(() => locations.id),
   poiName:      varchar("poi_name", { length: 255 }),
   reviewerName: varchar("reviewer_name", { length: 255 }).notNull().default("אנונימי"),

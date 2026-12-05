@@ -6,7 +6,11 @@ interface CacheEntry<T> {
   expiresAt: number;
 }
 
-const store = new Map<string, CacheEntry<unknown>>();
+// On globalThis, not module scope: Next.js bundles each route separately, so a module-level Map
+// was a different cache per route and cacheDeletePrefix from one route (e.g. rating a place)
+// never reached the entries another route had cached (the place page).
+const g = globalThis as typeof globalThis & { __routerMemCache?: Map<string, CacheEntry<unknown>> };
+const store = (g.__routerMemCache ??= new Map<string, CacheEntry<unknown>>());
 
 export function cacheGet<T>(key: string): T | null {
   const entry = store.get(key);

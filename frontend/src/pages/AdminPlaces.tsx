@@ -14,6 +14,8 @@ import { useAuth } from '../context/AuthContext';
 import RouterLogo from '../assets/logo.jpeg';
 import POIDetailsEditAdmin from './POIDetailsEditAdmin';
 import Glyph from '../components/Glyph';
+import RatingBadges from '../components/RatingBadges';
+import { ratingFromRow } from '../utils/ratings';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -50,7 +52,9 @@ function parseImages(images: unknown): string[] {
 }
 
 async function fetchAllLocations(): Promise<POI[]> {
-    const PAGE = 500;
+    // Must not exceed the server's cap (api/locations: limit ≤ 100). Asking for 500 got 100 back,
+    // and "fewer than asked" ended the loop after the first page.
+    const PAGE = 100;
     let offset = 0;
     const all: POI[] = [];
 
@@ -77,7 +81,7 @@ async function fetchAllLocations(): Promise<POI[]> {
               has_water: row.has_water as boolean,
               has_shade: row.has_shade as boolean,
               accessible: row.accessible as boolean,
-              average_rating: Number.parseFloat(row.average_rating as string) || 4,
+              average_rating: Number.parseFloat(row.average_rating as string) || 0,
               photo_credit: (row.photo_credit as string) || undefined,
               uploaded_by: (row.uploaded_by as string) || undefined,
               // Preserve all extra DB fields (is_featured, source, source_id, created_at, etc.)
@@ -87,7 +91,7 @@ async function fetchAllLocations(): Promise<POI[]> {
 
         all.push(...mapped);
         if (page.length < PAGE) break;
-        offset += PAGE;
+        offset += page.length;
     }
 
     return all;
@@ -158,7 +162,8 @@ function PlaceCard({ poi, onEdit }: Readonly<{ poi: POI; onEdit: (poi: POI) => v
                     <span style={{ fontSize: 11, color: '#94a3b8' }}>·</span>
                     <span style={{ fontSize: 11, color: '#64748b' }}>{poi.region}</span>
                     <span style={{ fontSize: 11, color: '#94a3b8' }}>·</span>
-                    <span style={{ fontSize: 11, color: '#f59e0b', fontWeight: 700 }}>★ {poi.average_rating?.toFixed(1) || '4.0'}</span>
+                    <RatingBadges place={ratingFromRow(poi as unknown as Record<string, unknown>)} size={11} />
+                    <span style={{ fontSize: 11, color: '#94a3b8' }} title="ציון לדירוג ומיון (לא מוצג למשתמשים)">ציון {poi.average_rating ? poi.average_rating.toFixed(1) : '—'}</span>
                 </div>
                 {poi.description && (
                     <p style={{ fontSize: 12, color: '#94a3b8', marginTop: 6, lineHeight: 1.5, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
@@ -264,6 +269,9 @@ export default function AdminPlaces() {
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
                         <button onClick={() => navigate('/admin')} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: 12, padding: '8px 14px', cursor: 'pointer', color: '#fff', fontSize: 13, fontWeight: 700, fontFamily: 'Heebo, sans-serif' }}>
                             ← פאנל ניהול
+                        </button>
+                        <button onClick={() => navigate('/Admin/google')} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: 12, padding: '8px 14px', cursor: 'pointer', color: '#fff', fontSize: 13, fontWeight: 700, fontFamily: 'Heebo, sans-serif' }}>
+                            סנכרון Google
                         </button>
                         <div style={{ textAlign: 'right' }}>
                             <h1 style={{ color: '#fff', fontSize: 22, fontWeight: 800, marginBottom: 4 }}>ניהול מקומות</h1>
