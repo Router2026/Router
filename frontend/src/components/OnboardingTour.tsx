@@ -1,5 +1,5 @@
 /**
- * OnboardingTour — Rich 9-step walkthrough
+ * OnboardingTour — short walkthrough (6 steps; guests and members each see one closing step)
  *
  * Centering strategy: a full-screen fixed wrapper div uses
  * flexbox to centre the card — no translate hacks, no dialog
@@ -12,12 +12,13 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import {
-  Backpack, Compass, Flag, LockOpen, Map as MapIcon, MapPin, Plus, Radar, Route, Search, Sparkles,
+  Backpack, Compass, Flag, LockOpen, Map as MapIcon, MapPin, Megaphone, Route, Search, Sparkles,
   Users, type LucideIcon,
 } from 'lucide-react';
 import IconText from './IconText';
 
-const TOUR_KEY = 'router_onboarding_done_v3';
+// Bumped when the tour's content changes, so everyone sees the new one once.
+const TOUR_KEY = 'router_onboarding_done_v4';
 
 const GREEN = '#0d9e6e';
 const GREEN_LIGHT = '#e8f9f3';
@@ -38,10 +39,10 @@ function IllustrationCard({ children }: Readonly<{ children: React.ReactNode }>)
 // ── Illustrations ─────────────────────────────────────────────────────────────
 function WhatInsideIllustration() {
   const items = [
-    { icon: MapIcon, label: 'מאות מסלולי טבע וטיול' },
-    { icon: MapPin, label: 'אתרים לפי מיקום וקטגוריה' },
-    { icon: Backpack, label: 'בנאי מסלול אישי חכם' },
-    { icon: Users, label: 'קהילה ודיווחים בזמן אמת' },
+    { icon: MapPin, label: 'מאות אתרי טבע, מים ונוף בכל הארץ' },
+    { icon: Sparkles, label: 'תכנון מסלול עם AI או בעצמכם' },
+    { icon: Users, label: 'תכנון טיול משותף עם חברים' },
+    { icon: Megaphone, label: 'קהילה ודיווחים מהשטח' },
   ];
   return (
     <IllustrationCard>
@@ -55,6 +56,33 @@ function WhatInsideIllustration() {
           <span style={{ fontSize: 12, fontWeight: 600, color: '#1a2e2a' }}>{item.label}</span>
         </div>
       ))}
+    </IllustrationCard>
+  );
+}
+
+/** The four ways to plan — same icons and colors as the cards on Home. */
+function PlanWaysIllustration() {
+  const ways = [
+    { icon: Route, bg: GREEN, title: 'תכנון מסלול', text: 'AI בונה לכם יום שלם' },
+    { icon: MapPin, bg: '#4f46e5', title: 'גילוי אתרים', text: 'מחפשים ואוספים לסל' },
+    { icon: MapIcon, bg: '#0ea5e9', title: 'מסלול עצמאי', text: 'בוחרים אתרים במפה' },
+    { icon: Users, bg: '#7c3aed', title: 'תכנון קבוצתי', text: 'מצביעים ומחליטים יחד' },
+  ];
+  return (
+    <IllustrationCard>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+        {ways.map(w => (
+          <div key={w.title} style={{ background: '#fff', borderRadius: 10, padding: '8px 9px', display: 'flex', alignItems: 'center', gap: 7 }}>
+            <div style={{ width: 26, height: 26, borderRadius: 8, background: w.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <IconText icon={w.icon} size={14} color="#fff" />
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 11, fontWeight: 800, color: '#1a2e2a' }}>{w.title}</div>
+              <div style={{ fontSize: 9.5, color: '#64748b' }}>{w.text}</div>
+            </div>
+          </div>
+        ))}
+      </div>
     </IllustrationCard>
   );
 }
@@ -76,97 +104,18 @@ function DiscoverIllustration() {
         ))}
       </div>
       <div style={{ fontSize: 11, color: '#475569', lineHeight: 1.5 }}>
-        סנן לפי אזור, קטגוריה, רמת קושי ומאפיינים — כדי למצוא בדיוק מה שמחפשים.
+        מסננים לפי אזור, קטגוריה, רמת קושי ומאפיינים, או מחפשים ישר על המפה.
       </div>
-    </IllustrationCard>
-  );
-}
-
-function ProximityIllustration() {
-  const places = [
-    { name: 'נחל עמוד', dist: '3.2 ק"מ', color: GREEN },
-    { name: 'מפל טנור', dist: '7.8 ק"מ', color: '#0bba7e' },
-    { name: 'עין אפק', dist: '14.1 ק"מ', color: '#94a3b8' },
-  ];
-  return (
-    <IllustrationCard>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        <IconText icon={Radar} size={18} color={GREEN} />
-        <span style={{ fontSize: 12, fontWeight: 700, color: '#1a2e2a' }}>מיון לפי מרחק ממך</span>
-      </div>
-      {places.map((p, i) => (
-        <div key={p.name} style={{
-          display: 'flex', alignItems: 'center', gap: 8, padding: '5px 0',
-          borderBottom: i < places.length - 1 ? `1px solid ${GREEN_LIGHT}` : 'none',
-        }}>
-          <span style={{ fontSize: 12, fontWeight: 800, color: p.color, minWidth: 14 }}>{i + 1}</span>
-          <span style={{ fontSize: 11, fontWeight: 600, color: '#1a2e2a', flex: 1 }}>{p.name}</span>
-          <span style={{ fontSize: 10, color: p.color, fontWeight: 700 }}><IconText icon={MapPin} size={10} gap={3}>{p.dist}</IconText></span>
-        </div>
-      ))}
-      <div style={{ marginTop: 6, fontSize: 10, color: '#64748b' }}>
-        המיקום שלך לא נשמר — משמש רק למיון בזמן אמת.
-      </div>
-    </IllustrationCard>
-  );
-}
-
-function AddPlaceIllustration() {
-  const fields = ['שם המקום', 'קטגוריה', 'מיקום על המפה', 'תמונות'];
-  return (
-    <IllustrationCard>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        <div style={{ background: GREEN, borderRadius: 8, width: 30, height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
-        </div>
-        <span style={{ fontSize: 12, fontWeight: 700, color: '#1a2e2a' }}>הוספת אתר חדש</span>
-      </div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 8 }}>
-        {fields.map(f => (
-          <div key={f} style={{ padding: '3px 10px', borderRadius: 8, border: `1.5px solid ${GREEN}`, color: GREEN, fontSize: 10, fontWeight: 700 }}>
-            {f}
-          </div>
-        ))}
-      </div>
-      <div style={{ fontSize: 11, color: '#475569', lineHeight: 1.5 }}>
-        כל אחד יכול לתרום אתר לקהילה. לאחר אישור מנהל — יופיע לכולם.
-      </div>
-    </IllustrationCard>
-  );
-}
-
-function TripBucketIllustration() {
-  const items = ['נחל דן', 'תל דן', 'מפלי בניאס'];
-  return (
-    <IllustrationCard>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        <div style={{ background: GREEN, borderRadius: 7, width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-          <IconText icon={Backpack} size={14} color="#fff" />
-        </div>
-        <span style={{ fontSize: 12, fontWeight: 800, color: GREEN }}>סל המסלול שלי</span>
-        <span style={{ marginRight: 'auto', background: '#ef4444', color: '#fff', borderRadius: 10, padding: '1px 7px', fontSize: 10, fontWeight: 800 }}>3</span>
-      </div>
-      {items.map((item, i) => (
-        <div key={item} style={{
-          display: 'flex', alignItems: 'center', gap: 8, padding: '5px 0',
-          borderBottom: i < items.length - 1 ? `1px solid ${GREEN_LIGHT}` : 'none',
-        }}>
-          <span style={{ width: 20, height: 20, background: GREEN, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 10, fontWeight: 800, flexShrink: 0 }}>{i + 1}</span>
-          <span style={{ fontSize: 11, fontWeight: 600, color: '#1a2e2a', flex: 1 }}>{item}</span>
-        </div>
-      ))}
     </IllustrationCard>
   );
 }
 
 function RouteStepsIllustration() {
   const steps = [
-    { icon: MapPin, label: 'איסוף מקומות בסל', done: true },
-    { icon: Backpack, label: 'פתיחת הסל', done: true },
-    { icon: Sparkles, label: 'AI מסדר לפי מרחק', done: false },
-    { icon: MapIcon, label: 'מסלול מוכן!', done: false },
+    { icon: MapPin, label: 'מוסיפים מקומות לסל מכל כרטיס אתר', done: true },
+    { icon: Backpack, label: 'פותחים את הסל הירוק', done: true },
+    { icon: Sparkles, label: 'בנייה חכמה או לפי מרחק', done: false },
+    { icon: MapIcon, label: 'מסלול עם לוח זמנים וניווט', done: false },
   ];
   return (
     <IllustrationCard>
@@ -200,60 +149,43 @@ interface Step {
 const ALL_STEPS: Step[] = [
   {
     id: 'welcome', target: 'center', icon: Compass,
-    title: 'ברוך הבא ל-Router!',
-    body: 'Router היא אפליקציה לגילוי ותכנון מסלולים ייחודיים בטבע ישראל. תמצא כאן מאות אתרים, מפה אינטראקטיבית, תכנון מסלול חכם וקהילה פעילה. הסיור ייקח פחות מדקה.',
+    title: 'ברוכים הבאים ל-Router!',
+    body: 'Router עוזרת לגלות אתרים בטבע ישראל ולתכנן מהם יום טיול. הסיור לוקח פחות מדקה.',
     illustration: <WhatInsideIllustration />,
   },
   {
-    id: 'discover', target: '[data-tour="nav-home"]', icon: Search,
-    title: 'גילוי אתרים',
-    body: 'בדף הגילוי תוכל לחפש ולסנן מאות מסלולים לפי אזור, קטגוריה, רמת קושי ומאפיינים (מים, צל, נגישות). לחץ על כל מסלול לפרטים מלאים, תמונות ודירוגים.',
+    id: 'plan-ways', target: '[data-tour="home-plan"]', icon: Route,
+    title: 'ארבע דרכים לתכנן',
+    body: 'בדף הבית: תכנון עם AI שבונה יום שלם לפי מה שתכתבו, גילוי אתרים, בניית מסלול עצמאי על המפה, ותכנון קבוצתי שבו כולם מציעים מקומות ומצביעים.',
+    illustration: <PlanWaysIllustration />,
+  },
+  {
+    id: 'discover', target: '[data-tour="nav-explore"]', icon: Search,
+    title: 'גילוי אתרים ומפה',
+    body: 'ב"גילוי אתרים" מחפשים ומסננים, וב"מפה" רואים את כל האתרים סביבכם. בכל כרטיס אתר יש תמונות, דירוגים ומידע מעשי. מכירים מקום שחסר? אפשר להוסיף אותו מדף הגילוי.',
     illustration: <DiscoverIllustration />,
   },
   {
-    id: 'proximity', target: '[data-tour="nav-home"]', icon: Radar,
-    title: 'מיון לפי מרחק',
-    body: 'לחץ על "מיין לפי מרחק" כדי לראות קודם את המקומות הקרובים אליך. האפליקציה משתמשת במיקומך הנוכחי כדי למיין את התוצאות — ללא שמירת נתונים.',
-    illustration: <ProximityIllustration />,
-  },
-  {
-    id: 'add-place', target: '[data-tour="nav-contribute"]', icon: Plus,
-    title: 'הוספת מקום חדש',
-    body: 'מכיר מקום מדהים שלא מופיע? לחץ על "הוספת אתר" ומלא את הפרטים — שם, קטגוריה, מיקום ותמונות. לאחר אישור מנהל האתר יופיע לכל הקהילה.',
-    illustration: <AddPlaceIllustration />,
-  },
-  {
-    id: 'map', target: '[data-tour="nav-map"]', icon: MapIcon,
-    title: 'מפה אינטראקטיבית',
-    body: 'המפה מציגה את כל האתרים כסמנים על פני ישראל. לחץ על אשכול סמנים כדי להתקרב, ועל סמן בודד כדי לראות פרטי האתר — ישירות מהמפה.',
-  },
-  {
-    id: 'bucket', target: '[data-tour="nav-explore"]', icon: Backpack,
+    id: 'bucket', target: '[data-tour="trip-bucket-fab"]', icon: Backpack,
     title: 'סל המסלול',
-    body: 'כשתמצא מקום מעניין, לחץ על "הוספה למסלול" בכרטיסיית האתר. המקומות נשמרים בסל — כמו עגלת קניות לטיולים — עד שתהיה מוכן לבנות את המסלול.',
-    illustration: <TripBucketIllustration />,
-  },
-  {
-    id: 'bucket-fab', target: '[data-tour="trip-bucket-fab"]', icon: Route,
-    title: 'בניית מסלול מהסל',
-    body: 'לחץ על כפתור הסל הירוק בפינה הימנית התחתונה. בשלב 1 תוכל לסדר את הסדר, ובשלב 2 ה-AI יאמץ את המקומות ויבנה מסלול אופטימלי.',
+    body: 'מצאתם מקום שמעניין אתכם? לחצו "הוספה למסלול". המקומות נאספים בסל הירוק (בדף הגילוי, במפה ובכרטיס האתר), ומשם בונים מהם מסלול בלחיצה.',
     illustration: <RouteStepsIllustration />,
   },
   {
     id: 'community', target: '[data-tour="nav-community"]', icon: Users,
     title: 'קהילה ודיווחים',
-    body: 'ב"קהילה" תמצא מסלולים שמשתמשים שיתפו. ב"דיווחים" תוכל לדווח על מצב שבילים, חסימות ומפגעים — ולעזור למטיילים אחרים בזמן אמת.',
+    body: 'ב"קהילה" יש מסלולים שמטיילים אחרים פרסמו. ב"דיווחים" רואים ומדווחים מה קורה בשטח: שבילים סגורים, מפלס מים ומפגעים.',
   },
   {
     id: 'guest-upsell', target: 'center', icon: LockOpen,
-    title: 'רוצה גישה מלאה?',
-    body: 'כאורח תוכל לגלוש, לחפש ולצפות במסלולים. הרשמה חינמית פותחת: שמירת מסלולים, הוספת אתרים, דיווחים, ביקורות, תמונות ועוד!',
+    title: 'רוצים גישה מלאה?',
+    body: 'כאורחים אפשר לגלוש, לחפש ולצפות במסלולים. הרשמה חינמית פותחת שמירת מסלולים, תכנון קבוצתי, הוספת אתרים, דיווחים וביקורות.',
     guestOnly: true,
   },
   {
     id: 'ready', target: 'center', icon: Flag,
-    title: 'מוכן להתחיל!',
-    body: 'כל הכלים זמינים לך. גלה אתרים, מיין לפי מרחק, הוסף מקומות לסל — ובנה את המסלול המושלם שלך.',
+    title: 'מוכנים לצאת לדרך!',
+    body: 'אפשר להתחיל מתכנון מסלול עם AI, או לאסוף מקומות לסל ולבנות מהם מסלול בעצמכם.',
     registeredOnly: true,
   },
 ];

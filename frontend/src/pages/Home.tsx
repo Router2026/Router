@@ -319,7 +319,7 @@ export default function Home() {
       <div style={{ maxWidth: 600, margin: '0 auto', paddingBottom: 120 }}>
 
         {/* ── Main Action Cards ── */}
-        <div style={{ padding: '0 16px', marginTop: -30, position: 'relative', zIndex: 10, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 28 }}>
+        <div data-tour="home-plan" style={{ padding: '0 16px', marginTop: -30, position: 'relative', zIndex: 10, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 28 }}>
           {/* Open to everyone: guests can explore the planner; generating requires sign-in (handled on the page). */}
           <button onClick={() => navigate('/TripPlanner')} aria-label="תכנון מסלול AI" {...lift} style={mainCard}>
             <IconTile Icon={Route} color="#fff" bg={PRIMARY} />
@@ -329,7 +329,7 @@ export default function Home() {
             </div>
           </button>
 
-          <button data-tour="nav-explore" onClick={() => navigate('/Explore')} {...lift} style={mainCard}>
+          <button onClick={() => navigate('/Explore')} {...lift} style={mainCard}>
             <IconTile Icon={MapPin} color="#fff" bg="#4f46e5" />
             <div style={{ textAlign: 'right', width: '100%', marginTop: 'auto' }}>
               <div style={{ fontSize: 16, fontWeight: 800, color: '#1e293b', marginBottom: 2 }}>גילוי אתרים</div>
