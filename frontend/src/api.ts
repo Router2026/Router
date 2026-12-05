@@ -231,10 +231,22 @@ export interface TripStop {
   latitude?: number | null; longitude?: number | null; main_image?: string | null; category?: string | null;
 }
 
+/** Weather and safety for the trip day, from the trip agents (routes.conditions). */
+export interface RouteConditions {
+  /** "YYYY-MM-DD" the forecast was checked for. */
+  date: string;
+  forecast_available: boolean;
+  note: string | null;
+  /** Places left out or flagged because of the weather, and places that did not fit the day. */
+  warnings: string[];
+  safety: string;
+}
+
 export interface Trip {
   id: string; name: string; description?: string; region?: string;
   /** How the agents built the day (null for hand-built routes). */
   why?: string | null;
+  conditions?: RouteConditions | null;
   /** ISO timestamp of when the route was saved. */
   created_at?: string;
   total_duration_hours: number; total_distance_km?: number;
@@ -321,6 +333,8 @@ export interface AiRouteRequest {
   endTime: string;
   maxStops?: number;
   userLocation?: { lat: number; lng: number } | null;
+  /** Trip day "YYYY-MM-DD"; the weather is checked for it (today when missing). */
+  date?: string | null;
 }
 
 export interface AiRouteStop {
@@ -358,6 +372,7 @@ export interface AiRoute {
   /** How the day was built (trip agents only). */
   why?: string;
   sunset?: string;
+  conditions?: RouteConditions;
   stops: AiRouteStop[];
 }
 
@@ -537,7 +552,7 @@ function mapNearbyLocation(r: any): NearbyPOI {
 
 function mapTrip(r: any): Trip {
   return {
-    id: String(r.id), name: r.name, description: r.description, why: r.why ?? null, created_at: r.created_at,
+    id: String(r.id), name: r.name, description: r.description, why: r.why ?? null, conditions: r.conditions ?? null, created_at: r.created_at,
     region: r.region || r.region_name,
     total_duration_hours: Number.parseFloat(r.total_duration_hours) || 0,
     total_distance_km: r.total_distance_km, difficulty: r.difficulty,

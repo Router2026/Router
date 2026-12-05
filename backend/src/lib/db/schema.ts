@@ -139,6 +139,8 @@ export const routes = pgTable("routes", {
   style:              varchar("style", { length: 100 }).default("טבע"),
   /** How the trip agents built the day (migration 0013); null for hand-built routes. */
   why:                text("why"),
+  /** Weather and safety for the trip day, from the trip agents (migration 0024); null otherwise. */
+  conditions:         jsonb("conditions"),
   createdAt:          timestamp("created_at", { withTimezone: true }).defaultNow(),
 }, (t) => [
   // user_id already indexed as idx_routes_user (migration 0003)
