@@ -70,12 +70,3 @@ export function selectFallbackStops(
   }
   return picked.map(toStop);
 }
-
-/** Adds fallback stops near the existing ones until `target` is reached. */
-export function topUpStops(stops: readonly ValidatedStop[], candidates: readonly Candidate[], target: number): ValidatedStop[] {
-  if (stops.length >= target) return [...stops];
-  const used = new Set(stops.map((s) => s.candidate.locationId));
-  const last = stops[stops.length - 1]?.candidate;
-  const anchor = last ? { lat: last.lat, lng: last.lng } : null;
-  return [...stops, ...selectFallbackStops(candidates, target - stops.length, used, anchor)];
-}

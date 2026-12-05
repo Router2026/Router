@@ -5,15 +5,20 @@ vi.mock("@/lib/auth/tokens", () => ({ getUserFromRequest: vi.fn() }));
 vi.mock("@/lib/db/raw-client", () => ({ rawDb: { query: vi.fn() } }));
 vi.mock("@/lib/ai-route/rate-limit", () => ({ consumeRouteQuota: vi.fn() }));
 vi.mock("@/lib/ai-route/daily-budget", () => ({ consumeDailyAiBudget: vi.fn() }));
-// The planner switch: Groq by default in these tests; the agent tests below opt in.
+// The planner switch: the backup planner by default in these tests; the agent tests below opt in.
 vi.mock("@/lib/trip-agents/wizard-planner", () => ({
-  routePlanner: vi.fn(() => "groq"),
+  routePlanner: vi.fn(() => "basic"),
   planWithAgents: vi.fn(),
   AgentsTimeoutError: class AgentsTimeoutError extends Error {},
 }));
 vi.mock("@/lib/ai-route/generate", async (orig) => ({
   ...(await orig<typeof import("@/lib/ai-route/generate")>()),
   planRoute: vi.fn(),
+}));
+vi.mock("@/lib/ai-route/candidates", () => ({ fetchCandidatesWithFallback: vi.fn() }));
+vi.mock("@/lib/trip-agents/fallback-weather", async (orig) => ({
+  ...(await orig<typeof import("@/lib/trip-agents/fallback-weather")>()),
+  checkCandidatesWeather: vi.fn(),
 }));
 
 import { POST } from "./route";
@@ -24,6 +29,8 @@ import { consumeDailyAiBudget } from "@/lib/ai-route/daily-budget";
 import { planRoute, NoCandidatesError, type PlannedRoute } from "@/lib/ai-route/generate";
 import { makeCandidate } from "@/lib/ai-route/test-fixtures";
 import { AgentsTimeoutError, planWithAgents, routePlanner } from "@/lib/trip-agents/wizard-planner";
+import { fetchCandidatesWithFallback } from "@/lib/ai-route/candidates";
+import { checkCandidatesWeather } from "@/lib/trip-agents/fallback-weather";
 
 const mockUser = getUserFromRequest as ReturnType<typeof vi.fn>;
 const mockQuery = (rawDb as unknown as { query: ReturnType<typeof vi.fn> }).query;
@@ -50,8 +57,7 @@ const planned: PlannedRoute = {
   }],
   totalDriveMinutes: 0, totalDistanceKm: 0, endTime: "10:00",
   diagnostics: {
-    candidateCount: 1, usedCategoryFallback: false, targetStops: 1, aiAttempts: 1, aiError: null,
-    rejectedIds: 0, matchedByName: 0, droppedForTime: 0, aiMs: 5,
+    candidateCount: 1, usedCategoryFallback: false, targetStops: 1, droppedForTime: 0,
   },
 };
 
@@ -62,7 +68,7 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   mockUser.mockResolvedValue({ id: 5, email: "a@b.c", is_admin: false });
   mockQuery.mockResolvedValue({ rows: [{ id: 3, name: "גולן", slug: "golan_hermon" }] });
-  (routePlanner as ReturnType<typeof vi.fn>).mockReturnValue("groq");
+  (routePlanner as ReturnType<typeof vi.fn>).mockReturnValue("basic");
   mockQuota.mockResolvedValue({ allowed: true, limit: 10, remaining: 9, resetAt });
   mockPlan.mockResolvedValue(planned);
   (consumeDailyAiBudget as ReturnType<typeof vi.fn>).mockResolvedValue(true);
@@ -136,7 +142,7 @@ describe("POST /api/ai/generate-route", () => {
         drive_minutes_from_prev: 0, distance_from_prev_km: 0, smart_insight: "הביאו נעלי מים" }],
     };
 
-    it("uses the agents and skips Groq when they return a route", async () => {
+    it("uses the agents and skips the backup planner when they return a route", async () => {
       (routePlanner as ReturnType<typeof vi.fn>).mockReturnValue("agents");
       (planWithAgents as ReturnType<typeof vi.fn>).mockResolvedValue(agentRoute);
       const res = await POST(request(validBody));
@@ -146,7 +152,7 @@ describe("POST /api/ai/generate-route", () => {
       expect((planWithAgents as ReturnType<typeof vi.fn>).mock.calls[0][1]).toMatchObject({ id: 3, slug: "golan_hermon" });
     });
 
-    it("falls back to Groq when the agents fail or find too little", async () => {
+    it("falls back to the backup planner when the agents fail or find too little", async () => {
       (routePlanner as ReturnType<typeof vi.fn>).mockReturnValue("agents");
       (planWithAgents as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("anthropic down"));
       let res = await POST(request(validBody));
@@ -159,12 +165,12 @@ describe("POST /api/ai/generate-route", () => {
       expect(mockPlan).toHaveBeenCalledTimes(2);
     });
 
-    it("after an agents timeout, plans deterministically (no Groq model call) so the request ends in time", async () => {
+    it("after an agents timeout, plans without any model so the request ends in time", async () => {
       (routePlanner as ReturnType<typeof vi.fn>).mockReturnValue("agents");
-      (planWithAgents as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new AgentsTimeoutError("slow"));
+      (planWithAgents as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new AgentsTimeoutError());
       const res = await POST(request(validBody));
       expect(res.status).toBe(200);
-      expect(mockPlan.mock.calls[0][1]).toEqual({ selector: null });
+      expect(mockPlan).toHaveBeenCalledTimes(1);
     });
 
     it("streams the agents' progress and then the route when asked for NDJSON", async () => {
@@ -197,18 +203,58 @@ describe("POST /api/ai/generate-route", () => {
       expect(ev.map((e) => e.step ?? e.type)).toEqual(["fallback", "fallback", "result"]);
     });
 
-    it("ROUTE_PLANNER=groq skips the agents entirely", async () => {
+    it("ROUTE_PLANNER=basic skips the agents entirely", async () => {
       await POST(request(validBody));
       expect(planWithAgents).not.toHaveBeenCalled();
       expect(mockPlan).toHaveBeenCalled();
     });
-    it("once the daily AI budget is spent, skips the agents and Groq and plans deterministically", async () => {
+    it("once the daily AI budget is spent, skips the agents and plans without any model", async () => {
       (routePlanner as ReturnType<typeof vi.fn>).mockReturnValue("agents");
       (consumeDailyAiBudget as ReturnType<typeof vi.fn>).mockResolvedValue(false);
       const res = await POST(request(validBody));
       expect(res.status).toBe(200);
       expect(planWithAgents).not.toHaveBeenCalled();
-      expect(mockPlan.mock.calls[0][1]).toEqual({ selector: null });
+      expect(mockPlan).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("backup planner weather", () => {
+    const candidates = [makeCandidate({ key: "L1", locationId: 77, name: "בניאס" }), makeCandidate({ key: "L2", locationId: 78, name: "נחל צאלים" })];
+
+    /** planRoute that pulls candidates through the route's fetchCandidates, like the real one. */
+    function planThroughFetch() {
+      mockPlan.mockImplementation(async (input: { regionId: number }, deps: { fetchCandidates: (q: object) => Promise<{ candidates: unknown[] }> }) => {
+        const got = await deps.fetchCandidates({ regionId: input.regionId, categories: [], start: null, seed: "s" });
+        return { ...planned, diagnostics: { ...planned.diagnostics, candidateCount: got.candidates.length } };
+      });
+      (fetchCandidatesWithFallback as ReturnType<typeof vi.fn>).mockResolvedValue({ candidates, usedFallback: false });
+    }
+
+    it("plans only from places the weather allows, for the form's date, and returns the conditions", async () => {
+      planThroughFetch();
+      (checkCandidatesWeather as ReturnType<typeof vi.fn>).mockResolvedValue({
+        kept: [candidates[0]], date: "2030-01-05", forecastAvailable: true,
+        rejected: [{ name: "נחל צאלים", codes: ["flash_flood_risk"] }],
+        notes: new Map([[77, [{ code: "rain", severity: "warning", detail: "" }]]]),
+      });
+      const res = await POST(request({ ...validBody, date: "2030-01-05" }));
+      expect(res.status).toBe(200);
+      const route = (await res.json()).data;
+      expect((checkCandidatesWeather as ReturnType<typeof vi.fn>).mock.calls[0][1]).toBe("2030-01-05");
+      expect(route.conditions).toMatchObject({
+        date: "2030-01-05", forecast_available: true,
+        warnings: ["נחל צאלים הוצא מהמסלול: סכנת שיטפונות בנחל מדברי", "בניאס: צפוי גשם"],
+      });
+    });
+
+    it("says so when the weather rules out every place on that day", async () => {
+      planThroughFetch();
+      (checkCandidatesWeather as ReturnType<typeof vi.fn>).mockResolvedValue({
+        kept: [], date: "2030-01-05", forecastAvailable: true, rejected: [], notes: new Map(),
+      });
+      const res = await POST(request({ ...validBody, date: "2030-01-05" }));
+      expect(res.status).toBe(422);
+      expect((await res.json()).error.code).toBe("WEATHER_BLOCKED");
     });
   });
 });

@@ -33,7 +33,7 @@ export interface Candidate {
   distanceFromStartM: number | null;
 }
 
-/** A stop after LLM output has been validated and rebuilt from DB data. */
+/** A chosen stop, built from DB data. */
 export interface ValidatedStop {
   candidate: Candidate;
   reasoning: string;

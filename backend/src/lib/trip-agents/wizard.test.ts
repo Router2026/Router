@@ -115,10 +115,12 @@ describe('agentsToApiRoute', () => {
 })
 
 describe('planWithAgents / routePlanner', () => {
-  it('defaults to the agents; ROUTE_PLANNER=groq switches back', () => {
+  it('defaults to the agents; ROUTE_PLANNER=basic (or the old "groq") switches to the backup', () => {
     expect(routePlanner()).toBe('agents')
+    process.env.ROUTE_PLANNER = 'basic'
+    expect(routePlanner()).toBe('basic')
     process.env.ROUTE_PLANNER = 'Groq '
-    expect(routePlanner()).toBe('groq')
+    expect(routePlanner()).toBe('basic')
   })
 
   it('returns null when the agents found fewer than 2 stops', async () => {

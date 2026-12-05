@@ -45,7 +45,8 @@ npm run ihike-only   # Israel Hiking Map only
 ### Backend (`backend/src/`)
 - **`app/api/`** — Next.js route handlers, organized by feature (auth, ai, locations, regions, trips, users, videos, reports, reviews, community-pois, trip-bucket, routes, admin)
 - **`lib/db/schema.ts`** — Drizzle ORM schema (14 tables): `locations`, `regions`, `routes`, `routeStops`, `routerUsers`, `reviews`, `communityReports`, `videoPosts`, etc.
-- **`lib/ai-route/`** — AI route planner: PostGIS candidate retrieval from `locations`, Groq LLM selects candidate keys only, server validates/rebuilds stops from DB, orders and schedules them; deterministic fallback; Postgres rate limit
+- **`lib/trip-agents/`** — Trip planning agents on Anthropic (intent, search, weather conditions, planner, review, summary). Serve the free-text planner, the route planner form (`/api/ai/generate-route`), the bucket smart build and the trip assistant (`lib/assistant/`)
+- **`lib/ai-route/`** — Route planner form plumbing and its non-AI backup planner (PostGIS candidates from `locations`, ordered and scheduled, filtered by the agents' weather rules); Postgres rate limit
 - **`lib/`** — Feature modules mirror `app/api/` structure (locations, trips, users, auth, reviews, reports, etc.)
 - TypeScript path alias: `@/*` maps to `src/*`
 
@@ -65,7 +66,9 @@ npm run ihike-only   # Israel Hiking Map only
 ## Environment Setup
 
 Copy `backend/.env.example` to `backend/.env`. Key variables:
-- `GROQ_API_KEY` / `GROQ_MODEL` — AI route planner (Groq, default `llama-3.3-70b-versatile`)
+- `ANTHROPIC_AUTH_TOKEN` + `ANTHROPIC_BASE_URL` (or `ANTHROPIC_API_KEY`) — trip agents and trip assistant
+- `OPENAI_API_KEY` — embeddings for Explore semantic search
+- `GROQ_API_KEY` — Explore only: English→Hebrew search query translation
 - `DATABASE_URL` — PostgreSQL connection string
 - `SUPABASE_URL` / `SUPABASE_KEY` — Supabase project credentials
 - `JWT_SECRET` — Token signing secret
