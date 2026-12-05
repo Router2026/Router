@@ -1,27 +1,50 @@
-// Build-it-yourself, step 1: where you start from (optional) and which region.
+// Build-it-yourself, step 1: which region (and, optionally, where you start from).
+// With a start point the regions are sorted by distance and the nearest one is marked.
 
+import { useMemo } from 'react';
 import type { POI, Region } from '../../api';
-import { Backpack, ChevronLeft, LocateFixed, MapPin } from 'lucide-react';
-import IconText from '../IconText';
+import { Backpack, ChevronLeft, MapPin } from 'lucide-react';
+import StartPoint from './StartPoint';
 import { REGION_ICONS } from '../../utils/regionIcons';
+import { haversineKm } from '../../utils/routeSchedule';
+import type { LatLng } from '../../utils/types';
+import { C } from './ui';
 
-const C = { ink: '#1a2e2a', muted: '#64748b', faint: '#94a3b8', line: '#e2e8f0', accent: '#0d9e6e', soft: '#f0fdf8', blue: '#2563eb' };
+const spinner = (color: string, size = 16): React.CSSProperties => ({
+  width: size, height: size, border: `2px solid ${color}33`, borderTopColor: color, borderRadius: '50%',
+  display: 'inline-block', animation: 'spin 0.7s linear infinite',
+});
+
+function formatKm(km: number): string {
+  return km < 10 ? `${km.toFixed(1)} ק"מ` : `${Math.round(km)} ק"מ`;
+}
 
 export default function RegionStep({
-  regions, hasStart, geoLoading, geoError, loadingRegionId, onLocate, onClearStart, onSelect, picked, pickedRegion,
+  regions, start, startLabel, geoLoading, geoError, loadingRegionId, onLocate, onPickStart, onClearStart, onSelect, picked, pickedRegion,
 }: Readonly<{
   regions: Region[];
-  hasStart: boolean;
+  start: LatLng | null;
+  startLabel: string;
   geoLoading: boolean;
   geoError: string;
   loadingRegionId: string | number | null;
   onLocate: () => void;
+  onPickStart: (point: LatLng, label: string) => void;
   onClearStart: () => void;
   onSelect: (r: Region) => void;
   /** Places already in the trip bucket, and the region most of them are in. */
   picked: POI[];
   pickedRegion: Region | null;
 }>) {
+  const busy = loadingRegionId !== null;
+
+  const sorted = useMemo(() => {
+    if (!start) return regions.map(r => ({ region: r, km: null as number | null }));
+    return regions
+      .map(r => ({ region: r, km: haversineKm(start, { lat: r.center_lat, lng: r.center_lng }) as number | null }))
+      .sort((a, b) => (a.km ?? 0) - (b.km ?? 0));
+  }, [regions, start]);
+
   return (
     <>
       {picked.length > 0 && (
@@ -36,64 +59,68 @@ export default function RegionStep({
             </div>
           </div>
           {pickedRegion && (
-            <button type="button" onClick={() => onSelect(pickedRegion)} disabled={loadingRegionId !== null}
-              style={{ marginTop: 12, width: '100%', padding: '10px 14px', border: 'none', borderRadius: 12, background: C.accent, color: '#fff', fontSize: 14, fontWeight: 800, cursor: loadingRegionId !== null ? 'default' : 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+            <button type="button" onClick={() => onSelect(pickedRegion)} disabled={busy}
+              style={{ marginTop: 12, width: '100%', padding: '10px 14px', border: 'none', borderRadius: 12, background: C.accent, color: '#fff', fontSize: 14, fontWeight: 800, cursor: busy ? 'default' : 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
               {loadingRegionId === pickedRegion.id ? 'טוען...' : <>להמשיך ב{pickedRegion.name} <ChevronLeft size={16} aria-hidden="true" /></>}
             </button>
           )}
         </div>
       )}
 
-      {/* Start point */}
-      <div style={{ background: '#fff', borderRadius: 16, padding: '16px 18px', marginBottom: 18, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
-        <div style={{ fontSize: 15, fontWeight: 800, color: C.ink }}>מאיפה יוצאים?</div>
-        <div style={{ fontSize: 12, color: C.muted, margin: '2px 0 12px' }}>לא חובה — עוזר להתחיל מהעצירה הקרובה אליכם ולחשב זמני נסיעה</div>
-        {hasStart ? (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, background: '#eff6ff', borderRadius: 14, padding: '10px 14px' }}>
-            <span aria-hidden="true" style={{ width: 14, height: 14, borderRadius: 7, background: C.blue, border: '3px solid #dbeafe', flexShrink: 0 }} />
-            <span style={{ flex: 1, fontSize: 14, fontWeight: 700, color: C.blue }}>יוצאים מהמיקום הנוכחי שלכם</span>
-            <button type="button" onClick={onClearStart}
-              style={{ background: 'none', border: 'none', color: C.muted, fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>הסר</button>
-          </div>
-        ) : (
-          <button type="button" onClick={onLocate} disabled={geoLoading}
-            style={{ width: '100%', padding: '11px 14px', border: `2px solid ${C.accent}`, borderRadius: 14, background: C.soft, color: C.accent, fontSize: 14, fontWeight: 800, cursor: geoLoading ? 'default' : 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: geoLoading ? 0.7 : 1 }}>
-            {geoLoading
-              ? <span aria-hidden="true" style={{ width: 14, height: 14, border: '2px solid #d1fae5', borderTopColor: C.accent, borderRadius: '50%', display: 'inline-block', animation: 'spin 0.7s linear infinite' }} />
-              : <LocateFixed size={17} aria-hidden="true" />}
-            {geoLoading ? 'מאתר מיקום...' : 'השתמשו במיקום הנוכחי שלי'}
-          </button>
-        )}
-        {geoError && <div role="alert" style={{ marginTop: 8, fontSize: 12, color: '#dc2626' }}>{geoError}</div>}
+      <div style={{ marginBottom: 14 }}>
+        <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: C.ink }}>לאן יוצאים?</h2>
+        <div style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>בחרו אזור, ובשלב הבא תבחרו בו את המקומות</div>
       </div>
 
-      {/* Region */}
-      <div style={{ fontSize: 16, fontWeight: 800, color: C.ink, marginBottom: 12 }}>באיזה אזור תרצו לטייל?</div>
+      <div style={{ marginBottom: 16 }}>
+        <StartPoint start={start} label={startLabel} geoLoading={geoLoading} geoError={geoError}
+          onLocate={onLocate} onPick={onPickStart} onClear={onClearStart} />
+      </div>
+
+      {/* Regions */}
       {regions.length === 0 ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }} aria-hidden="true">
-          {Array.from({ length: 6 }, (_, i) => <div key={i} style={{ height: 112, borderRadius: 18, background: '#e8eeec' }} />)}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }} aria-hidden="true">
+          {Array.from({ length: 9 }, (_, i) => <div key={i} style={{ height: 68, borderRadius: 16, background: '#e8eeec' }} />)}
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12 }}>
-          {regions.map(r => {
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }}>
+          {sorted.map(({ region: r, km }, i) => {
             const loading = loadingRegionId === r.id;
+            const color = r.color || C.accent;
+            const Icon = REGION_ICONS[r.name] || MapPin;
+            const nearest = !!start && i === 0;
             return (
-              <button key={r.id} type="button" onClick={() => onSelect(r)} disabled={loadingRegionId !== null}
-                style={{ background: '#fff', border: `2px solid ${loading ? C.accent : 'transparent'}`, borderRadius: 18, overflow: 'hidden', cursor: loadingRegionId !== null ? 'default' : 'pointer', boxShadow: '0 2px 10px rgba(0,0,0,0.06)', padding: 0, textAlign: 'right', fontFamily: 'Heebo, sans-serif', opacity: loadingRegionId !== null && !loading ? 0.6 : 1 }}>
-                <div style={{ height: 70, background: `linear-gradient(135deg, ${r.color || '#0d9e6e'}cc, ${r.color || '#0d9e6e'}66)`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 34 }} aria-hidden="true">
+              <button key={r.id} type="button" onClick={() => onSelect(r)} disabled={busy}
+                className="rg-region"
+                style={{
+                  position: 'relative', display: 'flex', alignItems: 'center', gap: 10, padding: 12, minHeight: 68,
+                  background: '#fff', borderRadius: 16, textAlign: 'right', fontFamily: 'Heebo, sans-serif',
+                  border: `2px solid ${loading || nearest ? color : 'transparent'}`,
+                  boxShadow: '0 2px 10px rgba(0,0,0,0.05)', cursor: busy ? 'default' : 'pointer',
+                  opacity: busy && !loading ? 0.55 : 1, transition: 'transform 0.15s, box-shadow 0.15s',
+                  ['--rg-color' as string]: color,
+                }}>
+                <span style={{ width: 42, height: 42, borderRadius: 12, background: `${color}1f`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  {loading ? <span aria-hidden="true" style={spinner(color, 18)} /> : <Icon size={21} color={color} strokeWidth={2} aria-hidden="true" />}
+                </span>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: 'block', fontSize: 14, fontWeight: 800, color: C.ink, lineHeight: 1.25 }}>{r.name}</span>
                   {loading
-                    ? <span style={{ width: 26, height: 26, border: '3px solid rgba(255,255,255,0.5)', borderTopColor: '#fff', borderRadius: '50%', display: 'inline-block', animation: 'spin 0.7s linear infinite' }} />
-                    : <IconText icon={REGION_ICONS[r.name] || MapPin} size={30} color="rgba(255,255,255,0.92)" />}
-                </div>
-                <div style={{ padding: '10px 12px', fontSize: 14, fontWeight: 800, color: C.ink }}>
-                  {r.name}
-                  {loading && <span style={{ display: 'block', fontSize: 11, fontWeight: 600, color: C.accent }}>טוען מקומות...</span>}
-                </div>
+                    ? <span style={{ display: 'block', fontSize: 11, fontWeight: 600, color }}>טוען מקומות...</span>
+                    : km !== null && <span style={{ display: 'block', fontSize: 11, color: C.faint }}>{formatKm(km)} ממכם</span>}
+                </span>
+                {nearest && !loading && (
+                  <span style={{ position: 'absolute', top: -9, left: 10, background: color, color: '#fff', fontSize: 10, fontWeight: 800, borderRadius: 999, padding: '2px 8px' }}>הכי קרוב</span>
+                )}
               </button>
             );
           })}
         </div>
       )}
+      <style>{`
+        .rg-region:not(:disabled):hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,0.09) !important; }
+        .rg-region:focus-visible { outline: 3px solid var(--rg-color); outline-offset: 2px; }
+      `}</style>
     </>
   );
 }

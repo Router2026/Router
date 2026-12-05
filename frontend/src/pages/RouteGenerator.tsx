@@ -17,7 +17,7 @@ import RegionStep from '../components/route-builder/RegionStep';
 import PlacesStep, { SMART_BUILD_MAX } from '../components/route-builder/PlacesStep';
 import { buildSchedule, haversineKm as haversineLatLng, type PlanMeta } from '../utils/routeSchedule';
 import type { LatLng } from '../utils/types';
-import { Check, Route, X } from 'lucide-react';
+import { Check, ChevronRight, Route, X } from 'lucide-react';
 
 /** Places per region request (the API caps a page at 100) and how many pages to load at most. */
 const PLACES_PAGE = 100;
@@ -113,6 +113,7 @@ export default function RouteGenerator() {
   const [safetyFooter, setSafetyFooter] = useState<string | null>(null);
 
   const [startPoint, setStartPoint] = useState<LatLng | null>(null);
+  const [startLabel, setStartLabel] = useState('המיקום שלכם');
   const [geoLoading, setGeoLoading] = useState(false);
   const [geoError, setGeoError] = useState('');
   const [loadingRegionId, setLoadingRegionId] = useState<number | null>(null);
@@ -194,6 +195,7 @@ export default function RouteGenerator() {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setStartPoint({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setStartLabel('המיקום שלכם');
         setGeoLoading(false);
       },
       () => {
@@ -203,6 +205,12 @@ export default function RouteGenerator() {
       { enableHighAccuracy: true, timeout: 8000 }
     );
   }, []);
+
+  const pickStartPoint = (point: LatLng, label: string) => {
+    setStartPoint(point);
+    setStartLabel(label);
+    setGeoError('');
+  };
 
   const clearStartPoint = () => {
     setStartPoint(null);
@@ -388,63 +396,47 @@ export default function RouteGenerator() {
   return (
     <div style={{ background: '#f0f4f3', minHeight: '100vh', direction: 'rtl' }}>
 
-      {/* Header */}
-      <div style={{
-        background: '#fff', padding: '16px 20px',
-        boxShadow: '0 2px 8px rgba(0,0,0,0.05)',
-        display: 'flex', alignItems: 'center', gap: 12, direction: 'rtl',
-      }}>
-        <button type="button" aria-label="חזרה"
-          onClick={() => { if (step === 'pois') backToRegions(); else if (step === 'route' && selectedRegion) setStep('pois'); else navigate(-1); }}
-          style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4 }}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-            stroke="#1a2e2a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="9 18 15 12 9 6" />
-          </svg>
-        </button>
-        <div style={{ flex: 1, textAlign: 'right' }}>
-          <div style={{ fontSize: 18, fontWeight: 800, color: '#1a2e2a' }}>{step === 'route' ? 'המסלול שלך' : 'בנה מסלול בעצמך'}</div>
-          <div style={{ fontSize: 12, color: '#94a3b8' }}>{step === 'route' ? 'בדקו, תנו שם ושמרו' : 'בוחרים מקומות, ואנחנו מסדרים את היום'}</div>
-        </div>
-      </div>
-
-      {/* Step indicator */}
-      <div style={{
-        background: '#fff', padding: '12px 20px',
-        borderBottom: '1px solid #e2e8f0',
-        display: 'flex', gap: 0, direction: 'rtl',
-      }}>
-        {(['region', 'pois', 'route'] as Step[]).map((s, i) => {
-          const labels = ['אזור', 'אתרים', 'מסלול'];
-          const done = (step === 'pois' && i === 0) || step === 'route';
-          const active = step === s;
-          return (
-            <div key={s} style={{ display: 'flex', alignItems: 'center', flex: 1 }}>
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flex: 1 }}>
-                <div style={{
-                  width: 28, height: 28, borderRadius: '50%',
-                  background: done || active ? '#0d9e6e' : '#e2e8f0',
-                  color: done || active ? '#fff' : '#94a3b8',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontSize: 12, fontWeight: 800,
-                }}>
-                  {done ? <Check size={15} strokeWidth={3} aria-hidden="true" /> : i + 1}
-                </div>
-                <div style={{
-                  fontSize: 10, fontWeight: 600,
-                  color: active ? '#0d9e6e' : '#94a3b8', marginTop: 3,
-                }}>{labels[i]}</div>
-              </div>
-              {i < 2 && (
-                <div style={{
-                  flex: 1, height: 2,
-                  background: done ? '#0d9e6e' : '#e2e8f0',
-                  margin: '0 4px 14px',
-                }} />
-              )}
+      {/* Header + steps: one white bar, kept in the same column as the content. */}
+      <div style={{ background: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,0.05)', borderBottom: '1px solid #e2e8f0' }}>
+        <div style={{ maxWidth: 600, margin: '0 auto', padding: '14px 16px 12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button type="button" aria-label="חזרה"
+              onClick={() => { if (step === 'pois') backToRegions(); else if (step === 'route' && selectedRegion) setStep('pois'); else navigate(-1); }}
+              style={{ background: '#f1f5f9', border: 'none', cursor: 'pointer', width: 36, height: 36, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <ChevronRight size={20} color="#1a2e2a" aria-hidden="true" />
+            </button>
+            <div style={{ flex: 1, textAlign: 'right', minWidth: 0 }}>
+              <div style={{ fontSize: 18, fontWeight: 800, color: '#1a2e2a', lineHeight: 1.2 }}>{step === 'route' ? 'המסלול שלך' : 'בנה מסלול בעצמך'}</div>
+              <div style={{ fontSize: 12, color: '#94a3b8' }}>{step === 'route' ? 'בדקו, תנו שם ושמרו' : 'בוחרים מקומות, ואנחנו מסדרים את היום'}</div>
             </div>
-          );
-        })}
+          </div>
+
+          {/* Step indicator */}
+          <ol aria-label="שלבים" style={{ listStyle: 'none', margin: '14px 0 0', padding: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
+            {(['region', 'pois', 'route'] as Step[]).map((s, i) => {
+              const labels = ['אזור', 'אתרים', 'מסלול'];
+              const done = (step === 'pois' && i === 0) || step === 'route';
+              const active = step === s;
+              return (
+                <li key={s} aria-current={active ? 'step' : undefined} style={{ display: 'flex', alignItems: 'center', gap: 6, flex: i < 2 ? 1 : 'none' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                    <span style={{
+                      width: 24, height: 24, borderRadius: '50%',
+                      background: done || active ? '#0d9e6e' : '#e2e8f0',
+                      color: done || active ? '#fff' : '#94a3b8',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      fontSize: 12, fontWeight: 800,
+                    }}>
+                      {done ? <Check size={14} strokeWidth={3} aria-hidden="true" /> : i + 1}
+                    </span>
+                    <span style={{ fontSize: 13, fontWeight: active ? 800 : 600, color: active ? '#0d9e6e' : done ? '#1a2e2a' : '#94a3b8' }}>{labels[i]}</span>
+                  </span>
+                  {i < 2 && <span aria-hidden="true" style={{ flex: 1, height: 2, borderRadius: 2, background: done ? '#0d9e6e' : '#e2e8f0' }} />}
+                </li>
+              );
+            })}
+          </ol>
+        </div>
       </div>
 
       <div style={{ maxWidth: 600, margin: '0 auto', padding: '20px 16px', paddingBottom: 100 }}>
@@ -453,11 +445,13 @@ export default function RouteGenerator() {
         {step === 'region' && (
           <RegionStep
             regions={regions}
-            hasStart={!!startPoint}
+            start={startPoint}
+            startLabel={startLabel}
             geoLoading={geoLoading}
             geoError={geoError}
             loadingRegionId={loadingRegionId}
             onLocate={requestGeolocation}
+            onPickStart={pickStartPoint}
             onClearStart={clearStartPoint}
             onSelect={selectRegion}
             picked={selectedPois}

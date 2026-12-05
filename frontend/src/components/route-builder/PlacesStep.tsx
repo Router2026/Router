@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import type { POI, Region } from '../../api';
 import PlacePickerMap from '../PlacePickerMap';
+import MapPreview from './MapPreview';
 import { haversineKm } from '../../utils/routeSchedule';
 import { C, chip } from './ui';
 
@@ -61,6 +62,8 @@ export default function PlacesStep({
   const [sort, setSort] = useState<Sort>(start ? 'near' : 'recommended');
   const [view, setView] = useState<'list' | 'map'>('list');
   const [focus, setFocus] = useState<POI | null>(null);
+  // The place tapped on the map, shown in a card over it.
+  const [preview, setPreview] = useState<POI | null>(null);
   const [shown, setShown] = useState(PAGE);
   const [pickedOpen, setPickedOpen] = useState(false);
 
@@ -95,7 +98,7 @@ export default function PlacesStep({
   const canBuild = picked.length >= 2;
   const smartDisabled = !canBuild || picked.length > SMART_BUILD_MAX;
 
-  const showOnMap = (p: POI) => { setFocus(p); setView('map'); globalThis.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const showOnMap = (p: POI) => { setFocus(p); setPreview(p); setView('map'); globalThis.scrollTo({ top: 0, behavior: 'smooth' }); };
 
   return (
     <>
@@ -161,18 +164,22 @@ export default function PlacesStep({
       )}
 
       {view === 'map' && (
-        <div style={{ marginBottom: 10 }}>
+        <div style={{ marginBottom: 10, position: 'relative' }}>
           <PlacePickerMap
             places={places}
             visibleIds={visibleIds}
             picked={picked}
             start={start}
             focus={focus}
-            height={440}
+            activeId={preview?.id ?? null}
+            height={460}
             fallback={region ? { lat: region.center_lat, lng: region.center_lng, zoom: region.zoom || 10 } : null}
-            onToggle={onToggle}
+            onSelect={setPreview}
           />
-          <div style={{ fontSize: 12, color: C.faint, textAlign: 'center', marginTop: 8 }}>לחצו על נקודה במפה כדי להוסיף או להסיר אותה</div>
+          {preview && (
+            <MapPreview key={preview.id} place={preview} n={pickedIndex.get(preview.id) ?? 0}
+              onToggle={() => onToggle(preview)} onOpen={() => onOpenPlace(preview)} onClose={() => setPreview(null)} />
+          )}
         </div>
       )}
 
@@ -233,7 +240,7 @@ export default function PlacesStep({
                       </span>
                     ))}
                   </span>
-                  <span style={{ fontSize: 14, fontWeight: 800, color: C.ink }}>{picked.length} מקומות במסלול</span>
+                  <span style={{ fontSize: 14, fontWeight: 800, color: C.ink }}>{picked.length === 1 ? 'מקום אחד במסלול' : `${picked.length} מקומות במסלול`}</span>
                   {pickedOpen ? <ChevronDown size={16} color={C.muted} aria-hidden="true" /> : <ChevronUp size={16} color={C.muted} aria-hidden="true" />}
                 </button>
                 <button type="button" onClick={onClear} style={{ border: 'none', background: 'none', color: C.faint, fontSize: 12, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', flexShrink: 0 }}>נקה</button>
