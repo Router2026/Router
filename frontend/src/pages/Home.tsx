@@ -73,10 +73,13 @@ function PlaceCard({ poi, badge, onClick }: Readonly<PlaceCardProps>) {
         borderRadius: R_CARD, overflow: 'hidden', cursor: 'pointer',
         boxShadow: CARD_SHADOW, fontFamily: 'Heebo, sans-serif',
         textAlign: 'right', padding: 0, transition: 'transform 0.15s', position: 'relative',
+        // A <button> centers its content vertically; when the row stretches a card to match a
+        // taller neighbour (2-line name), that leaves a white gap above the photo. Pin to top.
+        display: 'flex', flexDirection: 'column', justifyContent: 'flex-start', alignItems: 'stretch',
       }}
     >
       <div style={{
-        height: 100, position: 'relative', overflow: 'hidden',
+        height: 100, flexShrink: 0, position: 'relative', overflow: 'hidden',
         background: img ? '#e2e8f0' : `${color}1f`,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}>
@@ -145,6 +148,8 @@ function HScrollRow({ children }: Readonly<{ children: React.ReactNode }>) {
         display: 'flex',
         gap: 12,
         overflowX: 'auto',
+        // overflow-x:auto also clips vertically — leave room for the card shadow and hover lift.
+        paddingTop: 6,
         paddingBottom: 12,
         WebkitOverflowScrolling: 'touch',
         paddingRight: 16,
@@ -232,21 +237,6 @@ function EmptyNote({ Icon, title, text, children }: Readonly<{ Icon: LucideIcon;
   );
 }
 
-/** Full-width action row (build your own route / group planning). */
-function ActionRow({ Icon, color, title, text, onClick }: Readonly<{ Icon: LucideIcon; color: string; title: string; text: string; onClick: () => void }>) {
-  return (
-    <button onClick={onClick} {...lift}
-      style={{ background: '#fff', border: 'none', borderRadius: R_CARD, padding: '16px 18px', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', gap: 14, boxShadow: CARD_SHADOW, transition: 'transform 0.15s', textAlign: 'right' }}>
-      <IconTile Icon={Icon} color="#fff" bg={color} />
-      <div style={{ flex: 1 }}>
-        <div style={{ fontSize: 15, fontWeight: 700, color: TEXT }}>{title}</div>
-        <div style={{ fontSize: 12, color: MUTED, marginTop: 2 }}>{text}</div>
-      </div>
-      <ChevronLeft size={18} color="#94a3b8" aria-hidden="true" />
-    </button>
-  );
-}
-
 /** Half-width shortcut tile (my trips / reports). */
 function ShortcutTile({ Icon, title, text, onClick }: Readonly<{ Icon: LucideIcon; title: string; text: string; onClick: () => void }>) {
   return (
@@ -329,7 +319,7 @@ export default function Home() {
       <div style={{ maxWidth: 600, margin: '0 auto', paddingBottom: 120 }}>
 
         {/* ── Main Action Cards ── */}
-        <div style={{ padding: '0 16px', marginTop: -30, position: 'relative', zIndex: 10, display: 'flex', gap: 12, marginBottom: 28 }}>
+        <div style={{ padding: '0 16px', marginTop: -30, position: 'relative', zIndex: 10, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 28 }}>
           {/* Open to everyone: guests can explore the planner; generating requires sign-in (handled on the page). */}
           <button onClick={() => navigate('/TripPlanner')} aria-label="תכנון מסלול AI" {...lift} style={mainCard}>
             <IconTile Icon={Route} color="#fff" bg={PRIMARY} />
@@ -344,6 +334,22 @@ export default function Home() {
             <div style={{ textAlign: 'right', width: '100%', marginTop: 'auto' }}>
               <div style={{ fontSize: 16, fontWeight: 800, color: '#1e293b', marginBottom: 2 }}>גילוי אתרים</div>
               <div style={{ fontSize: 13, color: MUTED }}>גלה מקומות חדשים</div>
+            </div>
+          </button>
+
+          <button onClick={() => navigate('/RouteGenerator')} {...lift} style={mainCard}>
+            <IconTile Icon={MapIcon} color="#fff" bg="#0ea5e9" />
+            <div style={{ textAlign: 'right', width: '100%', marginTop: 'auto' }}>
+              <div style={{ fontSize: 16, fontWeight: 800, color: '#1e293b', marginBottom: 2 }}>מסלול עצמאי</div>
+              <div style={{ fontSize: 13, color: MUTED }}>בוחרים אתרים בעצמכם</div>
+            </div>
+          </button>
+
+          <button onClick={() => navigate(isLoggedIn ? '/plans' : '/Login')} {...lift} style={mainCard}>
+            <IconTile Icon={Users} color="#fff" bg="#7c3aed" />
+            <div style={{ textAlign: 'right', width: '100%', marginTop: 'auto' }}>
+              <div style={{ fontSize: 16, fontWeight: 800, color: '#1e293b', marginBottom: 2 }}>תכנון קבוצתי</div>
+              <div style={{ fontSize: 13, color: MUTED }}>מתכננים יחד עם חברים</div>
             </div>
           </button>
         </div>
@@ -465,10 +471,6 @@ export default function Home() {
 
         {/* ── Quick actions ── */}
         <div style={{ padding: '0 16px 32px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <ActionRow Icon={MapIcon} color="#4f46e5" title="בנה מסלול עצמאי" text="בחר אתרים וצור מסלול מותאם"
-            onClick={() => navigate('/RouteGenerator')} />
-          <ActionRow Icon={Users} color="#7c3aed" title="תכנון קבוצתי" text="כולם מוסיפים מקומות, מצביעים ומחליטים ביחד"
-            onClick={() => navigate(isLoggedIn ? '/plans' : '/Login')} />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <ShortcutTile Icon={Route} title="המסלולים שלי" text="הצג מסלולים שמורים" onClick={() => navigate('/MyTrips')} />
             {isLoggedIn
