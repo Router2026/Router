@@ -8,8 +8,9 @@
 -- The kept row is the one with precise coordinates or the richer description.
 --
 -- Same safety as 0019: rows are matched by (id, name), and the migration aborts if a row
--- marked for deletion still has user data attached. Favorites are the one exception: they are
--- moved to the kept row first (or dropped if the user already favorited the kept row).
+-- marked for deletion still has user data attached. Favorites and route stops are the
+-- exceptions: they are moved to the kept row first (a favorite is dropped instead if the user
+-- already favorited the kept row). In production, 18008 and 15330 are stops in saved routes.
 --
 -- Apply manually (same as 0001–0019). Safe to re-run.
 -- Rollback: restore from backup; the rename is undone with
@@ -48,7 +49,15 @@ SET location_id = c.keep_id
 FROM cleanup_0020 c
 WHERE f.location_id = c.id;
 
--- Guard: never delete a row that still carries user data (favorites were merged above).
+-- Merge route stops into the kept row: a saved route that stops at the duplicate now stops at the
+-- same place under the kept row. route_stops has no (route_id, location_id) uniqueness, and the
+-- stop's order, time and poi_name are left as they are.
+UPDATE router.route_stops rs
+SET location_id = c.keep_id
+FROM cleanup_0020 c
+WHERE rs.location_id = c.id;
+
+-- Guard: never delete a row that still carries user data (favorites and route stops were merged above).
 DO $$
 DECLARE refs int;
 BEGIN
