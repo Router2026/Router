@@ -1,6 +1,7 @@
 /**
  * PlacePickerMap — pick places for a route on the map. Every place in the list is shown: unpicked
- * ones as small dots, picked ones as numbered photo pins (in pick order). Tapping toggles a place.
+ * ones as small dots, picked ones as numbered photo pins (in pick order). Tapping a place selects it
+ * (the builder shows its details, with add / remove); the selected one gets a ring.
  * Frames all places when the list changes (e.g. a new region), not on every pick.
  */
 
@@ -42,6 +43,15 @@ function pickedIcon(n: number, image: string | null | undefined): L.DivIcon {
   return L.divIcon({ className: '', html: `<div style="position:relative">${body}</div>`, iconSize: [size, size], iconAnchor: [size / 2, size / 2], tooltipAnchor: [0, size / 2 + 2] });
 }
 
+// The place whose details are open: a bigger dot with a halo.
+const DOT_ACTIVE = L.divIcon({
+  className: '',
+  html: `<div style="width:22px;height:22px;border-radius:50%;background:${COLOR};border:4px solid #fff;box-shadow:0 0 0 5px rgba(13,158,110,.35),0 2px 6px rgba(0,0,0,.35);box-sizing:border-box"></div>`,
+  iconSize: [22, 22],
+  iconAnchor: [11, 11],
+  tooltipAnchor: [0, 13],
+});
+
 const START_ICON = L.divIcon({
   className: '',
   html: '<div style="width:18px;height:18px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 5px rgba(37,99,235,.25)"></div>',
@@ -72,7 +82,7 @@ function FlyTo({ place }: Readonly<{ place: POI | null }>) {
 }
 
 export default function PlacePickerMap({
-  places, visibleIds, picked, start, focus, fallback, onToggle, height = 320,
+  places, visibleIds, picked, start, focus, activeId, fallback, onSelect, height = 320,
 }: Readonly<{
   places: POI[];
   /** Places matching the current search/filter; the rest are drawn faded. */
@@ -81,8 +91,10 @@ export default function PlacePickerMap({
   start: { lat: number; lng: number } | null;
   /** A place to fly to (e.g. tapped in the list). */
   focus: POI | null;
+  /** The place whose details are open. */
+  activeId?: string | null;
   fallback: { lat: number; lng: number; zoom: number } | null;
-  onToggle: (poi: POI) => void;
+  onSelect: (poi: POI) => void;
   height?: number;
 }>) {
   const pickedIndex = useMemo(() => new Map(picked.map((p, i) => [p.id, i])), [picked]);
@@ -96,19 +108,20 @@ export default function PlacePickerMap({
         {places.map(p => {
           const idx = pickedIndex.get(p.id);
           const isPicked = idx !== undefined;
-          const dim = !isPicked && !visibleIds.has(p.id);
+          const active = p.id === activeId;
+          const dim = !isPicked && !active && !visibleIds.has(p.id);
           return (
             <Marker
               key={p.id}
               position={[p.latitude, p.longitude]}
-              icon={isPicked ? pickedIcon(idx + 1, p.main_image) : dim ? DOT_FILTERED_OUT : DOT}
-              zIndexOffset={isPicked ? 1000 + idx : dim ? 0 : 500}
+              icon={isPicked ? pickedIcon(idx + 1, p.main_image) : active ? DOT_ACTIVE : dim ? DOT_FILTERED_OUT : DOT}
+              zIndexOffset={active ? 2000 : isPicked ? 1000 + idx : dim ? 0 : 500}
               title={p.name}
-              eventHandlers={{ click: () => onToggle(p) }}
+              eventHandlers={{ click: () => onSelect(p) }}
             >
               {/* Picked places keep their label; others show it on hover. */}
-              <Tooltip direction="bottom" permanent={isPicked} className="picker-label">
-                {isPicked ? p.name : `${p.name} · לחצו להוספה`}
+              <Tooltip direction="bottom" permanent={isPicked || active} className="picker-label">
+                {p.name}
               </Tooltip>
             </Marker>
           );
@@ -121,9 +134,9 @@ export default function PlacePickerMap({
         <FitPlaces places={places} fallback={fallback} />
         <FlyTo place={focus} />
       </MapContainer>
-      <div style={{ position: 'absolute', bottom: 8, right: 8, zIndex: 500, background: 'rgba(255,255,255,0.92)', borderRadius: 10, padding: '4px 9px', fontSize: 11, fontWeight: 700, color: '#475569', pointerEvents: 'none', direction: 'rtl' }}>
-        לחצו על נקודה כדי להוסיף למסלול
-      </div>
+      {!activeId && <div style={{ position: 'absolute', bottom: 8, right: 8, zIndex: 500, background: 'rgba(255,255,255,0.92)', borderRadius: 10, padding: '4px 9px', fontSize: 11, fontWeight: 700, color: '#475569', pointerEvents: 'none', direction: 'rtl' }}>
+        לחצו על נקודה לפרטים
+      </div>}
     </div>
   );
 }

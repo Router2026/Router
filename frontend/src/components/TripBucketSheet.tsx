@@ -8,6 +8,7 @@
  */
 
 import React, { useState, useRef, useCallback } from 'react';
+import { parseCoordinates } from '../utils/geocode';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useTripBucket } from '../context/TripBucketContext';
@@ -189,30 +190,6 @@ function BucketListItem({
   );
 }
 
-// ── Helpers: parse coordinates from a Google Maps URL or a plain "lat,lng" ───
-
-function parseGoogleMapsUrl(raw: string): UserLocation | null {
-  const s = raw.trim();
-
-  const plain = /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/.exec(s);
-  if (plain) {
-    const lat = Number.parseFloat(plain[1]);
-    const lng = Number.parseFloat(plain[2]);
-    if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) return { lat, lng };
-  }
-
-  const atSign = /@(-?\d+\.\d+),(-?\d+\.\d+)/.exec(s);
-  if (atSign) return { lat: Number.parseFloat(atSign[1]), lng: Number.parseFloat(atSign[2]) };
-
-  const qParam = /[?&](?:q|ll)=(-?\d+\.\d+),(-?\d+\.\d+)/.exec(s);
-  if (qParam) return { lat: Number.parseFloat(qParam[1]), lng: Number.parseFloat(qParam[2]) };
-
-  const place = /\/place\/[^/]+\/(-?\d+\.\d+),(-?\d+\.\d+)/.exec(s);
-  if (place) return { lat: Number.parseFloat(place[1]), lng: Number.parseFloat(place[2]) };
-
-  return null;
-}
-
 interface GeoCandidate { lat: number; lng: number; display_name: string }
 
 async function geocodePlaceName(query: string): Promise<GeoCandidate[]> {
@@ -275,7 +252,7 @@ function useCustomLocation(onDetected: (loc: UserLocation) => void) {
     setCustomSuccess(false);
     setCandidates([]);
 
-    const parsed = parseGoogleMapsUrl(trimmed);
+    const parsed = parseCoordinates(trimmed);
     if (parsed) { applyLocation(parsed); return; }
 
     setGeocoding(true);
