@@ -1,11 +1,18 @@
 // src/lib/location-images/location-media-service.ts
-// Stores media in Supabase Storage and saves the resulting public URL in the DB.
+// Stores media in object storage (Cloudflare R2 or Supabase Storage, chosen by
+// MEDIA_STORAGE) and saves the resulting public URL in the DB.
 // Previously this stored raw base64 data URIs directly in the media_url column,
 // which bloated the DB, broke Supabase image transforms, and caused CSP failures.
 
 import { randomBytes } from "node:crypto";
 import { rawDb } from "@/lib/db/raw-client";
 import { supabaseAdmin } from "@/lib/db/supabase";
+import {
+  r2DeleteObject,
+  r2KeyFromUrl,
+  r2PublicUrlFor,
+  r2PutObject,
+} from "@/lib/storage/r2Client";
 import { awardXp, XP_REWARDS, type XpResult } from "@/lib/xp/xp-service";
 
 export const MAX_MEDIA_PER_USER_PER_LOCATION = 10;
@@ -14,6 +21,17 @@ export const MAX_IMAGE_SIZE_BYTES = 8 * 1024 * 1024;  // 8 MB for images
 
 /** Supabase Storage bucket name. Must be created in the Supabase dashboard. */
 const MEDIA_BUCKET = process.env.SUPABASE_MEDIA_BUCKET ?? "location-media";
+
+export type MediaStorageBackend = "r2" | "supabase";
+
+/**
+ * Where new uploads go. Defaults to Supabase so production switches to R2 only
+ * when MEDIA_STORAGE=r2 is set explicitly. Read per call so a config change
+ * takes effect without code changes.
+ */
+export function getMediaStorageBackend(): MediaStorageBackend {
+  return process.env.MEDIA_STORAGE?.trim().toLowerCase() === "r2" ? "r2" : "supabase";
+}
 
 export type MediaType = "image" | "video";
 
@@ -84,8 +102,9 @@ export function validateMediaSize(base64Data: string, mimeType: string) {
 }
 
 /**
- * Upload a Buffer to Supabase Storage and return its public URL.
+ * Upload a Buffer to the active media storage and return its public URL.
  * Accepts raw binary Buffer — callers convert from FormData or base64 before calling.
+ * Key layout is identical on both backends: {folder}/{timestamp}-{random}.{ext}
  */
 export async function uploadToStorage(
   fileData: Buffer,
@@ -94,6 +113,19 @@ export async function uploadToStorage(
 ): Promise<string> {
   const ext = MIME_TO_EXT[mimeType] ?? "bin";
   const fileName = `${folder}/${Date.now()}-${randomBytes(8).toString("hex")}.${ext}`;
+
+  if (getMediaStorageBackend() === "r2") {
+    try {
+      await r2PutObject(fileName, fileData, mimeType);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      throw Object.assign(
+        new Error(`Storage upload failed: ${message}`),
+        { code: "STORAGE_ERROR" }
+      );
+    }
+    return r2PublicUrlFor(fileName);
+  }
 
   const { error } = await supabaseAdmin.storage
     .from(MEDIA_BUCKET)
@@ -118,8 +150,59 @@ export async function uploadToStorage(
 }
 
 /**
+ * True if any row still points at this URL. An uploaded file can be reused
+ * elsewhere (e.g. an admin promotes a user photo to locations.main_image), and
+ * deleting the object would break that image.
+ */
+async function isMediaUrlStillReferenced(url: string): Promise<boolean> {
+  const { rows } = await rawDb.query<{ referenced: boolean }>(
+    `SELECT (
+          EXISTS (SELECT 1 FROM location_media        WHERE media_url = $1 OR thumbnail_url = $1)
+       OR EXISTS (SELECT 1 FROM locations             WHERE main_image = $1 OR images ? $1)
+       OR EXISTS (SELECT 1 FROM community_pois        WHERE photos ? $1)
+       OR EXISTS (SELECT 1 FROM routes                WHERE image_url = $1 OR video_url = $1)
+       OR EXISTS (SELECT 1 FROM location_images       WHERE image_url = $1)
+       OR EXISTS (SELECT 1 FROM route_images          WHERE image_url = $1)
+       OR EXISTS (SELECT 1 FROM route_community_media WHERE url = $1)
+     ) AS referenced`,
+    [url]
+  );
+  return rows[0]?.referenced ?? true;
+}
+
+/**
+ * Best-effort removal of a stored media file. Never throws.
+ * Call only after the owning DB row is gone. Only R2 objects are deleted, and
+ * only when no other row still references the URL. Legacy Supabase URLs are
+ * logged and skipped on purpose: Supabase Storage is cleaned up separately
+ * after the R2 migration is verified. data: URIs and external links have
+ * nothing to delete.
+ */
+export async function deleteStoredMediaFile(url: string | null | undefined): Promise<void> {
+  if (!url || url.startsWith("data:")) return;
+
+  const key = r2KeyFromUrl(url);
+  if (key) {
+    try {
+      if (await isMediaUrlStillReferenced(url)) {
+        console.info("[media] keeping R2 object still referenced elsewhere", { key });
+        return;
+      }
+      await r2DeleteObject(key);
+    } catch (err: unknown) {
+      console.warn("[media] R2 delete failed, leaving orphan object", { key, err });
+    }
+    return;
+  }
+
+  if (url.includes(`/storage/v1/object/public/${MEDIA_BUCKET}/`)) {
+    console.info("[media] skipping file delete for legacy Supabase URL", { url });
+  }
+}
+
+/**
  * Save a media item (image or video) for a location and award XP.
- * mediaUrl must already be a Supabase Storage public URL (not a data URI).
+ * mediaUrl must already be a public storage URL (R2 or Supabase), not a data URI.
  */
 export async function saveLocationMedia(
   userId: number,
@@ -197,11 +280,18 @@ export async function rejectMedia(mediaId: number): Promise<void> {
 }
 
 export async function deleteMedia(mediaId: number, userId: number, isAdmin: boolean): Promise<void> {
-  const { rows } = await rawDb.query(
+  const { rows } = await rawDb.query<Pick<LocationMedia, "media_url" | "thumbnail_url">>(
     `DELETE FROM location_media
      WHERE id = $1 ${isAdmin ? "" : "AND user_id = $2"}
-     RETURNING id`,
+     RETURNING media_url, thumbnail_url`,
     isAdmin ? [mediaId] : [mediaId, userId]
   );
   if (!rows.length) throw Object.assign(new Error("Media not found or not authorized"), { code: "NOT_FOUND" });
+
+  // The DB row is already gone; file cleanup must never fail the request.
+  const { media_url, thumbnail_url } = rows[0];
+  await Promise.all([
+    deleteStoredMediaFile(media_url),
+    deleteStoredMediaFile(thumbnail_url),
+  ]);
 }

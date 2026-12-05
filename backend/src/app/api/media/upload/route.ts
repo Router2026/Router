@@ -1,7 +1,7 @@
 // src/app/api/media/upload/route.ts
 // POST /api/media/upload
 //
-// Uploads a file to Supabase Storage and returns its public URL.
+// Uploads a file to media storage (R2 or Supabase, see MEDIA_STORAGE) and returns its public URL.
 // Used by ContributePOI before a community_pois row exists.
 //
 // FIX: Accepts multipart/form-data (FormData) instead of base64 JSON.
