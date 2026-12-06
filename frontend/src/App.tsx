@@ -22,6 +22,7 @@ import Login from './pages/Login';
 const Explore         = lazy(() => import('./pages/Explore'));
 const MapView         = lazy(() => import('./pages/MapView'));
 const TripPlanner     = lazy(() => import('./pages/TripPlanner'));
+const PLANNER_LOGIN_REASON = 'כדי לתכנן מסלול עם AI צריך להתחבר. אחרי ההתחברות נחזיר אותך לתכנון.';
 const POIDetail       = lazy(() => import('./pages/POIDetail'));
 const TripDetail      = lazy(() => import('./pages/TripDetail'));
 const TripLive        = lazy(() => import('./pages/TripLive'));
@@ -96,7 +97,11 @@ const Wrap = ({ name, children }: Readonly<{ name: string; children: React.React
  * allowGuest=true  → guests can see it (read-only browse)
  * allowGuest=false → must be a real registered user
  */
-function RequireAuth({ children, allowGuest = false }: Readonly<{ children: React.ReactNode; allowGuest?: boolean }>) {
+function RequireAuth({ children, allowGuest = false, reason }: Readonly<{
+  children: React.ReactNode; allowGuest?: boolean;
+  /** Shown on the sign-in screen instead of the generic "this page needs sign-in". */
+  reason?: string;
+}>) {
   const { user, isLoading, isGuest } = useAuth();
   const location = useLocation();
 
@@ -109,10 +114,10 @@ function RequireAuth({ children, allowGuest = false }: Readonly<{ children: Reac
   }
 
   // Not authenticated at all → send to login
-  if (!user && !isGuest) return <Navigate to="/Login" state={{ from: location }} replace />;
+  if (!user && !isGuest) return <Navigate to="/Login" state={{ from: location, reason }} replace />;
 
   // Guest trying to access a registered-only page → send to login
-  if (isGuest && !allowGuest) return <Navigate to="/Login" state={{ from: location }} replace />;
+  if (isGuest && !allowGuest) return <Navigate to="/Login" state={{ from: location, reason }} replace />;
 
   return <>{children}</>;
 }
@@ -179,7 +184,7 @@ function AppRoutes() {
 
         {/* ── Registered users only ────────────────────────── */}
         {/* Public: anyone can explore the planner; the page asks for sign-in before generating. */}
-        <Route path="/TripPlanner" element={<Wrap name="TripPlanner"><TripPlanner /></Wrap>} />
+        <Route path="/TripPlanner" element={<RequireAuth reason={PLANNER_LOGIN_REASON}><Wrap name="TripPlanner"><TripPlanner /></Wrap></RequireAuth>} />
         <Route path="/TripDetail" element={<RequireAuth><Wrap name="TripDetail"><TripDetail /></Wrap></RequireAuth>} />
         <Route path="/TripLive" element={<RequireAuth><Wrap name="TripLive"><TripLive /></Wrap></RequireAuth>} />
         <Route path="/TripRecap" element={<RequireAuth><Wrap name="TripRecap"><TripRecap /></Wrap></RequireAuth>} />

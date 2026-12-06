@@ -330,8 +330,10 @@ export default function Home() {
 
         {/* ── Main Action Cards ── */}
         <div data-tour="home-plan" style={{ padding: '0 16px', marginTop: -30, position: 'relative', zIndex: 10, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 28 }}>
-          {/* Open to everyone: guests can explore the planner; generating requires sign-in (handled on the page). */}
-          <button onClick={() => navigate('/TripPlanner')} aria-label="תכנון מסלול AI" {...lift} style={mainCard}>
+          {/* Members only, like the other planners: guests go to sign-in and come back here. */}
+          <button onClick={() => openMembersOnly('/TripPlanner', 'כדי לתכנן מסלול עם AI צריך להתחבר. אחרי ההתחברות נחזיר אותך לתכנון.')}
+            aria-label={isLoggedIn ? 'תכנון מסלול AI' : 'תכנון מסלול AI (דורש התחברות)'} {...lift} style={{ ...mainCard, position: 'relative' }}>
+            {!isLoggedIn && <LockBadge />}
             <IconTile Icon={Route} color="#fff" bg={PRIMARY} />
             <div style={{ textAlign: 'right', width: '100%', marginTop: 'auto' }}>
               <div style={{ fontSize: 16, fontWeight: 800, color: '#1e293b', marginBottom: 2 }}>תכנון מסלול</div>

@@ -16,6 +16,7 @@ import React, {
   useMemo,
 } from 'react';
 import type { POI } from '../api';
+import { useOptionalAuth } from './AuthContext';
 import type { BucketItem, GeneratedRoute, TripBucketContextValue, UserLocation } from '../utils/types';
 
 
@@ -34,12 +35,18 @@ export function TripBucketProvider({ children }: Readonly<{ children: React.Reac
   // Derive a quick-lookup Set for O(1) membership tests
   const poiIdSet = useMemo(() => new Set(items.map(i => i.poi.id)), [items]);
 
+  // The route bucket is for signed-in users. Buttons show a sign-in prompt to guests; this is
+  // the backstop for any button that forgets to (the map popup used to add for guests).
+  const auth = useOptionalAuth();
+  const mayAdd = !auth || auth.isLoggedIn;
+
   const addPoi = useCallback((poi: POI) => {
+    if (!mayAdd) return;
     setItems(prev => {
       if (prev.some(i => i.poi.id === poi.id)) return prev;
       return [...prev, { poi, addedAt: Date.now() }];
     });
-  }, []);
+  }, [mayAdd]);
 
   const removePoi = useCallback((poiId: string) => {
     setItems(prev => prev.filter(i => i.poi.id !== poiId));

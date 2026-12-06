@@ -873,7 +873,7 @@ export default function Explore() {
       : `${displayedPois.length} תוצאות · לפי רלוונטיות`;
   }
   else if (sortByProximity) { countLabel = `${totalCount ?? displayedPois.length} אתרים · ממוינים לפי קרבה`; }
-  else { countLabel = `${totalCount ?? displayedPois.length} אתרים · המומלצים קודם`; }
+  else { countLabel = `${totalCount ?? displayedPois.length} אתרים · ממוינים לפי דירוג`; }
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (

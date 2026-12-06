@@ -653,6 +653,7 @@ export default function POIDetail() {
   const { hasPoi, addPoi, removePoi, openSheet } = useTripBucket();
   const reportLock = useGuestLock('דיווח');
   const reviewLock = useGuestLock('הוספת ביקורת');
+  const bucketLock = useGuestLock('הוספה לסל המסלול');
   const queryClient = useQueryClient();
 
   const [tab, setTab] = useState<'reports' | 'reviews'>('reports');
@@ -952,12 +953,12 @@ export default function POIDetail() {
             {(() => {
               const inBucket = poi && hasPoi(poi.id);
               return (
-                <button onClick={() => { if (!poi) return; if (inBucket) { removePoi(poi.id); } else { addPoi(poi); openSheet(); } }}
+                <><button onClick={() => { if (!poi) return; bucketLock.guardAction(() => { if (inBucket) { removePoi(poi.id); } else { addPoi(poi); openSheet(); } }); }}
                   style={{ width: '100%', marginTop: 10, padding: '14px', borderRadius: 16, background: inBucket ? '#fef2f2' : '#f0fdf8', color: inBucket ? '#dc2626' : '#0d9e6e', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, border: `2px solid ${inBucket ? '#fca5a5' : '#6ee7b7'}`, transition: 'all 0.18s' }}>
                   {inBucket
                     ? <><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>הסר מסל המסלול</>
-                    : <><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>הוסף לסל המסלול</>}
-                </button>
+                    : <><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>{bucketLock.isGuest ? <><Lock size={15} aria-hidden="true" />הוסף לסל המסלול — דרוש חשבון</> : 'הוסף לסל המסלול'}</>}
+                </button>{bucketLock.PromptComponent}</>
               );
             })()}
           </div>
