@@ -6,8 +6,9 @@
 -- Unknown keys are rejected by the API. Before this, both lived only in localStorage, so every
 -- new browser, device or cleared storage showed them again.
 --
+-- users lives in public (search_path router,public), unlike most tables in router.
 -- Apply manually (same as 0001–0025). Idempotent; safe to re-run.
 -- Rollback:
---   ALTER TABLE router.users DROP COLUMN IF EXISTS ui_state;
+--   ALTER TABLE public.users DROP COLUMN IF EXISTS ui_state;
 
-ALTER TABLE router.users ADD COLUMN IF NOT EXISTS ui_state JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS ui_state JSONB NOT NULL DEFAULT '{}'::jsonb;
