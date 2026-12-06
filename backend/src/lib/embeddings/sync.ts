@@ -10,6 +10,8 @@ export interface SyncOptions {
   dryRun?: boolean;
   /** Only process the first N stale locations (useful for a trial run). */
   limit?: number;
+  /** Only look at these locations (e.g. the ones just created), instead of the whole table. */
+  ids?: number[];
   batchSize?: number;
   log?: (msg: string) => void;
 }
@@ -45,7 +47,6 @@ const SELECT_LOCATIONS = `
   FROM router.locations l
   LEFT JOIN router.regions r ON r.id = l.region_id
   LEFT JOIN router.location_embeddings e ON e.location_id = l.id
-  ORDER BY l.id
 `;
 
 /**
@@ -58,9 +59,11 @@ export async function syncLocationEmbeddings(
   provider: EmbeddingProvider,
   options: SyncOptions = {},
 ): Promise<SyncResult> {
-  const { dryRun = false, limit, batchSize = 100, log = () => {} } = options;
+  const { dryRun = false, limit, ids, batchSize = 100, log = () => {} } = options;
 
-  const { rows } = await db.query<LocationRow>(SELECT_LOCATIONS);
+  const { rows } = ids
+    ? await db.query<LocationRow>(`${SELECT_LOCATIONS} WHERE l.id = ANY($1::int[]) ORDER BY l.id`, [ids])
+    : await db.query<LocationRow>(`${SELECT_LOCATIONS} ORDER BY l.id`);
 
   const stale: { id: number; text: string; hash: string }[] = [];
   for (const row of rows) {
