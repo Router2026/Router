@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { api, ApiError, setAuthToken, type UserProfile } from "../api";
 import { clearSavedTrips } from "../utils/offlineTrips";
 
@@ -55,6 +56,13 @@ export function AuthProvider({ children }: Readonly<{ children: React.ReactNode 
     const isGuest = localStorage.getItem(GUEST_KEY) === 'true';
 
     if (stored) {
+      // Render at once with the last profile we saw; /auth/me confirms it in the background.
+      // Waiting for it left protected pages (/Profile) blank for seconds on a direct visit.
+      const cachedAtBoot = readCachedUser();
+      if (cachedAtBoot) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setState({ user: cachedAtBoot, token: stored, isLoggedIn: true, isGuest: false, isLoading: false });
+      }
       api.auth.me(stored)
         .then(user => {
           localStorage.removeItem(GUEST_KEY); // a real session wins over a stale guest flag
@@ -70,19 +78,34 @@ export function AuthProvider({ children }: Readonly<{ children: React.ReactNode 
             return;
           }
           localStorage.removeItem(TOKEN_KEY);
+          if (rejected) {
+            localStorage.removeItem(REFRESH_KEY);
+            localStorage.removeItem(CACHED_USER_KEY);
+          }
           if (isGuest) {
             setState({ user: GUEST_USER, token: null, isLoggedIn: false, isGuest: true, isLoading: false });
           } else {
-            setState(s => ({ ...s, isLoading: false }));
+            setState({ user: null, token: null, isLoggedIn: false, isGuest: false, isLoading: false });
           }
         });
     } else if (isGuest) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setState({ user: GUEST_USER, token: null, isLoggedIn: false, isGuest: true, isLoading: false });
     } else {
       setState(s => ({ ...s, isLoading: false }));
     }
   }, []);
+
+  // Another account (or none) means another user's data: drop every cached query
+  // (profile, my reports, my reviews…) so the previous account's numbers never show.
+  const queryClient = useContext(QueryClientContext);
+  const accountId = state.user && !('isGuest' in state.user) ? state.user.id : null;
+  const lastAccountId = useRef<UserProfile['id'] | null | undefined>(undefined);
+  useEffect(() => {
+    if (state.isLoading) return;
+    const prev = lastAccountId.current;
+    lastAccountId.current = accountId;
+    if (prev !== undefined && prev !== accountId) queryClient?.clear();
+  }, [accountId, state.isLoading, queryClient]);
 
   useEffect(() => {
     if (!state.isLoggedIn || !state.user || 'isGuest' in state.user) return;
@@ -92,7 +115,9 @@ export function AuthProvider({ children }: Readonly<{ children: React.ReactNode 
   const login = useCallback(async (email: string, password: string) => {
     const { user, token, refresh_token } = await api.auth.login(email, password);
     localStorage.setItem(TOKEN_KEY, token); // NOSONAR S5808 — JWT stored in localStorage by design
+    // A refresh token left from another account would sign that account back in on the first 401.
     if (refresh_token) localStorage.setItem(REFRESH_KEY, refresh_token); // NOSONAR S5808
+    else localStorage.removeItem(REFRESH_KEY);
     localStorage.removeItem(GUEST_KEY);
     setState({ user, token, isLoggedIn: true, isGuest: false, isLoading: false });
   }, []);
@@ -104,6 +129,8 @@ export function AuthProvider({ children }: Readonly<{ children: React.ReactNode 
   const loginWithToken = useCallback(async (token: string) => {
     localStorage.setItem(TOKEN_KEY, token); // NOSONAR S5808
     localStorage.removeItem(GUEST_KEY);
+    localStorage.removeItem(REFRESH_KEY);
+    localStorage.removeItem(CACHED_USER_KEY);
     const user = await api.auth.me(token);
     setState({ user, token, isLoggedIn: true, isGuest: false, isLoading: false });
   }, []);

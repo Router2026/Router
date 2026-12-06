@@ -20,6 +20,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
   api,
+  toast,
   type POI,
   type Review,
   type CommunityReport,
@@ -42,6 +43,8 @@ import RatingBadges, { GooglePlaceInfo, GoogleRatingBlock } from '../components/
 import FavoriteButton from '../components/FavoriteButton';
 import UploadPhotoButton from '../components/UploadPhotoButton';
 import XpToast from '../components/XpToast';
+import Spinner from '../components/Spinner';
+import ConfirmDelete from '../components/ConfirmDelete';
 import POIDetailsEditAdmin from './POIDetailsEditAdmin';
 import OwnerPlaceEditModal from '../components/OwnerPlaceEditModal';
 
@@ -316,9 +319,11 @@ function MiniMap({ poi }: { poi: POI }) {
 // ── StarRating ────────────────────────────────────────────────────────────────
 
 function StarRating({
-  locationId, initialSummary, isLoggedIn,
+  locationId, initialSummary, isLoggedIn, onChanged,
 }: {
   locationId: number; initialSummary: RatingSummary | null; isLoggedIn: boolean;
+  /** Keeps the page's cached summary in step, so it survives navigating away and back. */
+  onChanged?: (summary: RatingSummary) => void;
 }) {
   const [summary, setSummary] = useState<RatingSummary | null>(initialSummary);
   const [hovered, setHovered] = useState(0);
@@ -326,28 +331,36 @@ function StarRating({
   const [justRated, setJustRated] = useState(false);
   useEffect(() => { setSummary(initialSummary); }, [initialSummary]);
 
-  const handleRate = async (star: number) => {
+  // A star click only picks; the user saves or cancels it. null removes the rating.
+  const [pending, setPending] = useState(0);
+  const handleRate = async (star: number | null) => {
     if (!isLoggedIn || saving) return;
     setSaving(true);
     try {
-      const updated = await api.locations.rate(locationId, star);
-      setSummary(updated); setJustRated(true);
-      setTimeout(() => setJustRated(false), 2000);
-    } catch { /* intentional */ }
-    finally { setSaving(false); }
+      const updated = star === null ? await api.locations.deleteRating(locationId) : await api.locations.rate(locationId, star);
+      setSummary(updated); setPending(0);
+      onChanged?.(updated);
+      if (star === null) toast.success('הדירוג הוסר');
+      else { setJustRated(true); setTimeout(() => setJustRated(false), 2000); }
+    } catch {
+      toast.error('שמירת הדירוג נכשלה. נסו שוב.');
+    } finally { setSaving(false); }
   };
 
   const displayRating = summary?.average ?? 0;
   const userRating = summary?.userRating ?? 0;
   const ratingCount = summary?.count ?? 0;
-  const activeStars = hovered || userRating;
+  const activeStars = hovered || pending || userRating;
+  const btn: React.CSSProperties = { padding: '8px 14px', borderRadius: 10, fontWeight: 700, fontSize: 13, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', minHeight: 36 };
 
   return (
     <div style={{ direction: 'rtl' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-        <div style={{ display: 'flex', gap: 3 }}>
+        <div role="radiogroup" aria-label="הדירוג שלך למקום" style={{ display: 'flex', gap: 3 }}>
           {[1, 2, 3, 4, 5].map(star => (
-            <button key={star} onClick={() => handleRate(star)}
+            <button key={star} type="button" onClick={() => setPending(star)}
+              role="radio" aria-checked={(pending || userRating) === star}
+              aria-label={star === 1 ? 'כוכב אחד' : `${star} כוכבים`}
               onMouseEnter={() => isLoggedIn && setHovered(star)} onMouseLeave={() => setHovered(0)}
               disabled={saving || !isLoggedIn}
               style={{ background: 'none', border: 'none', padding: '2px', cursor: isLoggedIn ? 'pointer' : 'default', fontSize: 22, lineHeight: 1, color: star <= activeStars ? '#f59e0b' : star <= displayRating ? '#fcd34d' : '#d1d5db', transition: 'color 0.1s, transform 0.1s', transform: hovered === star ? 'scale(1.2)' : 'scale(1)' }}>
@@ -364,9 +377,27 @@ function StarRating({
           <span style={{ fontSize: 12, color: '#94a3b8' }}>אין דירוגים עדיין</span>
         )}
       </div>
-      {justRated && <div style={{ fontSize: 12, color: '#0d9e6e', fontWeight: 700 }}>✓ הדירוג שלך נשמר!</div>}
+      {pending > 0 && pending !== userRating && (
+        <div style={{ display: 'flex', gap: 8, margin: '6px 0', flexWrap: 'wrap' }}>
+          <button type="button" onClick={() => handleRate(pending)} disabled={saving} aria-busy={saving}
+            style={{ ...btn, border: 'none', background: '#0d9e6e', color: '#fff', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            {saving && <Spinner size={12} />} שמור דירוג {pending}/5
+          </button>
+          <button type="button" onClick={() => setPending(0)} disabled={saving}
+            style={{ ...btn, border: '1.5px solid #e2e8f0', background: '#fff', color: '#64748b' }}>ביטול</button>
+        </div>
+      )}
+      {!pending && userRating > 0 && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+          <span style={{ color: '#0d9e6e', fontWeight: 700 }}>{justRated ? '✓ הדירוג שלך נשמר' : `הדירוג שלך: ${userRating}/5`}</span>
+          <button type="button" onClick={() => handleRate(null)} disabled={saving}
+            style={{ background: 'none', border: 'none', color: '#ef4444', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', padding: '6px 8px' }}>
+            הסר דירוג
+          </button>
+        </div>
+      )}
       {!isLoggedIn && <div style={{ fontSize: 11, color: '#94a3b8' }}>התחבר כדי לדרג את המקום</div>}
-      {isLoggedIn && !userRating && !hovered && <div style={{ fontSize: 11, color: '#94a3b8' }}>לחץ על כוכב כדי לדרג</div>}
+      {isLoggedIn && !userRating && !pending && !hovered && <div style={{ fontSize: 11, color: '#94a3b8' }}>לחץ על כוכב כדי לדרג</div>}
     </div>
   );
 }
@@ -683,6 +714,35 @@ export default function POIDetail() {
 
   const isOwner = !!(user && poi?.owner_user_id && String(poi.owner_user_id) === String(user.id));
 
+  // ── The user's own reviews / reports (admins: any) can be deleted ──
+  const canDelete = (authorId?: number | null) =>
+    isAdmin || (!!user && !isGuest && authorId != null && String(authorId) === String(user.id));
+
+  const handleDeleteReview = async (reviewId: string) => {
+    try {
+      await api.reviews.remove(reviewId);
+      toast.success('הביקורת נמחקה');
+      // The review's stars were the user's rating, so the summary changes too.
+      queryClient.invalidateQueries({ queryKey: poiDetailKeys.detail(poiId) });
+      queryClient.invalidateQueries({ queryKey: ['reviews'] });
+    } catch {
+      toast.error('המחיקה נכשלה. נסו שוב.');
+    }
+  };
+
+  const handleDeleteReport = async (reportId: string) => {
+    try {
+      await api.reports.remove(reportId);
+      toast.success('הדיווח נמחק');
+      queryClient.setQueryData<POIDetailData>(poiDetailKeys.detail(poiId), old =>
+        old ? { ...old, reports: old.reports.filter(r => r.id !== reportId) } : old
+      );
+      queryClient.invalidateQueries({ queryKey: ['reports'] });
+    } catch {
+      toast.error('המחיקה נכשלה. נסו שוב.');
+    }
+  };
+
   // ── Optimistic media updates (keep local state in sync without a re-fetch) ──
 
   const handleApproveMedia = async (mediaId: number) => {
@@ -851,7 +911,8 @@ export default function POIDetail() {
             <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start', marginBottom: 16, direction: 'rtl' }}>
               <div>
                 <div style={{ fontSize: 11, color: '#94a3b8', fontWeight: 700, marginBottom: 2 }}>דירוג משתמשי Router</div>
-                <StarRating locationId={poiIdNum} initialSummary={ratingSummary} isLoggedIn={isLoggedIn} />
+                <StarRating locationId={poiIdNum} initialSummary={ratingSummary} isLoggedIn={isLoggedIn}
+                  onChanged={summary => queryClient.setQueryData<POIDetailData>(poiDetailKeys.detail(poiId), old => old ? { ...old, ratingSummary: summary } : old)} />
               </div>
               <GoogleRatingBlock place={poi} />
             </div>
@@ -939,6 +1000,11 @@ export default function POIDetail() {
                     <span style={{ fontSize: 12, fontWeight: 800, color: '#d97706', background: '#fffbeb', borderRadius: 8, padding: '4px 10px' }}>{r.report_type}</span>
                   </div>
                   <p style={{ fontSize: 14, color: '#475569', textAlign: 'right', margin: 0 }}>{r.content}</p>
+                  {canDelete(r.user_id) && (
+                    <div style={{ marginTop: 8 }}>
+                      <ConfirmDelete label="מחק את הדיווח" onConfirm={() => handleDeleteReport(r.id)} />
+                    </div>
+                  )}
                 </div>
               ))}
               {isLoggedIn ? (
@@ -960,10 +1026,15 @@ export default function POIDetail() {
               {reviews.map(r => (
                 <div key={r.id} style={{ background: '#fff', borderRadius: 18, padding: '16px', marginBottom: 12, boxShadow: '0 2px 12px rgba(0,0,0,0.04)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                    <div style={{ color: '#f59e0b', fontSize: 16, letterSpacing: 2 }}>{'★'.repeat(r.rating)}</div>
+                    <div role="img" aria-label={`${r.rating} מתוך 5 כוכבים`} style={{ color: '#f59e0b', fontSize: 16, letterSpacing: 2 }}>{'★'.repeat(r.rating)}</div>
                     <span style={{ fontSize: 14, fontWeight: 800, color: '#1a2e2a' }}>{r.reviewer_name}</span>
                   </div>
                   <p style={{ fontSize: 14, color: '#475569', textAlign: 'right', margin: 0 }}>{r.content}</p>
+                  {canDelete(r.user_id) && (
+                    <div style={{ marginTop: 8 }}>
+                      <ConfirmDelete label="מחק את הביקורת" question="למחוק את הביקורת והדירוג שלה?" onConfirm={() => handleDeleteReview(r.id)} />
+                    </div>
+                  )}
                 </div>
               ))}
               {isLoggedIn ? (

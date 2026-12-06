@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, act, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider, useAuth } from './AuthContext'
 
 // Mock the api module
@@ -188,11 +189,55 @@ describe('AuthContext', () => {
   it('a 401 ends the session even with a cached profile', async () => {
     localStorage.setItem('router_auth_token', 'expired')
     localStorage.setItem('router_cached_user', JSON.stringify({ id: '1', username: 'cached-user', xp_points: 0, level: 'x' }))
+    localStorage.setItem('router_refresh_token', 'old-refresh')
     mockApi.auth.me.mockRejectedValue(new ApiError('Unauthorized', 'AUTH_ERROR', 401))
     render(<AuthProvider><TestConsumer /></AuthProvider>)
-    await waitFor(() => expect(screen.getByTestId('isLoading').textContent).toBe('false'))
-    expect(screen.getByTestId('isLoggedIn').textContent).toBe('false')
+    await waitFor(() => expect(screen.getByTestId('isLoggedIn').textContent).toBe('false'))
+    expect(screen.getByTestId('user').textContent).toBe('null')
     expect(localStorage.getItem('router_auth_token')).toBeNull()
+    expect(localStorage.getItem('router_refresh_token')).toBeNull()
+    expect(localStorage.getItem('router_cached_user')).toBeNull()
+  })
+
+  it('renders at once with the cached profile while /auth/me is still pending', async () => {
+    localStorage.setItem('router_auth_token', 'good-token')
+    localStorage.setItem('router_cached_user', JSON.stringify({ id: '1', username: 'cached-user', xp_points: 0, level: 'x' }))
+    mockApi.auth.me.mockReturnValue(new Promise(() => {}))
+    render(<AuthProvider><TestConsumer /></AuthProvider>)
+    expect(screen.getByTestId('isLoading').textContent).toBe('false')
+    expect(screen.getByTestId('user').textContent).toBe('cached-user')
+  })
+
+  it('login without a refresh token drops one left by another account', async () => {
+    localStorage.setItem('router_refresh_token', 'other-account')
+    mockApi.auth.login.mockResolvedValue({ user: mockUser, token: 'new-token' })
+    render(<AuthProvider><TestConsumer /></AuthProvider>)
+    await act(async () => { screen.getByText('login').click() })
+    expect(localStorage.getItem('router_refresh_token')).toBeNull()
+  })
+
+  it('loginWithToken drops the previous account refresh token and cached profile', async () => {
+    localStorage.setItem('router_refresh_token', 'other-account')
+    localStorage.setItem('router_cached_user', JSON.stringify({ id: '9', username: 'other', xp_points: 0, level: 'x' }))
+    mockApi.auth.me.mockResolvedValue(mockUser)
+    render(<AuthProvider><TestConsumer /></AuthProvider>)
+    await act(async () => { screen.getByText('loginWithToken').click() })
+    expect(localStorage.getItem('router_refresh_token')).toBeNull()
+    expect(screen.getByTestId('user').textContent).toBe('testuser')
+  })
+
+  it('clears the query cache when the account changes', async () => {
+    const qc = new QueryClient()
+    qc.setQueryData(['users', 'me'], { id: '1', bio: 'old account' })
+    localStorage.setItem('router_auth_token', 'stored-token')
+    mockApi.auth.me.mockResolvedValue(mockUser)
+    mockApi.auth.login.mockResolvedValue({ user: { ...mockUser, id: '2', username: 'second' }, token: 't2' })
+    render(<QueryClientProvider client={qc}><AuthProvider><TestConsumer /></AuthProvider></QueryClientProvider>)
+    await waitFor(() => expect(screen.getByTestId('user').textContent).toBe('testuser'))
+    expect(qc.getQueryData(['users', 'me'])).toBeDefined()
+    await act(async () => { screen.getByText('login').click() })
+    expect(screen.getByTestId('user').textContent).toBe('second')
+    expect(qc.getQueryData(['users', 'me'])).toBeUndefined()
   })
 
   it('token restore failure falls back to guest when GUEST_KEY is set', async () => {

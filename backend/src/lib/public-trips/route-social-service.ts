@@ -26,30 +26,29 @@ export interface RouteSocialStats {
 
 // ── Likes ─────────────────────────────────────────────────────────────────
 
+/** Liking your own route does not count (SELF_LIKE). */
 export async function toggleRouteLike(routeId: number, userId: number): Promise<{ liked: boolean; likes_count: number }> {
-  // Try insert; if duplicate, delete instead
-  const existing = await rawDb.query(
-    `SELECT id FROM route_likes WHERE route_id = $1 AND user_id = $2`,
-    [routeId, userId]
-  );
-
-  let liked: boolean;
-  if (existing.rows.length) {
-    await rawDb.query(`DELETE FROM route_likes WHERE route_id = $1 AND user_id = $2`, [routeId, userId]);
-    liked = false;
-  } else {
-    await rawDb.query(`INSERT INTO route_likes (route_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [routeId, userId]);
-    liked = true;
+  const { rows: owner } = await rawDb.query(`SELECT user_id FROM routes WHERE id = $1`, [routeId]);
+  if (!owner.length) throw Object.assign(new Error("Route not found"), { code: "NOT_FOUND" });
+  if (Number(owner[0].user_id) === userId) {
+    throw Object.assign(new Error("You cannot like your own route"), { code: "SELF_LIKE" });
   }
 
-  // Update denormalized count
-  await rawDb.query(
-    `UPDATE routes SET likes_count = (SELECT COUNT(*) FROM route_likes WHERE route_id = $1) WHERE id = $1`,
+  // Unlike when a like exists, else like.
+  const { rows: removed } = await rawDb.query(
+    `DELETE FROM route_likes WHERE route_id = $1 AND user_id = $2 RETURNING id`,
+    [routeId, userId]
+  );
+  const liked = removed.length === 0;
+  if (liked) {
+    await rawDb.query(`INSERT INTO route_likes (route_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [routeId, userId]);
+  }
+
+  const { rows } = await rawDb.query(
+    `UPDATE routes SET likes_count = (SELECT COUNT(*) FROM route_likes WHERE route_id = $1) WHERE id = $1 RETURNING likes_count`,
     [routeId]
   );
-
-  const { rows } = await rawDb.query(`SELECT likes_count FROM routes WHERE id = $1`, [routeId]);
-  return { liked, likes_count: (rows[0]?.likes_count as number) ?? 0 };
+  return { liked, likes_count: Number(rows[0]?.likes_count) || 0 };
 }
 
 export async function getRouteLikeStatus(routeId: number, userId: number | null): Promise<{ liked: boolean; likes_count: number }> {
@@ -66,30 +65,23 @@ export async function getRouteLikeStatus(routeId: number, userId: number | null)
 
 // ── Comments ──────────────────────────────────────────────────────────────
 
+/** One round trip: insert, bump the count and return the comment with its author (was three, ~8 s on the cloud DB). */
 export async function addRouteComment(routeId: number, userId: number, content: string): Promise<RouteComment> {
   const { rows } = await rawDb.query(
-    `INSERT INTO route_comments (route_id, user_id, content)
-     VALUES ($1, $2, $3)
-     RETURNING id, route_id, user_id, content, created_at`,
+    `WITH ins AS (
+       INSERT INTO route_comments (route_id, user_id, content)
+       VALUES ($1, $2, $3)
+       RETURNING id, route_id, user_id, content, created_at
+     ), bump AS (
+       UPDATE routes SET comments_count = COALESCE(comments_count, 0) + 1 WHERE id = $1
+     )
+     SELECT ins.id, ins.route_id, ins.user_id, u.username, u.avatar_url, ins.content, ins.created_at
+     FROM ins JOIN users u ON u.id = ins.user_id`,
     [routeId, userId, content.trim()]
   );
 
-  // Update denormalized count
-  await rawDb.query(
-    `UPDATE routes SET comments_count = (SELECT COUNT(*) FROM route_comments WHERE route_id = $1) WHERE id = $1`,
-    [routeId]
-  );
-
-  // Fetch with username
-  const { rows: full } = await rawDb.query(
-    `SELECT rc.id, rc.route_id, rc.user_id, u.username, u.avatar_url, rc.content, rc.created_at
-     FROM route_comments rc JOIN users u ON u.id = rc.user_id
-     WHERE rc.id = $1`,
-    [rows[0].id]
-  );
-
   // Cast through unknown to satisfy TypeScript strictness
-  return full[0] as unknown as RouteComment;
+  return rows[0] as unknown as RouteComment;
 }
 
 export async function getRouteComments(routeId: number): Promise<RouteComment[]> {
@@ -132,26 +124,33 @@ export async function setRouteRating(routeId: number, userId: number, rating: nu
     [routeId, userId, rating]
   );
 
-  // Update denormalized stats
-  await rawDb.query(
+  return { ...(await refreshRouteRatingStats(routeId)), user_rating: rating };
+}
+
+/** Remove the user's rating; the route's average and count follow. */
+export async function deleteRouteRating(routeId: number, userId: number): Promise<{ average_rating: number; ratings_count: number; user_rating: null }> {
+  await rawDb.query(`DELETE FROM route_ratings WHERE route_id = $1 AND user_id = $2`, [routeId, userId]);
+  return { ...(await refreshRouteRatingStats(routeId)), user_rating: null };
+}
+
+async function refreshRouteRatingStats(routeId: number): Promise<{ average_rating: number; ratings_count: number }> {
+  const { rows } = await rawDb.query(
     `UPDATE routes SET
        ratings_count  = (SELECT COUNT(*) FROM route_ratings WHERE route_id = $1),
        average_rating = (SELECT COALESCE(AVG(rating), 0) FROM route_ratings WHERE route_id = $1)
-     WHERE id = $1`,
+     WHERE id = $1
+     RETURNING average_rating, ratings_count`,
     [routeId]
   );
-
-  const { rows } = await rawDb.query(`SELECT average_rating, ratings_count FROM routes WHERE id = $1`, [routeId]);
   return {
-    average_rating: Number.parseFloat(rows[0]?.average_rating as string) ?? 0,
-    ratings_count: (rows[0]?.ratings_count as number) ?? 0,
-    user_rating: rating,
+    average_rating: Number.parseFloat(rows[0]?.average_rating as string) || 0,
+    ratings_count: Number(rows[0]?.ratings_count) || 0,
   };
 }
 
 export async function getRouteRatingStatus(routeId: number, userId: number | null): Promise<{ average_rating: number; ratings_count: number; user_rating: number | null }> {
   const { rows } = await rawDb.query(`SELECT average_rating, ratings_count FROM routes WHERE id = $1`, [routeId]);
-  const average_rating = Number.parseFloat(rows[0]?.average_rating as string) ?? 0;
+  const average_rating = Number.parseFloat(rows[0]?.average_rating as string) || 0;
   const ratings_count = (rows[0]?.ratings_count as number) ?? 0;
 
   if (!userId) return { average_rating, ratings_count, user_rating: null };

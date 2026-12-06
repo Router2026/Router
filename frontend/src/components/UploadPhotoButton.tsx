@@ -6,6 +6,7 @@
 //  • Uses new /media endpoint for unified image+video uploads
 
 import { useState, useRef } from 'react';
+import MediaPreview from './MediaPreview';
 import { api, type XpResult, type LocationMedia } from '../api';
 import XpToast from './XpToast';
 import { useAuth } from '../context/AuthContext';
@@ -236,8 +237,8 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
                       <track kind="captions" src="" label="" default />
                     </video>
                   ) : (
-                    <img src={preview} alt="preview"
-                      style={{ width: '100%', height: 160, objectFit: 'cover', borderRadius: 12, border: '2px solid #e2e8f0' }}
+                    <MediaPreview src={preview} file={selectedFile ?? undefined} alt="התמונה שנבחרה"
+                      style={{ height: 160, borderRadius: 12, border: '2px solid #e2e8f0', boxSizing: 'border-box' }}
                     />
                   )}
                   <div style={{ position: 'absolute', top: 8, left: 8, background: 'rgba(0,0,0,0.55)', borderRadius: 6, padding: '2px 8px', fontSize: 11, color: '#fff', fontWeight: 700 }}>

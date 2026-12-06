@@ -390,18 +390,49 @@ export async function createTrip(
   return { trip: result, xp: xpResult };
 }
 
-export async function publishRoute(routeId: number, userId: number): Promise<{ trip: PublicTrip; xp?: { new_xp: number; new_level: number; level_label: string; leveled_up: boolean } }> {
+/** What the publish dialog can send along: the public title and the texts. */
+export interface PublishExtras {
+  title?: string;
+  user_description?: string;
+  points_of_interest?: string;
+  recommended_stops?: string;
+}
+
+export const PUBLISH_TITLE_MAX = 100;
+
+/**
+ * One UPDATE flips the route public and writes the dialog's title and texts; the XP award and
+ * the re-read then run side by side. (It used to be nine queries one after another, ~10 s on the
+ * cloud DB.)
+ */
+export async function publishRoute(
+  routeId: number,
+  userId: number,
+  extras: PublishExtras = {},
+): Promise<{ trip: PublicTrip; xp?: { new_xp: number; new_level: number; level_label: string; leveled_up: boolean } }> {
+  const sets = ["is_public = TRUE"];
+  const params: unknown[] = [routeId, userId];
+  const title = extras.title?.trim().slice(0, PUBLISH_TITLE_MAX);
+  if (title) {
+    params.push(title);
+    sets.push(`name = $${params.length}`);
+  }
+  for (const field of ["user_description", "points_of_interest", "recommended_stops"] as const) {
+    if (extras[field] === undefined) continue;
+    params.push(extras[field]);
+    sets.push(`${field} = $${params.length}`);
+  }
   const { rows } = await rawDb.query(
-    `UPDATE routes SET is_public = TRUE WHERE id = $1 AND user_id = $2 AND is_public = FALSE RETURNING id`,
-    [routeId, userId]
+    `UPDATE routes SET ${sets.join(", ")} WHERE id = $1 AND user_id = $2 AND is_public = FALSE RETURNING id`,
+    params
   );
   if (!rows.length) throw Object.assign(new Error("Route not found or already public"), { code: "NOT_FOUND" });
 
-  const trip = await getPublicTripById(routeId);
+  const [trip, xpResult] = await Promise.all([
+    getPublicTripById(routeId),
+    awardXp(userId, XP_REWARDS.TRIP_CREATED).catch(() => undefined),
+  ]);
   if (!trip) throw new Error("Failed to fetch route");
-
-  let xpResult: { new_xp: number; new_level: number; level_label: string; leveled_up: boolean } | undefined;
-  try { xpResult = await awardXp(userId, XP_REWARDS.TRIP_CREATED); } catch { /* swallow */ }
 
   return { trip, xp: xpResult };
 }

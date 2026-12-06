@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, toast, type Trip, type XpResult } from '../api';
 import XpToast from '../components/XpToast';
+import Spinner from '../components/Spinner';
 import { useMyRoutes, useDeleteRoute, tripKeys } from '../hooks/useTrips';
 import { googleMapsRouteUrl } from '../utils/routeSchedule';
 import { listSavedTrips } from '../utils/offlineTrips';
@@ -199,6 +200,7 @@ export default function MyTrips() {
   const [publishingId, setPublishingId] = useState<string | null>(null);
   const [publishedIds, setPublishedIds] = useState<Set<string>>(new Set());
   const [showPublishModal, setShowPublishModal] = useState<string | null>(null);
+  const [publishTitle, setPublishTitle] = useState('');
   const [publishDesc, setPublishDesc] = useState('');
   const [publishPOI, setPublishPOI] = useState('');
   const [publishStops, setPublishStops] = useState('');
@@ -263,7 +265,9 @@ export default function MyTrips() {
       if (!trip) return;
       // Publish the route itself (not a copy), so it shows as public here after a reload too.
       const desc = publishDesc.trim();
+      const title = publishTitle.trim();
       const result = await api.publicTrips.publish(Number(id), {
+        title: title && title !== trip.name ? title : undefined,
         user_description: desc && desc !== trip.description ? desc : undefined,
         points_of_interest: publishPOI.trim() || undefined,
         recommended_stops: publishStops.trim() || undefined,
@@ -272,7 +276,7 @@ export default function MyTrips() {
       if (result.xp_awarded && typeof result.xp_awarded === 'object') setShareXp(result.xp_awarded as XpResult);
       setPublishedIds(prev => new Set(prev).add(id));
       setShowPublishModal(null);
-      setPublishDesc(''); setPublishPOI(''); setPublishStops('');
+      setPublishTitle(''); setPublishDesc(''); setPublishPOI(''); setPublishStops('');
       toast.success('המסלול פורסם לכולם');
       qc.invalidateQueries({ queryKey: ['publicTrips'] });
       qc.invalidateQueries({ queryKey: tripKeys.routes() });
@@ -380,7 +384,7 @@ export default function MyTrips() {
                       onCancelDelete={() => setConfirmId(null)}
                       onDelete={() => handleDelete(id)}
                       onShare={() => handleShare(id)}
-                      onPublish={() => setShowPublishModal(id)}
+                      onPublish={() => { setPublishTitle(trip.name ?? ''); setShowPublishModal(id); }}
                       onOpenPublic={() => navigate(`/trips/${id}`)}
                     />
                   );
@@ -456,6 +460,17 @@ export default function MyTrips() {
               <button type="button" onClick={() => setShowPublishModal(null)} aria-label="סגור" style={{ border: 'none', background: '#f1f5f9', borderRadius: '50%', width: 34, height: 34, cursor: 'pointer', fontSize: 18, color: C.muted, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>×</button>
             </div>
             <div style={{ padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div>
+                <label htmlFor="mytrips-pub-title" style={{ fontWeight: 700, fontSize: 13, color: '#374151', display: 'block', marginBottom: 6 }}>כותרת ציבורית</label>
+                <input id="mytrips-pub-title" value={publishTitle} onChange={e => setPublishTitle(e.target.value)} maxLength={100}
+                  placeholder="למשל: מעיינות וגבינות ברמת הגולן"
+                  style={{ width: '100%', padding: '11px 13px', border: `1.5px solid ${C.line}`, borderRadius: 13, fontSize: 14, fontFamily: 'Heebo, sans-serif', outline: 'none', boxSizing: 'border-box' }}
+                  onFocus={e => { e.currentTarget.style.borderColor = C.purple; }}
+                  onBlur={e => { e.currentTarget.style.borderColor = C.line; }} />
+                <div style={{ fontSize: 11, color: C.faint, marginTop: 4 }}>
+                  {publishTitle.trim().length < 2 ? 'כותרת של 2 תווים לפחות' : 'כך יופיע המסלול לכולם'}
+                </div>
+              </div>
               {([
                 ['mytrips-pub-desc', 'תיאור המסלול', publishDesc, setPublishDesc, 3, 'מה מיוחד במסלול? למי הוא מתאים? מה הייתם ממליצים?'],
                 ['mytrips-pub-poi', 'נקודות עניין', publishPOI, setPublishPOI, 2, 'מפל, תצפית, עץ עתיק — מה כדאי לשים לב?'],
@@ -472,9 +487,10 @@ export default function MyTrips() {
               <div style={{ display: 'flex', gap: 10 }}>
                 <button type="button" onClick={() => setShowPublishModal(null)}
                   style={{ flex: 1, padding: '12px', borderRadius: 13, border: `1.5px solid ${C.line}`, background: '#fff', color: C.muted, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 14 }}>ביטול</button>
-                <button type="button" onClick={() => handlePublish(showPublishModal)} disabled={!!publishingId}
-                  style={{ flex: 2, padding: '12px', borderRadius: 13, border: 'none', background: publishingId ? C.faint : 'linear-gradient(135deg,#7c3aed,#6d28d9)', color: '#fff', fontWeight: 800, cursor: publishingId ? 'default' : 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 14 }}>
-                  {publishingId ? 'מפרסם...' : 'פרסם + קבל 25 XP'}
+                <button type="button" onClick={() => handlePublish(showPublishModal)} disabled={!!publishingId || publishTitle.trim().length < 2}
+                  aria-busy={!!publishingId}
+                  style={{ flex: 2, padding: '12px', borderRadius: 13, border: 'none', background: publishingId || publishTitle.trim().length < 2 ? C.faint : 'linear-gradient(135deg,#7c3aed,#6d28d9)', color: '#fff', fontWeight: 800, cursor: publishingId ? 'default' : 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                  {publishingId ? <><Spinner /> מפרסם...</> : 'פרסם + קבל 25 XP'}
                 </button>
               </div>
             </div>

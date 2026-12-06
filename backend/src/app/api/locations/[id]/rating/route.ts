@@ -6,7 +6,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest } from "@/lib/auth/tokens";
 import { successResponse, errorResponse } from "@/lib/api/response";
-import { rateLocation, getRatingSummary } from "@/lib/ratings/rating-service";
+import { rateLocation, getRatingSummary, deleteLocationRating } from "@/lib/ratings/rating-service";
 
 type RouteParams = { params: Promise<{ id: string }> };
 
@@ -54,6 +54,25 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
       return NextResponse.json(errorResponse(err.message, "VALIDATION_ERROR"), { status: 400 });
     }
     return NextResponse.json(errorResponse("Failed to save rating", "DB_ERROR"), { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest, { params }: RouteParams) {
+  try {
+    const auth = await getUserFromRequest(req);
+    if (!auth) {
+      return NextResponse.json(errorResponse("Unauthorized", "AUTH_ERROR"), { status: 401 });
+    }
+    const { id } = await params;
+    const locationId = Number.parseInt(id, 10);
+    if (Number.isNaN(locationId)) {
+      return NextResponse.json(errorResponse("Invalid location id", "VALIDATION_ERROR"), { status: 400 });
+    }
+    const summary = await deleteLocationRating(locationId, auth.id);
+    return NextResponse.json(successResponse(summary));
+  } catch (err) {
+    console.error("[DELETE /api/locations/:id/rating]", err);
+    return NextResponse.json(errorResponse("Failed to remove rating", "DB_ERROR"), { status: 500 });
   }
 }
 

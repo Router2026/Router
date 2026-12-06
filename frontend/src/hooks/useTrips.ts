@@ -168,9 +168,14 @@ export function useTripRating(tripId: number, enabled = true) {
 export function useSetTripRating(tripId: number) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (rating: number) => api.publicTrips.setRating(tripId, rating),
+    /** null removes the user's rating. */
+    mutationFn: (rating: number | null): Promise<{ average_rating: number; ratings_count: number; user_rating: number | null }> =>
+      rating === null ? api.publicTrips.deleteRating(tripId) : api.publicTrips.setRating(tripId, rating),
     onSuccess: (data) => {
       qc.setQueryData(tripKeys.publicRating(tripId), data);
+      // The feed cards and the trip detail show the average too.
+      qc.invalidateQueries({ queryKey: ['publicTrips', 'list'] });
+      qc.invalidateQueries({ queryKey: tripKeys.publicDetail(tripId), exact: true });
     },
   });
 }

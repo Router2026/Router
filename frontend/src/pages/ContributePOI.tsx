@@ -13,6 +13,7 @@ import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import type { LatLng } from '../utils/types';
 import { CATEGORIES } from '../utils/constants';
 import Glyph from '../components/Glyph';
+import MediaPreview from '../components/MediaPreview';
 
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -441,14 +442,14 @@ export default function ContributePOI() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(80px, 1fr))', gap: 8, marginTop: 12 }}>
               {selectedFiles.map((sf, idx) => (
                 <div key={sf.previewUrl} style={{ position: 'relative', borderRadius: 12, overflow: 'hidden', border: '2px solid #e2e8f0', aspectRatio: '1' }}>
-                  <img src={sf.previewUrl} alt="preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  <button onClick={() => removeFile(idx)} style={{ position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: '50%', background: '#ef4444', border: '2px solid #fff', color: '#fff', fontSize: 11, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>×</button>
+                  <MediaPreview src={sf.previewUrl} file={sf.file} alt={`קובץ שנבחר ${idx + 1}: ${sf.file.name}`} />
+                  <button type="button" onClick={() => removeFile(idx)} aria-label={`הסר את ${sf.file.name}`} style={{ position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: '50%', background: '#ef4444', border: '2px solid #fff', color: '#fff', fontSize: 11, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>×</button>
                 </div>
               ))}
               {pastedUrls.map((url, idx) => (
                 <div key={url} style={{ position: 'relative', borderRadius: 12, overflow: 'hidden', border: '2px solid #e2e8f0', aspectRatio: '1' }}>
-                  <img src={url} alt="url preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  <button onClick={() => removeUrl(idx)} style={{ position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: '50%', background: '#ef4444', border: '2px solid #fff', color: '#fff', fontSize: 11, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>×</button>
+                  <MediaPreview src={url} alt={`קישור שנוסף ${idx + 1}`} />
+                  <button type="button" onClick={() => removeUrl(idx)} aria-label="הסר את הקישור" style={{ position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: '50%', background: '#ef4444', border: '2px solid #fff', color: '#fff', fontSize: 11, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>×</button>
                 </div>
               ))}
             </div>

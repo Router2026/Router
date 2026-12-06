@@ -13,8 +13,9 @@ import { useState } from 'react';
 import { openOnboardingTour } from '../components/OnboardingTour';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { api, type UserProfile, type CommunityReport, type Review } from '../api';
+import { api, type CommunityReport, type Review } from '../api';
 import { useAuth } from '../context/AuthContext';
+import { useMe } from '../hooks/useUserProfile';
 import { useInstallPrompt } from '../hooks/useInstallPrompt';
 import Glyph from '../components/Glyph';
 
@@ -52,14 +53,9 @@ export default function Profile() {
   if (installIsIos) { installToggleIcon = showIosInstructions ? '▲' : '▼'; }
 
   // ── OPTIMIZATION: three independent queries, not a single blocking gate ──
-  // Profile loads fastest (single row from users table + server cache).
   // Reports and reviews load independently; the page renders progressively.
-  const { data: profile, isLoading: profileLoading } = useQuery<UserProfile>({
-    queryKey: ['users', 'me', user?.id],
-    queryFn: () => api.users.me(),
-    enabled: !!user,
-    staleTime: 5 * 60 * 1000,
-  });
+  // Same cache entry as ProfileEdit (useMe), so a saved bio shows at once.
+  const { data: profile, isLoading: profileLoading } = useMe(!!user);
 
   const { data: recentReports = [], isLoading: reportsLoading } = useQuery<CommunityReport[]>({
     queryKey: ['reports', 'mine', user?.id],

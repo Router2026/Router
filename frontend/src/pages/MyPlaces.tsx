@@ -4,9 +4,10 @@
 
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, type CommunityPoiSubmission } from '../api';
+import { api, toast, type CommunityPoiSubmission } from '../api';
 import { useAuth } from '../context/AuthContext';
 import Glyph from '../components/Glyph';
+import ConfirmDelete from '../components/ConfirmDelete';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -37,9 +38,8 @@ function PlaceCard({
 }: Readonly<{
   poi: CommunityPoiSubmission;
   onEdit: () => void;
-  onDelete: () => void;
+  onDelete: () => Promise<void> | void;
 }>) {
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const isLocked = poi.status === 'approved';
   const mainPhoto = poi.photos?.[0] ?? null;
 
@@ -117,35 +117,9 @@ function PlaceCard({
               </button>
             )}
             {!isLocked && (
-              confirmDelete ? (
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <span style={{ fontSize: 12, color: '#dc2626', fontWeight: 700 }}>למחוק?</span>
-                  <button
-                    onClick={onDelete}
-                    style={{
-                      padding: '5px 12px', border: 'none', borderRadius: 9,
-                      background: '#dc2626', color: '#fff', fontSize: 12, fontWeight: 800,
-                      cursor: 'pointer', fontFamily: 'Heebo, sans-serif',
-                    }}>כן</button>
-                  <button
-                    onClick={() => setConfirmDelete(false)}
-                    style={{
-                      padding: '5px 12px', border: '1px solid #e2e8f0', borderRadius: 9,
-                      background: '#fff', color: '#64748b', fontSize: 12, fontWeight: 700,
-                      cursor: 'pointer', fontFamily: 'Heebo, sans-serif',
-                    }}>לא</button>
-                </div>
-              ) : (
-                <button
-                  onClick={() => setConfirmDelete(true)}
-                  style={{
-                    padding: '6px 14px', border: '1.5px solid #fecaca', borderRadius: 10,
-                    background: '#fff', color: '#ef4444', fontSize: 13, fontWeight: 700,
-                    cursor: 'pointer', fontFamily: 'Heebo, sans-serif',
-                  }}>
-                  מחיקה
-                </button>
-              )
+              <ConfirmDelete label={`מחק את ${poi.name}`} question="למחוק את המקום?" triggerText="מחיקה"
+                onConfirm={onDelete}
+                triggerStyle={{ border: '1.5px solid #fecaca', background: '#fff' }} />
             )}
           </div>
         </div>
@@ -178,8 +152,10 @@ export default function MyPlaces() {
     try {
       await api.communityPois.delete(id);
       setPlaces(prev => prev.filter(p => p.id !== id));
+      toast.success('המקום נמחק');
     } catch (err) {
       setError((err as Error)?.message || 'שגיאה במחיקה');
+      toast.error('המחיקה נכשלה. נסו שוב.');
     }
   };
 

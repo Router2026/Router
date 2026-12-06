@@ -56,12 +56,18 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     // Branch 1 — Publish: flip is_public flag and award XP
     if (body.is_public === true) {
-      const { xp } = await publishRoute(tripId, auth.id);
-      // The publish dialog's texts come with the same request.
+      // The publish dialog's title and texts come with the same request.
+      if (body.title !== undefined && (typeof body.title !== "string" || body.title.trim().length < 2)) {
+        return NextResponse.json(errorResponse("Title must be at least 2 characters", "VALIDATION_ERROR"), { status: 400 });
+      }
       const media = pickMedia(body);
-      if (media) await updateRouteMedia(tripId, auth.id, media);
+      const { trip, xp } = await publishRoute(tripId, auth.id, {
+        title: body.title,
+        user_description: media?.user_description,
+        points_of_interest: media?.points_of_interest,
+        recommended_stops: media?.recommended_stops,
+      });
       invalidatePublicTripsCache();
-      const trip = await getPublicTripById(tripId);
       return NextResponse.json(successResponse({ ...trip, xp_awarded: xp }));
     }
 

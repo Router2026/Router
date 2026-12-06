@@ -113,3 +113,16 @@ export async function upvoteReport(id: number, delta: 1 | -1): Promise<Community
   );
   return (rows[0]) ?? null;
 }
+
+/** The reporter (or an admin) removes a report. False when there is none they may delete. */
+export async function deleteReport(id: number, userId: number, isAdmin: boolean): Promise<boolean> {
+  const { rows } = await rawDb.query<{ user_id: number | null }>(
+    `DELETE FROM community_reports WHERE id = $1 ${isAdmin ? "" : "AND user_id = $2"} RETURNING user_id`,
+    isAdmin ? [id] : [id, userId]
+  );
+  if (!rows.length) return false;
+  if (rows[0].user_id) {
+    await rawDb.query(`UPDATE users SET reports_count = GREATEST(COALESCE(reports_count, 0) - 1, 0) WHERE id = $1`, [rows[0].user_id]);
+  }
+  return true;
+}

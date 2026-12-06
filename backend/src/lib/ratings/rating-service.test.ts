@@ -5,7 +5,7 @@ vi.mock('@/lib/db/raw-client', () => ({
 }))
 
 import { rawDb } from '@/lib/db/raw-client'
-import { rateLocation, getRatingSummary } from './rating-service'
+import { rateLocation, getRatingSummary, deleteLocationRating } from './rating-service'
 
 const mockDb = rawDb as unknown as { query: ReturnType<typeof vi.fn> }
 
@@ -84,5 +84,18 @@ describe('getRatingSummary', () => {
     const result = await getRatingSummary(99)
     expect(result.average).toBe(0)
     expect(result.count).toBe(0)
+  })
+})
+
+describe('deleteLocationRating', () => {
+  it('removes only this user\'s rating and returns the new summary', async () => {
+    mockDb.query
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ average: '4.00', count: '1' }] })
+      .mockResolvedValueOnce({ rows: [] })
+    const summary = await deleteLocationRating(10, 5)
+    expect(mockDb.query.mock.calls[0][0]).toContain('DELETE FROM location_ratings')
+    expect(mockDb.query.mock.calls[0][1]).toEqual([10, 5])
+    expect(summary).toEqual({ average: 4, count: 1, userRating: null })
   })
 })

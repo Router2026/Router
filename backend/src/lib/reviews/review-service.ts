@@ -70,3 +70,24 @@ export async function createReview(data: CreateReviewInput): Promise<Review> {
 
   return review;
 }
+
+/**
+ * The author (or an admin) removes a review. Its stars are the author's rating of the place
+ * (see createReview), so that rating goes too. False when there is none they may delete.
+ */
+export async function deleteReview(id: number, userId: number, isAdmin: boolean): Promise<boolean> {
+  const { rows } = await rawDb.query<{ user_id: number | null; location_id: number | null }>(
+    `DELETE FROM reviews WHERE id = $1 ${isAdmin ? "" : "AND user_id = $2"} RETURNING user_id, location_id`,
+    isAdmin ? [id] : [id, userId]
+  );
+  if (!rows.length) return false;
+  const { user_id: authorId, location_id: locationId } = rows[0];
+  if (authorId && locationId) {
+    await rawDb.query(`DELETE FROM location_ratings WHERE location_id = $1 AND user_id = $2`, [locationId, authorId]);
+    cacheDeletePrefix(`locations:id:${locationId}`);
+  }
+  if (authorId) {
+    await rawDb.query(`UPDATE users SET reviews_count = GREATEST(COALESCE(reviews_count, 0) - 1, 0) WHERE id = $1`, [authorId]);
+  }
+  return true;
+}

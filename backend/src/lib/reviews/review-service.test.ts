@@ -5,7 +5,7 @@ vi.mock('@/lib/db/raw-client', () => ({
 }))
 
 import { rawDb } from '@/lib/db/raw-client'
-import { getReviews, createReview } from './review-service'
+import { getReviews, createReview, deleteReview } from './review-service'
 
 const mockDb = rawDb as unknown as { query: ReturnType<typeof vi.fn> }
 
@@ -101,5 +101,34 @@ describe('createReview', () => {
       location_id: 10, reviewer_name: 'Anonymous', rating: 3, content: 'OK',
     })
     expect(mockDb.query).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('deleteReview', () => {
+  it('lets the author delete and removes the rating the review gave', async () => {
+    mockDb.query
+      .mockResolvedValueOnce({ rows: [{ user_id: 5, location_id: 10 }] })
+      .mockResolvedValue({ rows: [] })
+    expect(await deleteReview(1, 5, false)).toBe(true)
+    const [delSql, delParams] = mockDb.query.mock.calls[0]
+    expect(delSql).toContain('AND user_id = $2')
+    expect(delParams).toEqual([1, 5])
+    expect(mockDb.query.mock.calls[1][0]).toContain('DELETE FROM location_ratings')
+    expect(mockDb.query.mock.calls[1][1]).toEqual([10, 5])
+  })
+
+  it('returns false when the review is someone else\'s', async () => {
+    mockDb.query.mockResolvedValueOnce({ rows: [] })
+    expect(await deleteReview(1, 6, false)).toBe(false)
+    expect(mockDb.query).toHaveBeenCalledTimes(1)
+  })
+
+  it('an admin may delete any review', async () => {
+    mockDb.query
+      .mockResolvedValueOnce({ rows: [{ user_id: 5, location_id: null }] })
+      .mockResolvedValue({ rows: [] })
+    expect(await deleteReview(1, 99, true)).toBe(true)
+    expect(mockDb.query.mock.calls[0][0]).not.toContain('AND user_id')
+    expect(mockDb.query.mock.calls[0][1]).toEqual([1])
   })
 })
