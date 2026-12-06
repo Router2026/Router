@@ -20,3 +20,18 @@ export function findOrphanObjects(
     && o.lastModified.getTime() < cutoff
     && !referencedKeys.has(o.key));
 }
+
+/**
+ * True for a database on this machine (a local copy). The R2 bucket is shared with
+ * production, so a sweep that judges "unused" by a local DB would delete files production uses.
+ */
+export function isLocalDatabaseUrl(databaseUrl: string | undefined): boolean {
+  if (!databaseUrl) return false;
+  let host: string;
+  try {
+    host = new URL(databaseUrl).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]" || host === "host.docker.internal";
+}
