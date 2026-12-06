@@ -7,15 +7,21 @@ vi.mock('@/lib/db/raw-client', () => ({
 vi.mock('@/lib/cache/mem-cache', () => ({
   cacheGet: vi.fn().mockReturnValue(null),
   cacheSet: vi.fn(),
+  cacheDeletePrefix: vi.fn(),
+}))
+vi.mock('@/lib/location-images/location-media-service', () => ({
+  deleteStoredMediaFile: vi.fn().mockResolvedValue(undefined),
+  deleteStoredMediaFiles: vi.fn().mockResolvedValue(undefined),
 }))
 
 import { rawDb } from '@/lib/db/raw-client'
-import { cacheGet, cacheSet } from '@/lib/cache/mem-cache'
+import { cacheGet, cacheSet, cacheDeletePrefix } from '@/lib/cache/mem-cache'
+import { deleteStoredMediaFile, deleteStoredMediaFiles } from '@/lib/location-images/location-media-service'
 import {
   getLocations, getLocationById, getLocationsInBounds, upsertLocation,
   getFilteredCount, getLocationMeta, getNearbyLocations, getFeaturedLocations,
   getNearbyUserLocations, getLocationClusters, getTotalCount,
-  updateLocation, deleteLocation,
+  updateLocation, deleteLocation, removedImageUrls, LIST_COLUMNS,
 } from './location-service'
 
 const mockDb = rawDb as unknown as { query: ReturnType<typeof vi.fn> }
@@ -84,10 +90,13 @@ describe('getLocationById', () => {
     expect(result).toBeNull()
   })
 
-  it('returns cached result without hitting DB', async () => {
+  it('always reads the DB, never a cached copy (edits must show at once)', async () => {
     mockCacheGet.mockReturnValue(sampleRow)
-    await getLocationById(1)
-    expect(mockDb.query).not.toHaveBeenCalled()
+    mockDb.query.mockResolvedValue({ rows: [{ ...sampleRow, name: 'Fresh' }] })
+    const result = await getLocationById(1)
+    expect(mockDb.query).toHaveBeenCalled()
+    expect(result!.name).toBe('Fresh')
+    mockCacheGet.mockReturnValue(null)
   })
 })
 
@@ -215,18 +224,18 @@ describe('getNearbyLocations', () => {
     mockDb.query
       .mockResolvedValueOnce({ rows: [sampleRow] }) // getLocationById
       .mockResolvedValueOnce({ rows: [{ ...sampleRow, id: 2, distance_meters: '800' }] })
-    mockCacheGet.mockReturnValueOnce(null).mockReturnValueOnce(null)
+    mockCacheGet.mockReturnValueOnce(null)
     const result = await getNearbyLocations(1)
     expect(result).toHaveLength(1)
     expect(result[0].distance_meters).toBe(800)
   })
 
   it('returns cached nearby result', async () => {
-    mockDb.query.mockResolvedValueOnce({ rows: [sampleRow] }) // getLocationById
     const cached = [{ ...sampleRow, distance_meters: 500 }]
-    mockCacheGet.mockReturnValueOnce(null).mockReturnValueOnce(cached)
+    mockCacheGet.mockReturnValueOnce(cached)
     const result = await getNearbyLocations(1)
     expect(result).toBe(cached)
+    expect(mockDb.query).not.toHaveBeenCalled()
   })
 })
 
@@ -391,6 +400,20 @@ describe('deleteLocation', () => {
     const result = await deleteLocation(999)
     expect(result).toBe(false)
   })
+
+  it('deletes the files of the place, its community media and its submission', async () => {
+    const del = deleteStoredMediaFiles as ReturnType<typeof vi.fn>
+    del.mockClear()
+    mockDb.query.mockResolvedValue({ rows: [{
+      main_image: 'https://m/a.jpg', images: ['https://m/a.jpg', 'https://m/b.jpg'],
+      media: ['https://m/c.jpg'], cp_photos: ['https://m/a.jpg', 'https://m/d.jpg'],
+    }] })
+    await deleteLocation(5)
+    const sql = mockDb.query.mock.calls.at(-1)![0] as string
+    expect(sql).toContain('DELETE FROM locations')
+    expect(sql).toContain("UPDATE community_pois c SET photos = '[]'::jsonb")
+    expect(del).toHaveBeenCalledWith(['https://m/a.jpg', 'https://m/a.jpg', 'https://m/b.jpg', 'https://m/c.jpg', 'https://m/a.jpg', 'https://m/d.jpg'])
+  })
 })
 
 describe('rowToLocation image/main_image branches', () => {
@@ -410,5 +433,33 @@ describe('rowToLocation image/main_image branches', () => {
     mockDb.query.mockResolvedValue({ rows: [{ ...sampleRow, images: '[]', main_image: null }] })
     const result = await getLocationById(1)
     expect(result!.main_image).toBe('')
+  })
+})
+
+describe('place images', () => {
+  it('removedImageUrls lists only the URLs the place no longer uses', () => {
+    expect(removedImageUrls('a', ['a', 'b', 'c'], 'b', ['b'])).toEqual(['a', 'c'])
+    expect(removedImageUrls('a', '["a","b"]', 'b', '["a","b"]')).toEqual([])
+    expect(removedImageUrls(null, [], '', [])).toEqual([])
+  })
+
+  it('updateLocation cleans up the files of images taken off the place', async () => {
+    const del = deleteStoredMediaFile as ReturnType<typeof vi.fn>
+    del.mockClear()
+    mockDb.query.mockResolvedValue({ rows: [{
+      ...sampleRow, main_image: 'https://m/b.jpg', images: ['https://m/b.jpg'],
+      old_main_image: 'https://m/a.jpg', old_images: ['https://m/a.jpg', 'https://m/b.jpg'],
+    }] })
+    const result = await updateLocation(1, { main_image: 'https://m/b.jpg', images: ['https://m/b.jpg'] })
+    expect(mockDb.query.mock.calls.at(-1)![0]).toContain('WITH old AS')
+    expect(cacheDeletePrefix).toHaveBeenCalledWith('locations:')
+    expect(del).toHaveBeenCalledTimes(1)
+    expect(del).toHaveBeenCalledWith('https://m/a.jpg')
+    expect(result.main_image).toBe('https://m/b.jpg')
+  })
+
+  it('list cards fall back to the newest community photo, without the place photo credit', () => {
+    expect(LIST_COLUMNS).toContain('FROM location_media m')
+    expect(LIST_COLUMNS).toMatch(/CASE WHEN .* IS NULL THEN NULL ELSE l.photo_credit END AS photo_credit/)
   })
 })

@@ -144,6 +144,9 @@ describe('deleteMedia', () => {
     await deleteMedia(5, 9, false)
 
     expect(query.mock.calls[0][0]).toContain('DELETE FROM location_media')
+    // The same statement takes the URL off the place (main image and gallery).
+    expect(query.mock.calls[0][0]).toContain('UPDATE locations l')
+    expect(query.mock.calls[0][0]).toContain('l.images - d.media_url')
     expect(query.mock.calls[0][1]).toEqual([5, 9])
     expect(del).toHaveBeenCalledWith({ Bucket: 'router-media', Key: 'locations/7/1-a.jpg' })
   })

@@ -14,7 +14,6 @@ import {
   uploadToStorage,
   getLocationMedia,
   approveMedia,
-  rejectMedia,
   deleteMedia,
   getMediaType,
   validateMediaSizeBytes,
@@ -230,7 +229,8 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
   }
 }
 
-// PATCH /locations/:id/media — approve or reject (admin only)
+// PATCH /locations/:id/media — approve, or reject (admin only).
+// There is no hidden state any more (0028): "reject" deletes the item, same as DELETE.
 export async function PATCH(req: NextRequest) {
   try {
     const auth = await getUserFromRequest(req);
@@ -252,11 +252,14 @@ export async function PATCH(req: NextRequest) {
       const media = await approveMedia(media_id, auth.id);
       return NextResponse.json(successResponse(media));
     } else {
-      await rejectMedia(media_id);
-      return NextResponse.json(successResponse({ rejected: true }));
+      await deleteMedia(media_id, auth.id, true);
+      return NextResponse.json(successResponse({ rejected: true, deleted: true }));
     }
   } catch (err: unknown) {
     console.error("[PATCH /api/locations/:id/media]", err);
+    if (asAppError(err).code === "NOT_FOUND") {
+      return NextResponse.json(errorResponse(asAppError(err).message, "NOT_FOUND"), { status: 404 });
+    }
     return NextResponse.json(errorResponse("Failed to update media", "DB_ERROR"), { status: 500 });
   }
 }

@@ -14,6 +14,7 @@ import {
   r2PutObject,
 } from "@/lib/storage/r2Client";
 import { awardXp, XP_REWARDS, type XpResult } from "@/lib/xp/xp-service";
+import { cacheDeletePrefix } from "@/lib/cache/mem-cache";
 
 export const MAX_MEDIA_PER_USER_PER_LOCATION = 10;
 export const MAX_MEDIA_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB for video
@@ -150,24 +151,44 @@ export async function uploadToStorage(
 }
 
 /**
- * True if any row still points at this URL. An uploaded file can be reused
- * elsewhere (e.g. an admin promotes a user photo to locations.main_image), and
- * deleting the object would break that image.
+ * Every column that can hold the URL of an uploaded file. A file is deleted only when none of
+ * these points at it (an admin may make a user photo the main image, a trip may reuse a photo).
+ * Add a column here whenever a new place starts storing uploaded URLs.
  */
+export const MEDIA_URL_COLUMNS: readonly { table: string; column: string; json?: boolean }[] = [
+  { table: "router.location_media", column: "media_url" },
+  { table: "router.location_media", column: "thumbnail_url" },
+  { table: "router.locations", column: "main_image" },
+  { table: "router.locations", column: "images", json: true },
+  { table: "router.community_pois", column: "photos", json: true },
+  { table: "router.routes", column: "image_url" },
+  { table: "router.routes", column: "video_url" },
+  { table: "router.location_images", column: "image_url" },
+  { table: "router.route_images", column: "image_url" },
+  { table: "router.route_community_media", column: "url" },
+  { table: "public.route_community_media", column: "url" },
+  { table: "public.users", column: "avatar_url" },
+  { table: "public.users", column: "cover_image" },
+];
+
+/** True if any row still points at this URL (see MEDIA_URL_COLUMNS). */
 async function isMediaUrlStillReferenced(url: string): Promise<boolean> {
+  const checks = MEDIA_URL_COLUMNS.map(({ table, column, json }) =>
+    `EXISTS (SELECT 1 FROM ${table} WHERE ${json ? `${column} ? $1` : `${column} = $1`})`);
   const { rows } = await rawDb.query<{ referenced: boolean }>(
-    `SELECT (
-          EXISTS (SELECT 1 FROM location_media        WHERE media_url = $1 OR thumbnail_url = $1)
-       OR EXISTS (SELECT 1 FROM locations             WHERE main_image = $1 OR images ? $1)
-       OR EXISTS (SELECT 1 FROM community_pois        WHERE photos ? $1)
-       OR EXISTS (SELECT 1 FROM routes                WHERE image_url = $1 OR video_url = $1)
-       OR EXISTS (SELECT 1 FROM location_images       WHERE image_url = $1)
-       OR EXISTS (SELECT 1 FROM route_images          WHERE image_url = $1)
-       OR EXISTS (SELECT 1 FROM route_community_media WHERE url = $1)
-     ) AS referenced`,
+    `SELECT (${checks.join("\n       OR ")}) AS referenced`,
     [url]
   );
   return rows[0]?.referenced ?? true;
+}
+
+/** Every URL any row points at (for the storage sweep in scripts/cleanup-media.ts). */
+export async function allReferencedMediaUrls(): Promise<Set<string>> {
+  const parts = MEDIA_URL_COLUMNS.map(({ table, column, json }) => json
+    ? `SELECT jsonb_array_elements_text(${column}) FROM ${table} WHERE jsonb_typeof(${column}) = 'array'`
+    : `SELECT ${column} FROM ${table} WHERE ${column} IS NOT NULL`);
+  const { rows } = await rawDb.query<{ url: string }>(`SELECT DISTINCT u AS url FROM (${parts.join("\n UNION ALL ")}) AS t(u)`);
+  return new Set(rows.map(r => r.url));
 }
 
 /**
@@ -178,6 +199,12 @@ async function isMediaUrlStillReferenced(url: string): Promise<boolean> {
  * after the R2 migration is verified. data: URIs and external links have
  * nothing to delete.
  */
+/** deleteStoredMediaFile for a list (duplicates and empty values skipped). Never throws. */
+export async function deleteStoredMediaFiles(urls: readonly (string | null | undefined)[]): Promise<void> {
+  const unique = [...new Set(urls.filter((u): u is string => !!u))];
+  await Promise.all(unique.map(u => deleteStoredMediaFile(u)));
+}
+
 export async function deleteStoredMediaFile(url: string | null | undefined): Promise<void> {
   if (!url || url.startsWith("data:")) return;
 
@@ -230,6 +257,7 @@ export async function saveLocationMedia(
     );
   }
 
+  cacheDeletePrefix("locations:"); // card image may now be this photo
   const xpResult = await awardXp(userId, XP_REWARDS.PHOTO_UPLOAD);
   return { media: rows[0], xp: xpResult };
 }
@@ -270,23 +298,35 @@ export async function approveMedia(mediaId: number, adminId: number): Promise<Lo
   return rows[0];
 }
 
-export async function rejectMedia(mediaId: number): Promise<void> {
-  await rawDb.query(
-    `UPDATE location_media
-     SET is_approved = FALSE, approved_by = NULL, approved_at = NULL
-     WHERE id = $1`,
-    [mediaId]
-  );
-}
-
+/**
+ * Delete a community media item (the uploader or an admin).
+ * In the same statement, the URL is also taken off the place itself: an admin may have
+ * made the photo the main image or put it in the place gallery, and a deleted photo must
+ * not stay on the page. When it was the main image, the next gallery image takes its place
+ * (or none, and cards fall back to the newest community photo).
+ */
 export async function deleteMedia(mediaId: number, userId: number, isAdmin: boolean): Promise<void> {
   const { rows } = await rawDb.query<Pick<LocationMedia, "media_url" | "thumbnail_url">>(
-    `DELETE FROM location_media
-     WHERE id = $1 ${isAdmin ? "" : "AND user_id = $2"}
-     RETURNING media_url, thumbnail_url`,
+    `WITH d AS (
+       DELETE FROM location_media
+       WHERE id = $1 ${isAdmin ? "" : "AND user_id = $2"}
+       RETURNING location_id, media_url, thumbnail_url
+     ), place AS (
+       UPDATE locations l
+       SET    images     = l.images - d.media_url,
+              main_image = CASE WHEN l.main_image = d.media_url
+                                THEN (l.images - d.media_url) ->> 0
+                                ELSE l.main_image END,
+              updated_at = NOW()
+       FROM   d
+       WHERE  l.id = d.location_id
+         AND  (l.main_image = d.media_url OR l.images ? d.media_url)
+     )
+     SELECT media_url, thumbnail_url FROM d`,
     isAdmin ? [mediaId] : [mediaId, userId]
   );
   if (!rows.length) throw Object.assign(new Error("Media not found or not authorized"), { code: "NOT_FOUND" });
+  cacheDeletePrefix("locations:"); // the place's main image / card image may have changed
 
   // The DB row is already gone; file cleanup must never fail the request.
   const { media_url, thumbnail_url } = rows[0];

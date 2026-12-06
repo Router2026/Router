@@ -4,7 +4,16 @@
 // getLocationById() still fetches all columns — used only by POIDetail.
 
 import { rawDb } from "@/lib/db/raw-client";
-import { cacheGet, cacheSet } from "@/lib/cache/mem-cache";
+import { cacheDeletePrefix, cacheGet, cacheSet } from "@/lib/cache/mem-cache";
+
+/**
+ * After any write to a place: drop this instance's cached lists (cards, map, nearby). Other
+ * serverless instances keep theirs until the TTL ends; the place page itself is never cached.
+ */
+export function forgetCachedLocations(): void {
+  cacheDeletePrefix("locations:");
+}
+import { deleteStoredMediaFile, deleteStoredMediaFiles } from "@/lib/location-images/location-media-service";
 
 const MAP_CACHE_TTL = Number.parseInt(process.env.MAP_CACHE_TTL || "30");
 const LIST_CACHE_TTL = Number.parseInt(process.env.LIST_CACHE_TTL || "300");
@@ -209,19 +218,29 @@ export const RATING_SORT_SQL = `(CASE WHEN ${GOOGLE_VOTES} + ${USER_VOTES} = 0 T
     (COALESCE(l.google_rating, 0) * ${GOOGLE_VOTES} + COALESCE(l.user_rating_avg, 0) * ${USER_VOTES}
      + ${RATING_PRIOR} * ${RATING_PRIOR_VOTES}) / (${GOOGLE_VOTES} + ${USER_VOTES} + ${RATING_PRIOR_VOTES}) END)`;
 
+// Card image: the place's own main image, else its first gallery image, else the newest
+// community photo (a place with no picture of its own but with user photos used to show
+// the category placeholder). photo_credit belongs to the place's own image only.
+const OWN_IMAGE_SQL = `COALESCE(NULLIF(l.main_image, ''), NULLIF(l.images ->> 0, ''))`;
+export const CARD_IMAGE_SQL = `COALESCE(${OWN_IMAGE_SQL}, (
+    SELECT m.media_url FROM location_media m
+    WHERE  m.location_id = l.id AND m.media_type = 'image' AND m.is_approved
+    ORDER  BY m.created_at DESC LIMIT 1))`;
+
 // ── Slim column list for list/explore/map queries ─────────────────────────────
 // Excludes: description (~300 chars avg), images[] (JSON array), source,
 // source_id, created_at, updated_at — none are rendered in card/marker UI.
 export const LIST_COLUMNS = `
   l.id, l.name, l.category,
   l.latitude, l.longitude,
-  l.main_image,
+  ${CARD_IMAGE_SQL} AS main_image,
   l.difficulty, l.duration_minutes,
   l.has_water, l.water_seasonal, l.has_shade, l.accessible, l.is_featured,
   l.average_rating,
   l.google_rating, l.google_rating_count, l.google_maps_uri,
   l.user_rating_avg, l.user_rating_count,
-  l.photo_credit, l.uploaded_by,
+  CASE WHEN ${OWN_IMAGE_SQL} IS NULL THEN NULL ELSE l.photo_credit END AS photo_credit,
+  l.uploaded_by,
   l.region_id,
   r.name AS region_name
 `;
@@ -428,11 +447,12 @@ export async function getLocationMeta(): Promise<LocationMeta> {
 
 // ── getLocationById (POIDetail — full row) ────────────────────────────────────
 
+/**
+ * Always read from the DB. It used to be cached in memory for LIST_CACHE_TTL: after an admin
+ * removed a photo, the page and the editor read the old row back (and on Vercel each instance
+ * has its own memory, so clearing it on one did not reach the others).
+ */
 export async function getLocationById(id: number): Promise<Location | null> {
-  const cacheKey = `locations:id:${id}`;
-  const cached = cacheGet<Location>(cacheKey);
-  if (cached) return cached;
-
   const { rows } = await rawDb.query(
     `SELECT l.*, r.name AS region_name, r.slug AS region_slug
      FROM locations l
@@ -441,9 +461,7 @@ export async function getLocationById(id: number): Promise<Location | null> {
     [id]
   );
   if (!rows.length) return null;
-  const result = rowToLocation(rows[0]);
-  cacheSet(cacheKey, result, LIST_CACHE_TTL);
-  return result;
+  return rowToLocation(rows[0]);
 }
 
 // ── getNearbyLocations (PostGIS ST_DWithin) ───────────────────────────────────
@@ -453,12 +471,12 @@ export async function getNearbyLocations(
   limit: number = 6,
   radiusMeters: number = 25000
 ): Promise<NearbyLocation[]> {
-  const ref = await getLocationById(locationId);
-  if (!ref) throw Object.assign(new Error("Location not found"), { code: "NOT_FOUND" });
-
   const cacheKey = `locations:nearby:${locationId}:${limit}:${radiusMeters}`;
   const cached = cacheGet<NearbyLocation[]>(cacheKey);
   if (cached) return cached;
+
+  const ref = await getLocationById(locationId);
+  if (!ref) throw Object.assign(new Error("Location not found"), { code: "NOT_FOUND" });
 
   const { rows } = await rawDb.query(
     `SELECT
@@ -734,22 +752,66 @@ export async function updateLocation(id: number, input: UpdateLocationInput): Pr
   }
 
   params.push(id);
+  // `old` reads the row as it was before this UPDATE (same statement snapshot).
   const { rows } = await rawDb.query(
-    `UPDATE locations
+    `WITH old AS (SELECT main_image, images FROM locations WHERE id = $${params.length})
+     UPDATE locations
      SET    ${fields.join(", ")}, updated_at = NOW()
      WHERE  id = $${params.length}
-     RETURNING *, (SELECT name FROM regions WHERE id = region_id) AS region_name`,
+     RETURNING *, (SELECT name FROM regions WHERE id = region_id) AS region_name,
+               (SELECT main_image FROM old) AS old_main_image,
+               (SELECT images FROM old) AS old_images`,
     params
   );
 
   if (!rows.length) throw Object.assign(new Error("Location not found"), { code: "NOT_FOUND" });
-  return rowToLocation(rows[0]);
+  forgetCachedLocations();
+  const row = rows[0];
+  const removed = removedImageUrls(row.old_main_image, row.old_images, row.main_image, row.images);
+  // Storage cleanup never throws, and skips a file another row (e.g. a community photo) still uses.
+  await Promise.all(removed.map(url => deleteStoredMediaFile(url)));
+  return rowToLocation(row);
 }
 
+function imageList(main: unknown, images: unknown): string[] {
+  const list = typeof images === "string" ? JSON.parse(images) : images;
+  return [main, ...(Array.isArray(list) ? list : [])].filter((u): u is string => typeof u === "string" && u !== "");
+}
+
+/** URLs the place used before an edit and no longer uses (main image or gallery). */
+export function removedImageUrls(oldMain: unknown, oldImages: unknown, newMain: unknown, newImages: unknown): string[] {
+  const kept = new Set(imageList(newMain, newImages));
+  return [...new Set(imageList(oldMain, oldImages))].filter(u => !kept.has(u));
+}
+
+/**
+ * Delete a place and its files: its own photos, its community media (rows go by cascade) and,
+ * for a community place, the photos of the submission (cleared there, so nothing keeps them).
+ * `m` and `old_cp` read the rows as they were before this statement.
+ */
 export async function deleteLocation(id: number): Promise<boolean> {
-  const { rows } = await rawDb.query(
-    `DELETE FROM locations WHERE id = $1 RETURNING id`,
+  const { rows } = await rawDb.query<{ main_image: string | null; images: unknown; media: string[]; cp_photos: unknown }>(
+    `WITH m AS (
+       SELECT media_url, thumbnail_url FROM location_media WHERE location_id = $1
+     ), d AS (
+       DELETE FROM locations WHERE id = $1 RETURNING id, source, source_id, main_image, images
+     ), old_cp AS (
+       SELECT c.id, c.photos FROM community_pois c JOIN d ON d.source = 'community' AND c.id::text = d.source_id
+     ), cp AS (
+       UPDATE community_pois c SET photos = '[]'::jsonb, updated_at = NOW()
+       FROM old_cp WHERE c.id = old_cp.id
+     )
+     SELECT d.main_image, d.images,
+            ARRAY(SELECT u FROM (SELECT media_url FROM m UNION ALL SELECT thumbnail_url FROM m) s(u) WHERE u IS NOT NULL) AS media,
+            (SELECT photos FROM old_cp) AS cp_photos
+     FROM d`,
     [id]
   );
-  return rows.length > 0;
+  if (!rows.length) return false;
+  forgetCachedLocations();
+  const r = rows[0];
+  const cpPhotos = Array.isArray(r.cp_photos) ? (r.cp_photos as unknown[]).filter((u): u is string => typeof u === "string") : [];
+  // Never throws; skips files another row still uses.
+  await deleteStoredMediaFiles([...imageList(r.main_image, r.images), ...(r.media ?? []), ...cpPhotos]);
+  return true;
 }

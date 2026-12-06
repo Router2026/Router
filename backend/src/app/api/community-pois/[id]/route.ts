@@ -15,6 +15,7 @@ import { rawDb } from "@/lib/db/raw-client";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { getCommunityPoi, editCommunityPoi } from "@/lib/community-poi/community-poi-service";
 import { CommunityPoiRow } from "@/lib/community-poi/types";
+import { deleteStoredMediaFiles } from "@/lib/location-images/location-media-service";
 import { AuthUser, resolvePoiAuthUser } from "@/lib/auth/resolve-user";
 
 type RouteParams = { params: Promise<{ id: string }> };
@@ -221,7 +222,12 @@ export async function DELETE(req: NextRequest, { params }: RouteParams) {
       );
     }
 
-    await rawDb.query(`DELETE FROM community_pois WHERE id = $1`, [poiId]);
+    const { rows: deleted } = await rawDb.query<{ photos: unknown }>(
+      `DELETE FROM community_pois WHERE id = $1 RETURNING photos`, [poiId]
+    );
+    // The submission's photos go with it (never throws; keeps files another row still uses).
+    const photos = deleted[0]?.photos;
+    await deleteStoredMediaFiles(Array.isArray(photos) ? photos.filter((u): u is string => typeof u === "string") : []);
     return NextResponse.json(successResponse({ deleted: true }));
   } catch (err) {
     console.error("[DELETE /api/community-pois/[id]]", err);

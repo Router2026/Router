@@ -6,6 +6,8 @@ import {
   S3Client,
   PutObjectCommand,
   DeleteObjectCommand,
+  DeleteObjectsCommand,
+  ListObjectsV2Command,
 } from "@aws-sdk/client-s3";
 
 /** Uploaded keys never change content (timestamp + random suffix), so cache forever. */
@@ -102,4 +104,36 @@ export async function r2DeleteObject(key: string): Promise<void> {
   await getR2Client().send(
     new DeleteObjectCommand({ Bucket: getR2Config().bucket, Key: key }),
   );
+}
+
+export interface R2Object { key: string; lastModified: Date; size: number }
+
+/** Every object under a prefix (all pages). */
+export async function r2ListObjects(prefix: string): Promise<R2Object[]> {
+  const out: R2Object[] = [];
+  let token: string | undefined;
+  do {
+    const page = await getR2Client().send(new ListObjectsV2Command({
+      Bucket: getR2Config().bucket, Prefix: prefix, ContinuationToken: token,
+    }));
+    for (const o of page.Contents ?? []) {
+      if (o.Key) out.push({ key: o.Key, lastModified: o.LastModified ?? new Date(0), size: o.Size ?? 0 });
+    }
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+  return out;
+}
+
+/** Delete keys in batches of 1000 (the S3 limit). Returns the keys R2 reported as failed. */
+export async function r2DeleteObjects(keys: readonly string[]): Promise<string[]> {
+  const failed: string[] = [];
+  for (let i = 0; i < keys.length; i += 1000) {
+    const batch = keys.slice(i, i + 1000);
+    const res = await getR2Client().send(new DeleteObjectsCommand({
+      Bucket: getR2Config().bucket,
+      Delete: { Objects: batch.map(Key => ({ Key })), Quiet: true },
+    }));
+    for (const e of res.Errors ?? []) if (e.Key) failed.push(e.Key);
+  }
+  return failed;
 }

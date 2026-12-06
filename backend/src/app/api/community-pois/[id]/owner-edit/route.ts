@@ -28,6 +28,9 @@ import { rawDb } from "@/lib/db/raw-client";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { getCommunityPoi } from "@/lib/community-poi/community-poi-service";
 import { AuthUser, resolvePoiAuthUser } from "@/lib/auth/resolve-user";
+import { forgetCachedLocations, removedImageUrls } from "@/lib/locations/location-service";
+import { deleteStoredMediaFile } from "@/lib/location-images/location-media-service";
+import { validateOwnerPhotos } from "@/lib/community-poi/owner-photos";
 
 type RouteParams = { params: Promise<{ id: string }> };
 
@@ -165,6 +168,10 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
     }
 
     const body = await req.json();
+    const photosError = validateOwnerPhotos(body.photos);
+    if (photosError) {
+      return NextResponse.json(errorResponse(photosError, "VALIDATION_ERROR"), { status: 400 });
+    }
 
     // Detect location change
     const existingLat = Number.parseFloat(String(existing.latitude));
@@ -176,6 +183,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
       newLat != null && newLng != null &&
       (Math.abs(newLat - existingLat) > 0.00001 || Math.abs(newLng - existingLng) > 0.00001);
 
+    let removedPhotos: string[] = [];
     const client = await rawDb.getClient();
     try {
       await client.query("BEGIN");
@@ -194,10 +202,18 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
       const { fields: locFields, params: locExtraParams } = buildLocationPatch(body, locationChanged, newLat, newLng);
       if (locFields.length > 0) {
         locFields.push(`updated_at = NOW()`);
-        await client.query(
-          `UPDATE locations SET ${locFields.join(", ")} WHERE source = 'community' AND source_id = $1`,
+        // `old` reads the row as it was before this UPDATE (same statement snapshot).
+        const { rows: locRows } = await client.query(
+          `WITH old AS (SELECT main_image, images FROM locations WHERE source = 'community' AND source_id = $1)
+           UPDATE locations SET ${locFields.join(", ")} WHERE source = 'community' AND source_id = $1
+           RETURNING main_image, images,
+                     (SELECT main_image FROM old) AS old_main_image, (SELECT images FROM old) AS old_images`,
           [String(poiId), ...locExtraParams]
         );
+        const r = locRows[0];
+        if (r && body.photos !== undefined) {
+          removedPhotos = removedImageUrls(r.old_main_image, r.old_images, r.main_image, r.images);
+        }
       }
 
       await client.query("COMMIT");
@@ -207,6 +223,10 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
     } finally {
       client.release();
     }
+
+    forgetCachedLocations();
+    // Photos the owner took off the place: remove their files (never throws; keeps files still in use).
+    await Promise.all(removedPhotos.map(url => deleteStoredMediaFile(url)));
 
     // Return updated community_pois row
     const updated = await getCommunityPoi(poiId);
