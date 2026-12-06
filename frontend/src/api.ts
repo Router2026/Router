@@ -371,6 +371,10 @@ export interface AiRouteRequest {
   userLocation?: { lat: number; lng: number } | null;
   /** Trip day "YYYY-MM-DD"; the weather is checked for it (today when missing). */
   date?: string | null;
+  /** "Tweak the plan": the same answers again with one change (counts as a plan). */
+  tweak?: PlanTweak;
+  /** The previous day's middle, for the "less_driving" tweak. */
+  near?: { lat: number; lng: number } | null;
 }
 
 export interface AiRouteStop {
@@ -414,6 +418,8 @@ export interface AiRoute {
   /** Set when the server moved the start (already passed) or the day (too late today). */
   notice?: string | null;
   stops: AiRouteStop[];
+  /** The trip agents' full day plan, for the result page (agents only; missing on the backup). */
+  plan?: AgentPlan;
 }
 
 export interface Review {

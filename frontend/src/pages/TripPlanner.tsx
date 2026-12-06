@@ -1,13 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { api, streamGenerateRoute, toast, type AiGroupType } from '../api';
+import { api, streamGenerateRoute, toast, type AgentPlanStop, type AiGroupType, type AiRoute, type AiRouteRequest, type PlanTweak } from '../api';
 import RouteGeneratingOverlay, { type GeneratingPhase } from '../components/RouteGeneratingOverlay';
+import AgentPlanView, { type PlanEdits } from '../components/AgentPlanView';
 import { useAgentRun } from '../hooks/useAgentRun';
+import { useSessionState } from '../hooks/useSessionState';
+import { editedConditions, routeToPlan } from '../utils/routePlan';
 import { FORM_AGENTS } from '../utils/agents';
 import { defaultTripSchedule, describeRouteError, isAbortError, saveDraft, takeDraft, type RouteErrorInfo } from '../utils/aiRoutePlanner';
 import {
   Baby, Droplets, FerrisWheel, Footprints, Gem, Heart, House, Landmark, MapPin,
-  Mountain, PenLine, Search, Sparkles, TriangleAlert, User, Users, Waves, Wine, type LucideIcon,
+  Mountain, PenLine, Save, Search, Sparkles, TriangleAlert, User, Users, Waves, Wine, type LucideIcon,
 } from 'lucide-react';
 import IconText from '../components/IconText';
 import DateField from '../components/DateField';
@@ -43,6 +46,9 @@ const STYLES: { id: string; name: string; icon: LucideIcon }[] = [
 const requestStyles = (chosen: string[]) => [...new Set(chosen.flatMap(s => (s === 'nature' || s === 'photo' ? ['nature', 'photo'] : [s])))];
 
 const STOP_COUNTS = ['3', '5', '7'];
+
+/** The form's answers, kept with the result so "back to the questions" finds them after leaving the page. */
+interface Answers { region: string; groupType: string; styles: string[]; startTime: string; endTime: string; stops: string; date: string }
 const STEPS = ['אזור', 'הרכב', 'סגנון', 'פרטים'];
 
 
@@ -63,10 +69,18 @@ export default function TripPlanner() {
   const [genError, setGenError] = useState<RouteErrorInfo | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const agents = useAgentRun(FORM_AGENTS);
+  // The planned day, shown before saving (swap a stop, add one anyway, tweak). Kept for this tab, so
+  // opening a place from it and pressing back brings it back, with the user's edits.
+  const [result, setResult] = useSessionState<AiRoute | null>('tripPlanner.result', null);
+  const [edited, setEdited] = useSessionState<AgentPlanStop[] | null>('tripPlanner.edited', null);
+  const [lastRequest, setLastRequest] = useSessionState<AiRouteRequest | null>('tripPlanner.request', null);
+  const [answers, setAnswers] = useSessionState<Answers | null>('tripPlanner.answers', null);
+  const [tweakRunning, setTweakRunning] = useState<PlanTweak | null>(null);
+  const [savingTrip, setSavingTrip] = useState(false);
 
-  // Restore the wizard after returning from the login page.
+  // Restore the wizard after returning from the login page, or the answers behind a kept result.
   useEffect(() => {
-    const draft = takeDraft();
+    const draft = takeDraft() ?? (answers ? { ...answers, step: STEPS.length - 1 } : null);
     if (!draft) return;
     setStep(draft.step);
     setRegion(draft.region);
@@ -76,6 +90,7 @@ export default function TripPlanner() {
     setEndTime(draft.endTime);
     setStops(draft.stops);
     if (draft.date) setDate(draft.date);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, []);
 
   // Cancel an in-flight request if the user leaves the page.
@@ -124,75 +139,39 @@ export default function TripPlanner() {
     navigate('/Login', { state: { from: location } });
   };
 
-  const undoSave = async (tripId: string) => {
-    try {
-      await api.trips.delete(tripId);
-      toast.success('המסלול לא נשמר');
-      navigate('/TripPlanner', { replace: true });
-    } catch {
-      toast.error('לא הצלחנו לבטל את השמירה. אפשר למחוק את המסלול מ"הטיולים שלי"');
-    }
-  };
-
   const cancelGenerate = () => {
     abortRef.current?.abort();
   };
 
-  const handleGenerate = async () => {
+  /** Plans the day from the answers, or (tweak) runs the last request again with one change. */
+  const handleGenerate = async (tweak?: PlanTweak, near: { lat: number; lng: number } | null = null) => {
+    const selectedRegionName = REGIONS.find(r => r.id === region)?.name || region;
+    const base: AiRouteRequest = tweak && lastRequest ? lastRequest : {
+      region: selectedRegionName,
+      groupType: groupType as AiGroupType,
+      styles: requestStyles(styles),
+      startTime,
+      endTime,
+      maxStops: Number.parseInt(stops, 10) || undefined,
+      userLocation,
+      date: date || null,
+    };
     const controller = new AbortController();
     abortRef.current = controller;
     setPhase('planning');
     setGenError(null);
+    setTweakRunning(tweak ?? null);
     agents.reset();
     try {
-      const selectedRegionName = REGIONS.find(r => r.id === region)?.name || region;
       // Streams each agent's progress into the overlay, then resolves with the route.
-      const route = await streamGenerateRoute({
-        region: selectedRegionName,
-        groupType: groupType as AiGroupType,
-        styles: requestStyles(styles),
-        startTime,
-        endTime,
-        maxStops: Number.parseInt(stops, 10) || undefined,
-        userLocation,
-        date: date || null,
-      }, agents.onStep, controller.signal);
-
+      const route = await streamGenerateRoute(tweak ? { ...base, tweak, near } : base, agents.onStep, controller.signal);
       if (controller.signal.aborted) return;
-      setPhase('saving');
-      // Stops carry location_id, so the saved route links to real DB locations.
-      const saved = await api.trips.create({
-        name: route.name,
-        description: route.description,
-        why: route.why ?? null,
-        conditions: route.conditions ?? null,
-        region: route.region,
-        region_id: route.region_id,
-        group_type: GROUP_TYPES.find(g => g.id === route.group_type)?.name ?? route.group_type,
-        style: route.style,
-        total_duration_hours: route.total_duration_hours,
-        total_distance_km: route.total_distance_km,
-        stops: route.stops.map(s => ({
-          location_id: s.location_id,
-          poi_name: s.poi_name,
-          arrival_time: s.arrival_time,
-          duration_minutes: s.duration_minutes,
-          smart_insight: s.smart_insight,
-          reason: s.reason ?? null,
-          order_index: s.order_index,
-        })),
-      });
-
+      setResult(route);
+      setEdited(null);
+      setLastRequest(base);
+      if (!tweak) setAnswers({ region, groupType, styles, startTime, endTime, stops, date });
       if (route.notice) toast.info(route.notice);
-      if (route.source === 'fallback') {
-        toast.info('ה-AI לא היה זמין כרגע, אז בנינו מסלול מהמקומות הקרובים והמומלצים באזור');
-      }
-      // Saved right away (the trip page needs a stored route); say so, and let the user take it back.
-      toast.success('המסלול נשמר ב"הטיולים שלי"', {
-        duration: 10_000,
-        action: { label: 'בטל שמירה', onClick: () => { void undoSave(saved.id); } },
-      });
-      navigate(`/TripDetail?id=${saved.id}`);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e) {
       if (isAbortError(e)) return;
       console.error('Trip generation failed:', e);
@@ -201,6 +180,55 @@ export default function TripPlanner() {
       if (abortRef.current === controller) abortRef.current = null;
       agents.stop();
       setPhase(null);
+      setTweakRunning(null);
+    }
+  };
+
+  /** Back to the questions: the result is dropped, the answers stay. */
+  const backToQuestions = () => {
+    setResult(null);
+    setEdited(null);
+    setGenError(null);
+    setStep(STEPS.length - 1);
+  };
+
+  /** Saves the day as shown (with the user's edits) and opens it. */
+  const saveTrip = async (route: AiRoute, plan: ReturnType<typeof routeToPlan>, { stops: dayStops, edited: wasEdited, distanceKm }: PlanEdits) => {
+    setSavingTrip(true);
+    try {
+      // Stops carry location_id, so the saved route links to real DB locations.
+      const saved = await api.trips.create({
+        name: route.name,
+        description: route.description,
+        why: route.why ?? null,
+        conditions: wasEdited ? editedConditions(route.conditions, plan, dayStops) : route.conditions ?? null,
+        region: route.region,
+        region_id: route.region_id,
+        group_type: GROUP_TYPES.find(g => g.id === route.group_type)?.name ?? route.group_type,
+        style: route.style,
+        total_duration_hours: route.total_duration_hours,
+        total_distance_km: wasEdited ? distanceKm : route.total_distance_km,
+        stops: dayStops.map((s, i) => ({
+          location_id: s.id,
+          poi_name: s.name,
+          arrival_time: s.arrival,
+          duration_minutes: s.visitMinutes,
+          smart_insight: s.tip ?? '',
+          reason: s.reason || null,
+          order_index: i,
+        })),
+      });
+      setResult(null);
+      setEdited(null);
+      setLastRequest(null);
+      setAnswers(null);
+      toast.success('המסלול נשמר ב"הטיולים שלי"');
+      navigate(`/TripDetail?id=${saved.id}`);
+    } catch (e) {
+      console.error('Saving the trip failed:', e);
+      toast.error('לא הצלחנו לשמור את המסלול. נסו שוב.');
+    } finally {
+      setSavingTrip(false);
     }
   };
 
@@ -252,279 +280,304 @@ export default function TripPlanner() {
       {/* ── Main Content Container (Centered) ── */}
       <div style={{ maxWidth: 600, margin: '0 auto', width: '100%', padding: '0 16px', position: 'relative', zIndex: 10, marginTop: -32, paddingBottom: 60 }}>
 
-        {/* Stepper */}
-        <div style={{
-          background: '#fff', borderRadius: 16,
-          boxShadow: '0 8px 32px rgba(0,0,0,0.08)', padding: '20px 16px',
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          marginBottom: 24,
-        }}>
-          {STEPS.map((label, i) => {
-            const done = i < step;
-            const active = i === step;
-            const stepBg = done || active ? '#0d9e6e' : '#f1f5f9';
-            const stepBorder = done || active ? '2px solid #0d9e6e' : '2px solid #e2e8f0';
-            return (
-              <React.Fragment key={label}>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                  <div style={{
-                    width: 32, height: 32, borderRadius: '50%',
-                    background: stepBg,
-                    color: done || active ? '#fff' : '#94a3b8',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 13, fontWeight: 800, border: stepBorder,
-                  }}>
-                    {done ? (
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
-                    ) : (i + 1)}
+        {result ? (() => {
+          const plan = routeToPlan(result);
+          return (
+            <div style={{ display: 'grid', gap: 14, marginBottom: 14 }}>
+              <AgentPlanView plan={plan} edited={edited} onEdited={setEdited} running={phase !== null} tweakRunning={tweakRunning}
+                onTweak={(tweak, near) => void handleGenerate(tweak, near)}>
+                {(edits) => (
+                  <div style={{ display: 'flex', gap: 10 }}>
+                    <button type="button" onClick={() => void saveTrip(result, plan, edits)} disabled={savingTrip || phase !== null}
+                      style={{ flex: 2, padding: '16px', border: 'none', borderRadius: 16, background: '#0d9e6e', color: '#fff', fontSize: 16, fontWeight: 800, cursor: savingTrip ? 'wait' : 'pointer', fontFamily: 'Heebo, sans-serif' }}>
+                      <IconText icon={Save} size={18} gap={8}>{savingTrip ? 'שומר…' : 'שמור את המסלול'}</IconText>
+                    </button>
+                    <button type="button" onClick={backToQuestions} disabled={savingTrip || phase !== null}
+                      style={{ flex: 1, padding: '16px', border: '2px solid #cbd5e1', borderRadius: 16, background: '#fff', color: '#475569', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
+                      חזרה לשאלות
+                    </button>
                   </div>
-                  <span style={{ fontSize: 11, fontWeight: 700, color: active ? '#0d9e6e' : '#94a3b8' }}>{label}</span>
-                </div>
-                {i < STEPS.length - 1 && (
-                  <div style={{ flex: 1, height: 3, background: i < step ? '#0d9e6e' : '#e2e8f0', marginBottom: 16, borderRadius: 3, margin: '0 4px' }} />
                 )}
-              </React.Fragment>
-            );
-          })}
-        </div>
+              </AgentPlanView>
+            </div>
+          );
+        })() : (
+          <>
+          {/* Stepper */}
+          <div style={{
+            background: '#fff', borderRadius: 16,
+            boxShadow: '0 8px 32px rgba(0,0,0,0.08)', padding: '20px 16px',
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            marginBottom: 24,
+          }}>
+            {STEPS.map((label, i) => {
+              const done = i < step;
+              const active = i === step;
+              const stepBg = done || active ? '#0d9e6e' : '#f1f5f9';
+              const stepBorder = done || active ? '2px solid #0d9e6e' : '2px solid #e2e8f0';
+              return (
+                <React.Fragment key={label}>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                    <div style={{
+                      width: 32, height: 32, borderRadius: '50%',
+                      background: stepBg,
+                      color: done || active ? '#fff' : '#94a3b8',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      fontSize: 13, fontWeight: 800, border: stepBorder,
+                    }}>
+                      {done ? (
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+                      ) : (i + 1)}
+                    </div>
+                    <span style={{ fontSize: 11, fontWeight: 700, color: active ? '#0d9e6e' : '#94a3b8' }}>{label}</span>
+                  </div>
+                  {i < STEPS.length - 1 && (
+                    <div style={{ flex: 1, height: 3, background: i < step ? '#0d9e6e' : '#e2e8f0', marginBottom: 16, borderRadius: 3, margin: '0 4px' }} />
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </div>
 
-        {/* Free-text alternative: the same agents, from a sentence */}
-        {step === 0 && (
-          <button
-            type="button"
-            onClick={() => navigate('/AgentPlanner')}
-            style={{
-              width: '100%', display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14, padding: '12px 16px',
-              background: '#f0fdf8', border: '1.5px dashed #6ee7b7', borderRadius: 14, cursor: 'pointer',
-              fontFamily: 'Heebo, sans-serif', direction: 'rtl', textAlign: 'right',
-            }}
-          >
-            <PenLine size={22} color="#0d9e6e" aria-hidden="true" style={{ flexShrink: 0 }} />
-            <span style={{ flex: 1 }}>
-              <span style={{ display: 'block', fontSize: 14, fontWeight: 800, color: '#065f46' }}>מעדיפים לכתוב במילים שלכם?</span>
-              <span style={{ display: 'block', fontSize: 12, color: '#047857' }}>למשל "טיול קל עם ילדים בגליל עם מים, מחר מ-9" — והסוכנים יבנו את היום</span>
-            </span>
-            <span aria-hidden="true" style={{ color: '#0d9e6e', fontWeight: 800 }}>←</span>
-          </button>
-        )}
-
-        {/* Step Content */}
-        <div style={{
-          background: '#fff', borderRadius: 16,
-          boxShadow: '0 4px 20px rgba(0,0,0,0.05)',
-          padding: '32px 20px',
-          marginBottom: 24,
-        }}>
-          {/* STEP 0: Region */}
+          {/* Free-text alternative: the same agents, from a sentence */}
           {step === 0 && (
-            <>
-              <h2 style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>לאן נוסעים?</h2>
-              <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, textAlign: 'center' }}>בחרו את האזור לטיול</p>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 16 }}>
-                {REGIONS.map(r => (
-                  <button key={r.id} onClick={() => setRegion(r.id)} style={{
-                    border: `2px solid ${region === r.id ? '#0d9e6e' : '#f1f5f9'}`,
-                    borderRadius: 16, padding: '20px 12px', background: region === r.id ? '#f0fdf8' : '#fff',
-                    cursor: 'pointer', display: 'flex', flexDirection: 'column',
-                    alignItems: 'center', gap: 12, transition: 'all 0.2s ease',
-                    boxShadow: region === r.id ? '0 4px 12px rgba(13, 158, 110, 0.15)' : 'none'
-                  }}>
-                    <IconText icon={r.icon} size={30} color={region === r.id ? '#0d9e6e' : '#64748b'} />
-                    <span style={{ fontSize: 15, fontWeight: 800, color: region === r.id ? '#0d9e6e' : '#334155' }}>{r.name}</span>
-                  </button>
-                ))}
-              </div>
-            </>
+            <button
+              type="button"
+              onClick={() => navigate('/AgentPlanner')}
+              style={{
+                width: '100%', display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14, padding: '12px 16px',
+                background: '#f0fdf8', border: '1.5px dashed #6ee7b7', borderRadius: 14, cursor: 'pointer',
+                fontFamily: 'Heebo, sans-serif', direction: 'rtl', textAlign: 'right',
+              }}
+            >
+              <PenLine size={22} color="#0d9e6e" aria-hidden="true" style={{ flexShrink: 0 }} />
+              <span style={{ flex: 1 }}>
+                <span style={{ display: 'block', fontSize: 14, fontWeight: 800, color: '#065f46' }}>מעדיפים לכתוב במילים שלכם?</span>
+                <span style={{ display: 'block', fontSize: 12, color: '#047857' }}>למשל "טיול קל עם ילדים בגליל עם מים, מחר מ-9" — והסוכנים יבנו את היום</span>
+              </span>
+              <span aria-hidden="true" style={{ color: '#0d9e6e', fontWeight: 800 }}>←</span>
+            </button>
           )}
 
-          {/* STEP 1: Group type */}
-          {step === 1 && (
-            <>
-              <h2 style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>עם מי הטיול?</h2>
-              <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, textAlign: 'center' }}>זה יעזור לנו להתאים את המסלול</p>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 16 }}>
-                {GROUP_TYPES.map(g => (
-                  <button key={g.id} onClick={() => setGroupType(g.id)} style={{
-                    border: `2px solid ${groupType === g.id ? '#0d9e6e' : '#f1f5f9'}`,
-                    borderRadius: 16, padding: '28px 12px', background: groupType === g.id ? '#f0fdf8' : '#fff',
-                    cursor: 'pointer', display: 'flex', flexDirection: 'column',
-                    alignItems: 'center', gap: 12, transition: 'all 0.2s ease',
-                    boxShadow: groupType === g.id ? '0 4px 12px rgba(13, 158, 110, 0.15)' : 'none'
-                  }}>
-                    <IconText icon={g.icon} size={34} color={groupType === g.id ? '#0d9e6e' : '#64748b'} />
-                    <span style={{ fontSize: 16, fontWeight: 800, color: groupType === g.id ? '#0d9e6e' : '#334155' }}>{g.name}</span>
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-
-          {/* STEP 2: Styles */}
-          {step === 2 && (
-            <>
-              <h2 style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>מה מעניין אותך?</h2>
-              <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, textAlign: 'center' }}>אפשר לבחור כמה אפשרויות</p>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 16 }}>
-                {STYLES.map(st => {
-                  const active = styles.includes(st.id);
-                  return (
-                    <button key={st.id} onClick={() => toggleStyle(st.id)} style={{
-                      border: `2px solid ${active ? '#0d9e6e' : '#f1f5f9'}`,
-                      borderRadius: 16, padding: '24px 12px', background: active ? '#f0fdf8' : '#fff',
+          {/* Step Content */}
+          <div style={{
+            background: '#fff', borderRadius: 16,
+            boxShadow: '0 4px 20px rgba(0,0,0,0.05)',
+            padding: '32px 20px',
+            marginBottom: 24,
+          }}>
+            {/* STEP 0: Region */}
+            {step === 0 && (
+              <>
+                <h2 style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>לאן נוסעים?</h2>
+                <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, textAlign: 'center' }}>בחרו את האזור לטיול</p>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 16 }}>
+                  {REGIONS.map(r => (
+                    <button key={r.id} onClick={() => setRegion(r.id)} style={{
+                      border: `2px solid ${region === r.id ? '#0d9e6e' : '#f1f5f9'}`,
+                      borderRadius: 16, padding: '20px 12px', background: region === r.id ? '#f0fdf8' : '#fff',
                       cursor: 'pointer', display: 'flex', flexDirection: 'column',
                       alignItems: 'center', gap: 12, transition: 'all 0.2s ease',
-                      boxShadow: active ? '0 4px 12px rgba(13, 158, 110, 0.15)' : 'none'
+                      boxShadow: region === r.id ? '0 4px 12px rgba(13, 158, 110, 0.15)' : 'none'
                     }}>
-                      <IconText icon={st.icon} size={30} color={active ? '#0d9e6e' : '#64748b'} />
-                      <span style={{ fontSize: 14, fontWeight: 800, color: active ? '#0d9e6e' : '#334155', textAlign: 'center' }}>{st.name}</span>
+                      <IconText icon={r.icon} size={30} color={region === r.id ? '#0d9e6e' : '#64748b'} />
+                      <span style={{ fontSize: 15, fontWeight: 800, color: region === r.id ? '#0d9e6e' : '#334155' }}>{r.name}</span>
                     </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
+                  ))}
+                </div>
+              </>
+            )}
 
-          {/* STEP 3: Details */}
-          {step === 3 && (
-            <div style={{ maxWidth: 400, margin: '0 auto' }}>
-              <h2 style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>פרטים אחרונים</h2>
-              <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, textAlign: 'center' }}>כמעט סיימנו!</p>
+            {/* STEP 1: Group type */}
+            {step === 1 && (
+              <>
+                <h2 style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>עם מי הטיול?</h2>
+                <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, textAlign: 'center' }}>זה יעזור לנו להתאים את המסלול</p>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 16 }}>
+                  {GROUP_TYPES.map(g => (
+                    <button key={g.id} onClick={() => setGroupType(g.id)} style={{
+                      border: `2px solid ${groupType === g.id ? '#0d9e6e' : '#f1f5f9'}`,
+                      borderRadius: 16, padding: '28px 12px', background: groupType === g.id ? '#f0fdf8' : '#fff',
+                      cursor: 'pointer', display: 'flex', flexDirection: 'column',
+                      alignItems: 'center', gap: 12, transition: 'all 0.2s ease',
+                      boxShadow: groupType === g.id ? '0 4px 12px rgba(13, 158, 110, 0.15)' : 'none'
+                    }}>
+                      <IconText icon={g.icon} size={34} color={groupType === g.id ? '#0d9e6e' : '#64748b'} />
+                      <span style={{ fontSize: 16, fontWeight: 800, color: groupType === g.id ? '#0d9e6e' : '#334155' }}>{g.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
 
-              <label htmlFor="tp-date" style={{ fontSize: 14, fontWeight: 800, color: '#475569', display: 'block', marginBottom: 8, textAlign: 'right' }}>
-                תאריך הטיול (אופציונלי)
-              </label>
-              <DateField id="tp-date" value={date} min={todayIso()} onChange={setDate} placeholder="היום"
-                ariaDescribedBy="tp-date-hint" style={{
-                width: '100%', padding: '14px 16px', border: '2px solid #e2e8f0', boxSizing: 'border-box',
-                borderRadius: 14, fontSize: 15, marginBottom: 6, fontFamily: 'Heebo, sans-serif',
-                background: '#f8fafc', color: '#334155'
-              }} />
-              <div id="tp-date-hint" style={{ fontSize: 12, color: '#64748b', marginBottom: 24, textAlign: 'right' }}>
-                לפי התאריך נבדוק את התחזית ונתאים את המסלול למזג האוויר. בלי תאריך נתכנן להיום, מהשעה שבחרת או מעכשיו אם היא כבר עברה.
-              </div>
+            {/* STEP 2: Styles */}
+            {step === 2 && (
+              <>
+                <h2 style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>מה מעניין אותך?</h2>
+                <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, textAlign: 'center' }}>אפשר לבחור כמה אפשרויות</p>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 16 }}>
+                  {STYLES.map(st => {
+                    const active = styles.includes(st.id);
+                    return (
+                      <button key={st.id} onClick={() => toggleStyle(st.id)} style={{
+                        border: `2px solid ${active ? '#0d9e6e' : '#f1f5f9'}`,
+                        borderRadius: 16, padding: '24px 12px', background: active ? '#f0fdf8' : '#fff',
+                        cursor: 'pointer', display: 'flex', flexDirection: 'column',
+                        alignItems: 'center', gap: 12, transition: 'all 0.2s ease',
+                        boxShadow: active ? '0 4px 12px rgba(13, 158, 110, 0.15)' : 'none'
+                      }}>
+                        <IconText icon={st.icon} size={30} color={active ? '#0d9e6e' : '#64748b'} />
+                        <span style={{ fontSize: 14, fontWeight: 800, color: active ? '#0d9e6e' : '#334155', textAlign: 'center' }}>{st.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
 
-              <div style={{ fontSize: 14, fontWeight: 800, color: '#475569', display: 'block', marginBottom: 10, textAlign: 'right' }}>
-                שעות הטיול
-              </div>
-              <div style={{ display: 'flex', gap: 12, marginBottom: 24, alignItems: 'center' }}>
-                {/* RTL row: start on the right, end on the left */}
-                {([['התחלה', 'tp-start', startTime, setStartTime], ['סיום', 'tp-end', endTime, setEndTime]] as const).map(([label, idPrefix, value, set], i) => (
-                  <React.Fragment key={idPrefix}>
-                    {i === 1 && <div aria-hidden="true" style={{ color: '#94a3b8', fontWeight: 800, paddingTop: 20 }}>—</div>}
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: 12, color: '#94a3b8', fontWeight: 600, textAlign: 'center', marginBottom: 4 }}>{label}</div>
-                      <TimeField label={`שעת ${label}`} idPrefix={idPrefix} value={value} onChange={set} style={{
-                        padding: '10px 12px', border: '2px solid #e2e8f0', borderRadius: 12,
-                        background: '#f8fafc', color: '#334155',
-                      }} />
+            {/* STEP 3: Details */}
+            {step === 3 && (
+              <div style={{ maxWidth: 400, margin: '0 auto' }}>
+                <h2 style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>פרטים אחרונים</h2>
+                <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, textAlign: 'center' }}>כמעט סיימנו!</p>
+
+                <label htmlFor="tp-date" style={{ fontSize: 14, fontWeight: 800, color: '#475569', display: 'block', marginBottom: 8, textAlign: 'right' }}>
+                  תאריך הטיול (אופציונלי)
+                </label>
+                <DateField id="tp-date" value={date} min={todayIso()} onChange={setDate} placeholder="היום"
+                  ariaDescribedBy="tp-date-hint" style={{
+                  width: '100%', padding: '14px 16px', border: '2px solid #e2e8f0', boxSizing: 'border-box',
+                  borderRadius: 14, fontSize: 15, marginBottom: 6, fontFamily: 'Heebo, sans-serif',
+                  background: '#f8fafc', color: '#334155'
+                }} />
+                <div id="tp-date-hint" style={{ fontSize: 12, color: '#64748b', marginBottom: 24, textAlign: 'right' }}>
+                  לפי התאריך נבדוק את התחזית ונתאים את המסלול למזג האוויר. בלי תאריך נתכנן להיום, מהשעה שבחרת או מעכשיו אם היא כבר עברה.
+                </div>
+
+                <div style={{ fontSize: 14, fontWeight: 800, color: '#475569', display: 'block', marginBottom: 10, textAlign: 'right' }}>
+                  שעות הטיול
+                </div>
+                <div style={{ display: 'flex', gap: 12, marginBottom: 24, alignItems: 'center' }}>
+                  {/* RTL row: start on the right, end on the left */}
+                  {([['התחלה', 'tp-start', startTime, setStartTime], ['סיום', 'tp-end', endTime, setEndTime]] as const).map(([label, idPrefix, value, set], i) => (
+                    <React.Fragment key={idPrefix}>
+                      {i === 1 && <div aria-hidden="true" style={{ color: '#94a3b8', fontWeight: 800, paddingTop: 20 }}>—</div>}
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontSize: 12, color: '#94a3b8', fontWeight: 600, textAlign: 'center', marginBottom: 4 }}>{label}</div>
+                        <TimeField label={`שעת ${label}`} idPrefix={idPrefix} value={value} onChange={set} style={{
+                          padding: '10px 12px', border: '2px solid #e2e8f0', borderRadius: 12,
+                          background: '#f8fafc', color: '#334155',
+                        }} />
+                      </div>
+                    </React.Fragment>
+                  ))}
+                </div>
+
+                {/* Location status */}
+                {(() => {
+                  let locationStatusText: string;
+                  if (locationLoading) {
+                    locationStatusText = 'מאתר מיקום...';
+                  } else if (userLocation) {
+                    locationStatusText = 'מיקום זוהה — יחושב זמן נסיעה';
+                  } else {
+                    locationStatusText = 'לא זוהה מיקום';
+                  }
+                  return (
+                    <div style={{
+                      display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'flex-end',
+                      marginBottom: 24, padding: '10px 14px', borderRadius: 12,
+                      background: userLocation ? '#f0fdf8' : '#f8fafc',
+                      border: `1.5px solid ${userLocation ? '#6ee7b7' : '#e2e8f0'}`,
+                    }}>
+                      <span style={{ fontSize: 13, color: userLocation ? '#0d9e6e' : '#94a3b8', fontWeight: 700 }}>
+                        {locationStatusText}
+                      </span>
+                      <IconText icon={userLocation ? MapPin : Search} size={17} color={userLocation ? '#0d9e6e' : '#94a3b8'} />
                     </div>
-                  </React.Fragment>
-                ))}
+                  );
+                })()}
+
+                <div style={{ fontSize: 14, fontWeight: 800, color: '#475569', display: 'block', marginBottom: 10, textAlign: 'right' }}>
+                  מספר עצירות מקסימלי
+                </div>
+                <div style={{ display: 'flex', gap: 10, marginBottom: 32, justifyContent: 'flex-end', flexDirection: 'row-reverse' }}>
+                  {STOP_COUNTS.map(c => (
+                    <button key={c} onClick={() => setStops(c)} style={{
+                      flex: 1, padding: '12px 8px',
+                      border: `2px solid ${stops === c ? '#0d9e6e' : '#e2e8f0'}`,
+                      borderRadius: 12, background: stops === c ? '#f0fdf8' : '#fff',
+                      color: stops === c ? '#0d9e6e' : '#64748b',
+                      fontSize: 14, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif',
+                      transition: 'all 0.2s ease'
+                    }}>
+                      עצירות {c}
+                    </button>
+                  ))}
+                </div>
+
               </div>
+            )}
+          </div>
 
-              {/* Location status */}
-              {(() => {
-                let locationStatusText: string;
-                if (locationLoading) {
-                  locationStatusText = 'מאתר מיקום...';
-                } else if (userLocation) {
-                  locationStatusText = 'מיקום זוהה — יחושב זמן נסיעה';
-                } else {
-                  locationStatusText = 'לא זוהה מיקום';
-                }
-                return (
-                  <div style={{
-                    display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'flex-end',
-                    marginBottom: 24, padding: '10px 14px', borderRadius: 12,
-                    background: userLocation ? '#f0fdf8' : '#f8fafc',
-                    border: `1.5px solid ${userLocation ? '#6ee7b7' : '#e2e8f0'}`,
-                  }}>
-                    <span style={{ fontSize: 13, color: userLocation ? '#0d9e6e' : '#94a3b8', fontWeight: 700 }}>
-                      {locationStatusText}
-                    </span>
-                    <IconText icon={userLocation ? MapPin : Search} size={17} color={userLocation ? '#0d9e6e' : '#94a3b8'} />
-                  </div>
-                );
-              })()}
-
-              <div style={{ fontSize: 14, fontWeight: 800, color: '#475569', display: 'block', marginBottom: 10, textAlign: 'right' }}>
-                מספר עצירות מקסימלי
-              </div>
-              <div style={{ display: 'flex', gap: 10, marginBottom: 32, justifyContent: 'flex-end', flexDirection: 'row-reverse' }}>
-                {STOP_COUNTS.map(c => (
-                  <button key={c} onClick={() => setStops(c)} style={{
-                    flex: 1, padding: '12px 8px',
-                    border: `2px solid ${stops === c ? '#0d9e6e' : '#e2e8f0'}`,
-                    borderRadius: 12, background: stops === c ? '#f0fdf8' : '#fff',
-                    color: stops === c ? '#0d9e6e' : '#64748b',
-                    fontSize: 14, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif',
-                    transition: 'all 0.2s ease'
-                  }}>
-                    עצירות {c}
-                  </button>
-                ))}
-              </div>
-
-            </div>
-          )}
-        </div>
-
-        {/* Bottom Buttons */}
-        <div style={{ display: 'flex', gap: 16 }}>
-          {step > 0 && (
-            <button onClick={() => setStep(s => s - 1)} style={{
-              flex: 1, padding: '18px', border: '2px solid #cbd5e1',
-              borderRadius: 16, background: '#fff', fontSize: 16, fontWeight: 800,
-              cursor: 'pointer', color: '#475569', fontFamily: 'Heebo, sans-serif',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-              transition: 'all 0.2s ease'
-            }}>
-              חזרה
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="9 18 15 12 9 6" />
-              </svg>
-            </button>
-          )}
-
-          {step < 3 ? (
-            <button
-              onClick={() => setStep(s => s + 1)}
-              disabled={!canNext}
-              style={{
-                flex: 2, padding: '18px', border: 'none',
-                borderRadius: 16,
-                background: canNext ? '#6ee7b7' : '#e2e8f0',
-                color: canNext ? '#064e3b' : '#94a3b8',
-                fontSize: 16, fontWeight: 800, cursor: canNext ? 'pointer' : 'not-allowed',
-                fontFamily: 'Heebo, sans-serif',
+          {/* Bottom Buttons */}
+          <div style={{ display: 'flex', gap: 16 }}>
+            {step > 0 && (
+              <button onClick={() => setStep(s => s - 1)} style={{
+                flex: 1, padding: '18px', border: '2px solid #cbd5e1',
+                borderRadius: 16, background: '#fff', fontSize: 16, fontWeight: 800,
+                cursor: 'pointer', color: '#475569', fontFamily: 'Heebo, sans-serif',
                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
                 transition: 'all 0.2s ease'
-              }}
-            >
-              המשך
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="15 18 9 12 15 6" />
-              </svg>
-            </button>
-          ) : (
-            <button
-              onClick={handleGenerate}
-              disabled={phase !== null}
-              style={{
-                flex: 2, padding: '18px', border: 'none',
-                borderRadius: 16,
-                background: '#6ee7b7',
-                color: '#064e3b', fontSize: 16, fontWeight: 800,
-                cursor: phase !== null ? 'wait' : 'pointer',
-                fontFamily: 'Heebo, sans-serif',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                transition: 'all 0.2s ease'
-              }}
-            >
-              <IconText icon={Sparkles} size={18} gap={8}>צרו מסלול</IconText>
-            </button>
-          )}
-        </div>
+              }}>
+                חזרה
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="9 18 15 12 9 6" />
+                </svg>
+              </button>
+            )}
+
+            {step < 3 ? (
+              <button
+                onClick={() => setStep(s => s + 1)}
+                disabled={!canNext}
+                style={{
+                  flex: 2, padding: '18px', border: 'none',
+                  borderRadius: 16,
+                  background: canNext ? '#6ee7b7' : '#e2e8f0',
+                  color: canNext ? '#064e3b' : '#94a3b8',
+                  fontSize: 16, fontWeight: 800, cursor: canNext ? 'pointer' : 'not-allowed',
+                  fontFamily: 'Heebo, sans-serif',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                המשך
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="15 18 9 12 15 6" />
+                </svg>
+              </button>
+            ) : (
+              <button
+                onClick={() => void handleGenerate()}
+                disabled={phase !== null}
+                style={{
+                  flex: 2, padding: '18px', border: 'none',
+                  borderRadius: 16,
+                  background: '#6ee7b7',
+                  color: '#064e3b', fontSize: 16, fontWeight: 800,
+                  cursor: phase !== null ? 'wait' : 'pointer',
+                  fontFamily: 'Heebo, sans-serif',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                <IconText icon={Sparkles} size={18} gap={8}>צרו מסלול</IconText>
+              </button>
+            )}
+          </div>
+          </>
+        )}
 
         {genError && (
           <div role="alert" style={{ margin: '12px 0', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 12, padding: '12px 16px', color: '#dc2626', fontSize: 13, fontWeight: 600, textAlign: 'center', direction: 'rtl' }}>
@@ -533,7 +586,7 @@ export default function TripPlanner() {
               <div style={{ marginTop: 10 }}>
                 <button
                   type="button"
-                  onClick={genError.kind === 'auth' ? goToLogin : handleGenerate}
+                  onClick={genError.kind === 'auth' ? goToLogin : () => void handleGenerate()}
                   style={{ background: '#dc2626', color: '#fff', border: 'none', borderRadius: 10, padding: '8px 18px', fontSize: 13, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}
                 >
                   {genError.kind === 'auth' ? 'התחברות' : 'נסו שוב'}
@@ -549,7 +602,6 @@ export default function TripPlanner() {
             keys={agents.visible}
             state={agents.state}
             startedAt={agents.startedAt}
-            withSaving
             onCancel={cancelGenerate}
           />
         )}

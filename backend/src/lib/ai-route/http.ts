@@ -7,6 +7,8 @@ import { stopInsight } from "./fallback";
 import type { PlannedRoute } from "./generate";
 import { GROUP_TYPES, MAX_STOPS, MIN_STOPS, type RoutePreferences } from "./plan-input";
 import { parseTime } from "./sequence";
+import type { Tweak } from "@/lib/trip-agents/tweaks";
+import type { ClientPlan } from "@/lib/trip-agents/client";
 
 /** Shortest day window we accept, in minutes. */
 export const MIN_WINDOW_MINUTES = 60;
@@ -29,6 +31,10 @@ const RequestSchema = z.object({
   // Accepted for backward compatibility; food/coffee are not part of the nature planner.
   includeFood: z.boolean().optional(),
   includeCoffee: z.boolean().optional(),
+  /** "Tweak the plan" on the result: the same request with one change (lib/trip-agents/tweaks.ts). */
+  tweak: z.enum(["less_driving", "easier", "more_water", "shorter"]).optional(),
+  /** The previous plan's middle, for the "less driving" tweak. */
+  near: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).nullable().optional(),
 });
 
 export interface ParsedRouteRequest {
@@ -41,6 +47,8 @@ export interface ParsedRouteRequest {
   maxStops: number | null;
   /** "YYYY-MM-DD" as sent by the form; resolved against today in wizardIntent. */
   date: string | null;
+  tweak?: Tweak;
+  near?: { lat: number; lng: number } | null;
 }
 
 export type ParseResult =
@@ -78,6 +86,7 @@ export function parseRouteRequest(body: unknown): ParseResult {
       start: v.userLocation ?? null,
       maxStops: v.maxStops ?? null,
       date: v.date ?? null,
+      ...(v.tweak ? { tweak: v.tweak, near: v.near ?? null } : {}),
     },
   };
 }
@@ -132,6 +141,11 @@ export interface ApiRoute {
   /** Set when the day or start time differs from what the form asked (e.g. the start had passed). */
   notice?: string | null;
   stops: ApiRouteStop[];
+  /**
+   * The trip agents' full day plan (as the free-text planner gets it: reasons, tips, left-out places,
+   * alternatives) so the form can show it and let the user edit it before saving. Agents only.
+   */
+  plan?: ClientPlan;
 }
 
 /** Weather and safety for the trip day (trip agents only). Saved with the route (migration 0024). */

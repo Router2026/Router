@@ -12,6 +12,7 @@ import { conditionHe, DROP_REASON_HE, REJECT_CODES } from "./labels";
 import { israelToday } from "./llm";
 import type { PipelineResult } from "./pipeline";
 import { planReason, stopReasons } from "./reasons";
+import { toClientPlan } from "./client";
 
 /** Hebrew search phrase per style (agent 2's semantic search). */
 const STYLE_PHRASE: Record<TripStyle, string> = {
@@ -187,5 +188,6 @@ export function agentsToApiRoute(r: PipelineResult, req: ParsedRouteRequest, reg
       smart_insight: r.summary.tips[s.place.id] ?? "",
       reason: reasons[i],
     })),
+    plan: toClientPlan(r),
   };
 }

@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { QueryClientContext } from '@tanstack/react-query';
 import { api, ApiError, setAuthToken, type UserProfile } from "../api";
 import { clearSavedTrips } from "../utils/offlineTrips";
+import { clearSession } from "../hooks/useSessionState";
 
 export interface GuestUser {
   isGuest: true;
@@ -157,6 +158,7 @@ export function AuthProvider({ children }: Readonly<{ children: React.ReactNode 
     localStorage.removeItem(GUEST_KEY);
     localStorage.removeItem(CACHED_USER_KEY);
     clearSavedTrips();
+    clearSession();
     setState({ user: null, token: null, isLoggedIn: false, isGuest: false, isLoading: false });
   }, []);
 
