@@ -345,6 +345,7 @@ const POICard = React.memo(function POICard({ poi, onDelete, onBeforeNavigate }:
   const inBucket = hasPoi(poi.id);
   const bucketLock = useGuestLock('הוספה לסל המסלול');
   const favLock = useGuestLock('שמירת מועדפים');
+  const [photoFailed, setPhotoFailed] = React.useState(false);
 
   const handleBucketToggle = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -368,10 +369,11 @@ const POICard = React.memo(function POICard({ poi, onDelete, onBeforeNavigate }:
       <div style={{ position: 'relative', height: 160 }}>
         <img src={poi.thumbnail || poi.main_image || categoryPlaceholder(poi.category)} alt={poi.name}
           loading="lazy" decoding="async"
-          onError={fallbackToCategory(poi.category)}
+          onError={e => { setPhotoFailed(true); fallbackToCategory(poi.category)(e); }}
           style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
 
-        {poi.photo_credit && (
+        {/* The credit belongs to the photo: not on the category placeholder. */}
+        {poi.photo_credit && (poi.thumbnail || poi.main_image) && !photoFailed && (
           <div style={{ position: 'absolute', bottom: 8, right: 8, background: 'rgba(255,255,255,0.92)', borderRadius: 5, padding: '2px 7px', fontSize: 10, fontWeight: 600, color: '#374151', fontFamily: 'Heebo, sans-serif', direction: 'rtl', pointerEvents: 'none', boxShadow: '0 1px 4px rgba(0,0,0,0.15)', lineHeight: 1.4 }}>
             צילום: {poi.photo_credit}
           </div>
@@ -871,7 +873,7 @@ export default function Explore() {
       : `${displayedPois.length} תוצאות · לפי רלוונטיות`;
   }
   else if (sortByProximity) { countLabel = `${totalCount ?? displayedPois.length} אתרים · ממוינים לפי קרבה`; }
-  else { countLabel = `${totalCount ?? displayedPois.length} אתרים · ממוינים לפי דירוג`; }
+  else { countLabel = `${totalCount ?? displayedPois.length} אתרים · המומלצים קודם`; }
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (

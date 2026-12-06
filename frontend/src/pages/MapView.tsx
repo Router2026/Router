@@ -326,6 +326,7 @@ export default function MapView() {
   const [selectedRegion, setSelectedRegion] = useState<Region | null>(null);
   const [panTarget, setPanTarget] = useState<ViewTarget | null>(null);
   const [selectedPOI, setSelectedPOI] = useState<POI | null>(null);
+  const [failedImage, setFailedImage] = useState<string | null>(null);
   const [mapZoom, setMapZoom] = useState(urlZoom || 7);
   const [filterOpen, setFilterOpen] = useState(false);
   const [selCats, setSelCats] = useState<string[]>([]);
@@ -496,8 +497,9 @@ export default function MapView() {
                 <img src={selectedPOI.main_image} alt={selectedPOI.name}
                   loading="lazy" decoding="async"
                   style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                  onError={e => { e.currentTarget.style.display = 'none'; e.currentTarget.onerror = null; }} />
-                {selectedPOI.photo_credit && (
+                  onError={e => { e.currentTarget.style.display = 'none'; e.currentTarget.onerror = null; setFailedImage(selectedPOI.main_image ?? null); }} />
+                {/* No credit over an empty box when the photo failed. */}
+                {selectedPOI.photo_credit && failedImage !== selectedPOI.main_image && (
                   <div style={{ position: 'absolute', bottom: 8, left: 8, background: 'rgba(255,255,255,0.92)', borderRadius: 5, padding: '2px 7px', fontSize: 10, fontWeight: 600, color: '#374151', fontFamily: 'Heebo, sans-serif', direction: 'rtl', pointerEvents: 'none', boxShadow: '0 1px 4px rgba(0,0,0,0.15)', lineHeight: 1.4 }}>
                     צילום: {selectedPOI.photo_credit}
                   </div>

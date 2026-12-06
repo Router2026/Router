@@ -143,9 +143,11 @@ export function categoryPlaceholder(category?: string | null): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice">`
     + `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${light}"/><stop offset="1" stop-color="${dark}"/></linearGradient></defs>`
     + `<rect width="400" height="300" fill="url(#g)"/>`
+    // Drawing and name stay inside y≈88–212: "slice" crops top and bottom on wide boxes, and a
+    // 160px-high card (about 2.25:1) shows only y≈61–239 (the name used to sit at 240 and was cut).
     + `<g fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">`
-    + `<path d="M120 190l50-60 35 40 25-28 50 48"/><circle cx="250" cy="105" r="14"/></g>`
-    + (label ? `<text x="200" y="240" text-anchor="middle" font-family="Heebo,Arial,sans-serif" font-size="26" font-weight="700" fill="#fff" fill-opacity=".9">${label}</text>` : '')
+    + `<path d="M140 165l45-52 30 34 22-24 43 42"/><circle cx="250" cy="102" r="12"/></g>`
+    + (label ? `<text x="200" y="206" text-anchor="middle" font-family="Heebo,Arial,sans-serif" font-size="24" font-weight="700" fill="#fff" fill-opacity=".9">${label}</text>` : '')
     + `</svg>`;
   const uri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   placeholderCache.set(key, uri);
