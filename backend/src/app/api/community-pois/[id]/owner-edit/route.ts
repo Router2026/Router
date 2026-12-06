@@ -23,7 +23,8 @@
 //   • community_pois.user_id must match the resolved user.
 //   • Status must be 'approved' (pending/rejected use the existing PATCH /community-pois/:id).
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
+import { embedCommunityPlace } from "@/lib/embeddings/embed-places";
 import { rawDb } from "@/lib/db/raw-client";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { getCommunityPoi } from "@/lib/community-poi/community-poi-service";
@@ -225,6 +226,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
     }
 
     forgetCachedLocations();
+    after(() => embedCommunityPlace(poiId)); // name/description may have changed
     // Photos the owner took off the place: remove their files (never throws; keeps files still in use).
     await Promise.all(removedPhotos.map(url => deleteStoredMediaFile(url)));
 

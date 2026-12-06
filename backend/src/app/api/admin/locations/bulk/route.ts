@@ -10,7 +10,7 @@ import { getUserFromRequest } from "@/lib/auth/tokens";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { createPlaces, parseNewPlaces } from "@/lib/place-link/bulk-create";
 import { rawDb } from "@/lib/db/raw-client";
-import { embedNewPlaces } from "@/lib/place-link/embed-new";
+import { embedPlaces } from "@/lib/embeddings/embed-places";
 
 export async function POST(req: NextRequest) {
   const auth = await getUserFromRequest(req);
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
     const { rows } = await rawDb.query<{ username: string | null }>(`SELECT username FROM users WHERE id = $1`, [auth.id]);
     const result = await createPlaces(places, rows[0]?.username ?? null);
     const ids = result.created.map(c => c.id);
-    if (ids.length) after(() => embedNewPlaces(ids));
+    if (ids.length) after(() => embedPlaces(ids));
     return NextResponse.json(successResponse(result), { status: result.created.length ? 201 : 200 });
   } catch (err) {
     console.error("[POST /api/admin/locations/bulk]", err);

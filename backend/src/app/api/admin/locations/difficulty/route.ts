@@ -1,7 +1,8 @@
 // PATCH /api/admin/locations/difficulty  { ids: number[], difficulty: string | null }
 // Sets the difficulty of many places at once (null = not rated). Admin only.
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
+import { embedPlaces } from "@/lib/embeddings/embed-places";
 import { getUserFromRequest } from "@/lib/auth/tokens";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { setDifficultyBulk } from "@/lib/locations/location-service";
@@ -28,6 +29,7 @@ export async function PATCH(req: NextRequest) {
 
   try {
     const updated = await setDifficultyBulk(ids as number[], difficulty);
+    after(() => embedPlaces(ids as number[])); // difficulty is part of the search text
     return NextResponse.json(successResponse({ updated }));
   } catch (err) {
     console.error("[PATCH /api/admin/locations/difficulty]", err);
