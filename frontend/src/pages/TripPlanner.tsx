@@ -1,13 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { api, streamGenerateRoute, toast, type AiGroupType } from '../api';
-import { useAuth } from '../context/AuthContext';
 import RouteGeneratingOverlay, { type GeneratingPhase } from '../components/RouteGeneratingOverlay';
 import { useAgentRun } from '../hooks/useAgentRun';
 import { FORM_AGENTS } from '../utils/agents';
 import { defaultTripSchedule, describeRouteError, isAbortError, saveDraft, takeDraft, type RouteErrorInfo } from '../utils/aiRoutePlanner';
 import {
-  Baby, Droplets, FerrisWheel, Footprints, Gem, Heart, House, KeyRound, Landmark, MapPin,
+  Baby, Droplets, FerrisWheel, Footprints, Gem, Heart, House, Landmark, MapPin,
   Mountain, PenLine, Search, Sparkles, TriangleAlert, User, Users, Waves, Wine, type LucideIcon,
 } from 'lucide-react';
 import IconText from '../components/IconText';
@@ -50,8 +49,6 @@ const STEPS = ['אזור', 'הרכב', 'סגנון', 'פרטים'];
 export default function TripPlanner() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { isLoggedIn, isLoading: authLoading } = useAuth();
-  const needsLogin = !authLoading && !isLoggedIn;
   const [step, setStep] = useState(0);
   const [region, setRegion] = useState('');
   const [groupType, setGroupType] = useState('');
@@ -142,10 +139,6 @@ export default function TripPlanner() {
   };
 
   const handleGenerate = async () => {
-    if (needsLogin) {
-      goToLogin();
-      return;
-    }
     const controller = new AbortController();
     abortRef.current = controller;
     setPhase('planning');
@@ -258,22 +251,6 @@ export default function TripPlanner() {
 
       {/* ── Main Content Container (Centered) ── */}
       <div style={{ maxWidth: 600, margin: '0 auto', width: '100%', padding: '0 16px', position: 'relative', zIndex: 10, marginTop: -32, paddingBottom: 60 }}>
-
-        {needsLogin && (
-          <div role="note" style={{
-            background: '#fff', border: '1px solid #a7f3d0', borderRadius: 14, padding: '12px 14px', marginBottom: 12,
-            display: 'flex', alignItems: 'center', gap: 12, direction: 'rtl', boxShadow: '0 4px 16px rgba(0,0,0,0.05)',
-          }}>
-            <KeyRound size={18} color="#0d9e6e" aria-hidden="true" style={{ flexShrink: 0 }} />
-            <div style={{ flex: 1, fontSize: 13, color: '#334155', lineHeight: 1.5 }}>
-              <strong>יצירת מסלול דורשת התחברות.</strong> אפשר למלא עכשיו, והבחירות יחכו לך אחרי ההתחברות.
-            </div>
-            <button type="button" onClick={goToLogin} style={{
-              background: '#0d9e6e', color: '#fff', border: 'none', borderRadius: 10, padding: '8px 14px',
-              fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', flexShrink: 0,
-            }}>התחברות</button>
-          </div>
-        )}
 
         {/* Stepper */}
         <div style={{
@@ -531,29 +508,23 @@ export default function TripPlanner() {
             </button>
           ) : (
             <button
-              onClick={needsLogin ? goToLogin : handleGenerate}
-              disabled={phase !== null || authLoading}
+              onClick={handleGenerate}
+              disabled={phase !== null}
               style={{
                 flex: 2, padding: '18px', border: 'none',
                 borderRadius: 16,
-                background: needsLogin ? '#0d9e6e' : '#6ee7b7',
-                color: needsLogin ? '#fff' : '#064e3b', fontSize: 16, fontWeight: 800,
+                background: '#6ee7b7',
+                color: '#064e3b', fontSize: 16, fontWeight: 800,
                 cursor: phase !== null ? 'wait' : 'pointer',
                 fontFamily: 'Heebo, sans-serif',
                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
                 transition: 'all 0.2s ease'
               }}
             >
-              <IconText icon={needsLogin ? KeyRound : Sparkles} size={18} gap={8}>{needsLogin ? 'התחברו כדי לתכנן מסלול' : 'צרו מסלול'}</IconText>
+              <IconText icon={Sparkles} size={18} gap={8}>צרו מסלול</IconText>
             </button>
           )}
         </div>
-
-        {needsLogin && step === 3 && (
-          <p style={{ margin: '12px 0 0', fontSize: 13, color: '#64748b', textAlign: 'center', direction: 'rtl' }}>
-            הבחירות שלך יישמרו ותחזור לכאן אחרי ההתחברות
-          </p>
-        )}
 
         {genError && (
           <div role="alert" style={{ margin: '12px 0', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 12, padding: '12px 16px', color: '#dc2626', fontSize: 13, fontWeight: 600, textAlign: 'center', direction: 'rtl' }}>
