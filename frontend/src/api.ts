@@ -407,6 +407,10 @@ export interface AiRoute {
   why?: string;
   sunset?: string;
   conditions?: RouteConditions;
+  /** "YYYY-MM-DD" (Israel) the route was planned for. */
+  trip_date?: string;
+  /** Set when the server moved the start (already passed) or the day (too late today). */
+  notice?: string | null;
   stops: AiRouteStop[];
 }
 

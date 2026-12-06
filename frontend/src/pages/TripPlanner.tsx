@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import RouteGeneratingOverlay, { type GeneratingPhase } from '../components/RouteGeneratingOverlay';
 import { useAgentRun } from '../hooks/useAgentRun';
 import { FORM_AGENTS } from '../utils/agents';
-import { describeRouteError, isAbortError, saveDraft, takeDraft, type RouteErrorInfo } from '../utils/aiRoutePlanner';
+import { defaultTripSchedule, describeRouteError, isAbortError, saveDraft, takeDraft, type RouteErrorInfo } from '../utils/aiRoutePlanner';
 import {
   Baby, Camera, Droplets, FerrisWheel, Footprints, Gem, Heart, House, KeyRound, Landmark, MapPin,
   Mountain, PenLine, Search, Sparkles, TriangleAlert, User, Users, Waves, Wine, type LucideIcon,
@@ -50,10 +50,12 @@ export default function TripPlanner() {
   const [region, setRegion] = useState('');
   const [groupType, setGroupType] = useState('');
   const [styles, setStyles] = useState<string[]>([]);
-  const [startTime, setStartTime] = useState('09:00');
-  const [endTime, setEndTime] = useState('16:00');
+  // Opens on a time that hasn't passed: later today, or tomorrow when it's too late (e.g. 20:09).
+  const [initialSchedule] = useState(() => defaultTripSchedule());
+  const [startTime, setStartTime] = useState(initialSchedule.startTime);
+  const [endTime, setEndTime] = useState(initialSchedule.endTime);
   const [stops, setStops] = useState('5');
-  const [date, setDate] = useState('');
+  const [date, setDate] = useState(initialSchedule.date);
   const [phase, setPhase] = useState<GeneratingPhase | null>(null);
   const [genError, setGenError] = useState<RouteErrorInfo | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -70,6 +72,7 @@ export default function TripPlanner() {
     setStartTime(draft.startTime);
     setEndTime(draft.endTime);
     setStops(draft.stops);
+    if (draft.date) setDate(draft.date);
   }, []);
 
   // Cancel an in-flight request if the user leaves the page.
@@ -114,8 +117,18 @@ export default function TripPlanner() {
 
   const goToLogin = () => {
     // Keep the user's choices so they land back on the last step after login.
-    saveDraft({ step, region, groupType, styles, startTime, endTime, stops });
+    saveDraft({ step, region, groupType, styles, startTime, endTime, stops, date });
     navigate('/Login', { state: { from: location } });
+  };
+
+  const undoSave = async (tripId: string) => {
+    try {
+      await api.trips.delete(tripId);
+      toast.success('המסלול לא נשמר');
+      navigate('/TripPlanner', { replace: true });
+    } catch {
+      toast.error('לא הצלחנו לבטל את השמירה. אפשר למחוק את המסלול מ"הטיולים שלי"');
+    }
   };
 
   const cancelGenerate = () => {
@@ -171,9 +184,15 @@ export default function TripPlanner() {
         })),
       });
 
+      if (route.notice) toast.info(route.notice);
       if (route.source === 'fallback') {
         toast.info('ה-AI לא היה זמין כרגע, אז בנינו מסלול מהמקומות הקרובים והמומלצים באזור');
       }
+      // Saved right away (the trip page needs a stored route); say so, and let the user take it back.
+      toast.success('המסלול נשמר ב"הטיולים שלי"', {
+        duration: 10_000,
+        action: { label: 'בטל שמירה', onClick: () => { void undoSave(saved.id); } },
+      });
       navigate(`/TripDetail?id=${saved.id}`);
     } catch (e) {
       if (isAbortError(e)) return;
@@ -233,6 +252,22 @@ export default function TripPlanner() {
 
       {/* ── Main Content Container (Centered) ── */}
       <div style={{ maxWidth: 600, margin: '0 auto', width: '100%', padding: '0 16px', position: 'relative', zIndex: 10, marginTop: -32, paddingBottom: 60 }}>
+
+        {needsLogin && (
+          <div role="note" style={{
+            background: '#fff', border: '1px solid #a7f3d0', borderRadius: 14, padding: '12px 14px', marginBottom: 12,
+            display: 'flex', alignItems: 'center', gap: 12, direction: 'rtl', boxShadow: '0 4px 16px rgba(0,0,0,0.05)',
+          }}>
+            <KeyRound size={18} color="#0d9e6e" aria-hidden="true" style={{ flexShrink: 0 }} />
+            <div style={{ flex: 1, fontSize: 13, color: '#334155', lineHeight: 1.5 }}>
+              <strong>יצירת מסלול דורשת התחברות.</strong> אפשר למלא עכשיו, והבחירות יחכו לך אחרי ההתחברות.
+            </div>
+            <button type="button" onClick={goToLogin} style={{
+              background: '#0d9e6e', color: '#fff', border: 'none', borderRadius: 10, padding: '8px 14px',
+              fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', flexShrink: 0,
+            }}>התחברות</button>
+          </div>
+        )}
 
         {/* Stepper */}
         <div style={{
@@ -382,7 +417,7 @@ export default function TripPlanner() {
                 textAlign: 'right', outline: 'none', background: '#f8fafc', color: '#334155'
               }} />
               <div id="tp-date-hint" style={{ fontSize: 12, color: '#64748b', marginBottom: 24, textAlign: 'right' }}>
-                לפי התאריך נבדוק את התחזית ונתאים את המסלול למזג האוויר. בלי תאריך נבדוק את היום.
+                לפי התאריך נבדוק את התחזית ונתאים את המסלול למזג האוויר. בלי תאריך נתכנן להיום, מהשעה שבחרת או מעכשיו אם היא כבר עברה.
               </div>
 
               <div style={{ fontSize: 14, fontWeight: 800, color: '#475569', display: 'block', marginBottom: 10, textAlign: 'right' }}>

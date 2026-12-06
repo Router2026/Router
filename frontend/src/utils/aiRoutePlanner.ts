@@ -71,6 +71,8 @@ export interface PlannerDraft {
   startTime: string;
   endTime: string;
   stops: string;
+  /** "YYYY-MM-DD" or '' (today). */
+  date?: string;
 }
 
 export function saveDraft(draft: PlannerDraft, storage: Storage | null = safeSession()): void {
@@ -96,6 +98,7 @@ export function takeDraft(storage: Storage | null = safeSession(), now = Date.no
       startTime: typeof d.startTime === 'string' ? d.startTime : '09:00',
       endTime: typeof d.endTime === 'string' ? d.endTime : '16:00',
       stops: typeof d.stops === 'string' ? d.stops : '5',
+      ...(typeof d.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.date) ? { date: d.date } : {}),
     };
   } catch {
     return null;
@@ -108,4 +111,36 @@ function safeSession(): Storage | null {
   } catch {
     return null;
   }
+}
+
+/** Minutes left in today's window below which the form suggests tomorrow (same rule as the server). */
+const MIN_TODAY_WINDOW_MINUTES = 120;
+
+function israelClock(now: Date): { date: string; minutes: number } {
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(now);
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
+  const get = (t: string) => Number(parts.find(p => p.type === t)?.value ?? 0);
+  return { date, minutes: get('hour') * 60 + get('minute') };
+}
+
+const toHhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const toMin = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+
+/**
+ * The form's opening date and start time: later today when the usual start has passed, tomorrow
+ * when too little of the day is left. `date` '' means today.
+ */
+export function defaultTripSchedule(
+  now: Date = new Date(),
+  usual: { startTime: string; endTime: string } = { startTime: '09:00', endTime: '16:00' },
+): { date: string; startTime: string; endTime: string } {
+  const { date: today, minutes } = israelClock(now);
+  const next = Math.ceil(minutes / 15) * 15;
+  if (next <= toMin(usual.startTime)) return { date: '', ...usual };
+  if (toMin(usual.endTime) - next < MIN_TODAY_WINDOW_MINUTES) {
+    const d = new Date(`${today}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 1);
+    return { date: d.toISOString().slice(0, 10), ...usual };
+  }
+  return { date: '', startTime: toHhmm(next), endTime: usual.endTime };
 }

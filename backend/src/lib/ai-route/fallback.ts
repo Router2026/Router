@@ -27,8 +27,33 @@ export function fallbackReasoning(category: string): string {
   return FALLBACK_REASONING[category] ?? GENERIC_REASONING;
 }
 
+const INSIGHT_MAX_CHARS = 180;
+const INSIGHT_MIN_CHARS = 25;
+
+/**
+ * A stop's line without a model: the opening of the place's own description (whole sentences up to
+ * ~180 characters), so each stop reads differently. Falls back to the category line when the place
+ * has no usable description.
+ */
+export function stopInsight(c: Pick<Candidate, "description" | "category">): string {
+  const text = (c.description ?? "").replace(/\s+/g, " ").trim();
+  if (text.length < INSIGHT_MIN_CHARS) return fallbackReasoning(c.category);
+  const sentences = text.match(/[^.!?]+[.!?]+(?=\s|$)|[^.!?]+$/g) ?? [text];
+  let out = "";
+  for (const raw of sentences) {
+    const sentence = raw.trim();
+    if (out && out.length + 1 + sentence.length > INSIGHT_MAX_CHARS) break;
+    out = out ? `${out} ${sentence}` : sentence;
+  }
+  if (out.length > INSIGHT_MAX_CHARS) {
+    const cut = out.slice(0, INSIGHT_MAX_CHARS);
+    out = `${cut.slice(0, Math.max(cut.lastIndexOf(" "), INSIGHT_MIN_CHARS)).replace(/[,;:\-–\s]+$/, "")}…`;
+  }
+  return out.length >= INSIGHT_MIN_CHARS ? out : fallbackReasoning(c.category);
+}
+
 function toStop(c: Candidate): ValidatedStop {
-  return { candidate: c, reasoning: fallbackReasoning(c.category), visitMinutes: c.durationMinutes };
+  return { candidate: c, reasoning: stopInsight(c), visitMinutes: c.durationMinutes };
 }
 
 /**

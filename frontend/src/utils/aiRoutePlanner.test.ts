@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { ApiError } from '../api';
-import { describeRouteError, isAbortError, saveDraft, takeDraft, DRAFT_KEY, type PlannerDraft } from './aiRoutePlanner';
+import { defaultTripSchedule, describeRouteError, isAbortError, saveDraft, takeDraft, DRAFT_KEY, type PlannerDraft } from './aiRoutePlanner';
 
 describe('describeRouteError', () => {
   it('maps 401 to an auth error', () => {
@@ -80,5 +80,22 @@ describe('draft persistence', () => {
   it('does not throw when storage is unavailable', () => {
     expect(() => saveDraft(draft, null)).not.toThrow();
     expect(takeDraft(null)).toBeNull();
+  });
+});
+
+describe('defaultTripSchedule', () => {
+  // 2026-12-06 in Israel (UTC+2 in winter)
+  const at = (hhmm: string) => new Date(`2026-12-06T${hhmm}:00+02:00`);
+
+  it('keeps 09:00 in the morning', () => {
+    expect(defaultTripSchedule(at('07:30'))).toEqual({ date: '', startTime: '09:00', endTime: '16:00' });
+  });
+
+  it('starts at the next quarter hour once 09:00 passed', () => {
+    expect(defaultTripSchedule(at('10:52'))).toEqual({ date: '', startTime: '11:00', endTime: '16:00' });
+  });
+
+  it('suggests tomorrow in the evening (the 20:09 case)', () => {
+    expect(defaultTripSchedule(at('20:09'))).toEqual({ date: '2026-12-07', startTime: '09:00', endTime: '16:00' });
   });
 });
