@@ -203,7 +203,7 @@ export default function ContributePOI() {
       handlePickPoint(geocoded);
       setGoogleUrl('');
     } else {
-      setError('לא מצאנו מיקום. נסה להעתיק כתובת מלאה של קואורדינטות, או הקלד שם מקום מדוייק.');
+      setError('לא מצאנו מיקום. נסו להעתיק כתובת מלאה של קואורדינטות, או הקלידו שם מקום מדוייק.');
     }
   };
 
@@ -294,7 +294,7 @@ export default function ContributePOI() {
           <div style={{ fontSize: 64, marginBottom: 16 }}><Glyph e="✅" /></div>
           <h2 style={{ fontSize: 20, fontWeight: 800, color: '#1a2e2a', marginBottom: 10 }}>המיקום נשלח לאישור!</h2>
           <p style={{ fontSize: 14, color: '#64748b', lineHeight: 1.6, marginBottom: 24 }}>
-            הצוות שלנו יבדוק את המיקום שהגשת. עם האישור תקבל התראה ו-50 XP נוספים!
+            הצוות שלנו יבדוק את המיקום שהגשת. עם האישור תקבלו התראה ו-50 XP נוספים!
           </p>
           {detectedRegion && (
             <div style={{ background: '#f0fdf8', borderRadius: 12, padding: '10px 14px', marginBottom: 16, fontSize: 13, color: '#0d9e6e', fontWeight: 700 }}>
@@ -340,7 +340,7 @@ export default function ContributePOI() {
 
       <div style={{ padding: '20px 16px', maxWidth: 560, margin: '0 auto', paddingBottom: 100 }}>
         <div style={{ background: '#fff', borderRadius: 16, padding: '16px', marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
-          <div style={{ fontSize: 14, fontWeight: 800, color: '#1a2e2a', marginBottom: 10, textAlign: 'right' }}>1. בחר נקודה על המפה</div>
+          <div style={{ fontSize: 14, fontWeight: 800, color: '#1a2e2a', marginBottom: 10, textAlign: 'right' }}>1. בחרו נקודה על המפה</div>
           <div style={{ marginBottom: 10 }}>
             <div style={{ display: 'flex', gap: 8, marginBottom: 6 }}>
               <input value={googleUrl} onChange={e => { setGoogleUrl(e.target.value); setError(''); }} onKeyDown={e => { if (e.key === 'Enter') handleImportGoogleMaps(); }} placeholder="לינק מ-Google Maps, קואורדינטות או שם מקום..." style={{ flex: 1, border: '2px solid #e2e8f0', borderRadius: 12, padding: '10px 14px', fontSize: 13, fontFamily: 'Heebo, sans-serif', textAlign: 'right', outline: 'none', color: '#1a2e2a', direction: 'rtl' }} />
@@ -424,7 +424,7 @@ export default function ContributePOI() {
           <input type="file" accept="image/*,video/*" multiple style={{ display: 'none' }} ref={fileInputRef} onChange={handleFilesChange} />
           <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
             <button onClick={() => fileInputRef.current?.click()} disabled={(selectedFiles.length + pastedUrls.length) >= MAX_MEDIA_FILES} style={{ flex: 1, padding: '10px', border: '2px dashed #0d9e6e', borderRadius: 12, background: (selectedFiles.length + pastedUrls.length) >= MAX_MEDIA_FILES ? '#f8fafc' : '#f0fdf8', color: (selectedFiles.length + pastedUrls.length) >= MAX_MEDIA_FILES ? '#94a3b8' : '#0d9e6e', fontSize: 13, fontWeight: 700, cursor: (selectedFiles.length + pastedUrls.length) >= MAX_MEDIA_FILES ? 'not-allowed' : 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-              בחר מהגלריה / מצלמה
+              בחרו מהגלריה / מצלמה
             </button>
           </div>
 

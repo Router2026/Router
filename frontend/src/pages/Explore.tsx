@@ -835,7 +835,7 @@ export default function Explore() {
       err => {
         setGeoLoading(false);
         setGeoError(err.code === 1
-          ? 'אנא אפשר גישה למיקום בהגדרות הדפדפן'
+          ? 'אנא אפשרו גישה למיקום בהגדרות הדפדפן'
           : 'לא ניתן לאתר את המיקום');
       },
       { timeout: 10000, maximumAge: 60000 },

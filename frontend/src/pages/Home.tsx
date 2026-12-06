@@ -314,14 +314,14 @@ export default function Home() {
               style={{ width: 44, height: 44, borderRadius: '50%', flexShrink: 0, border: '2px solid rgba(255,255,255,0.85)', boxShadow: '0 4px 14px rgba(0,0,0,0.2)' }} />
             <h1 style={{ margin: 0, fontSize: 28, fontWeight: 800, color: '#fff', lineHeight: 1.2, letterSpacing: '-0.01em' }}>Router</h1>
           </div>
-          <div style={{ fontSize: 16, color: 'rgba(255,255,255,0.9)', marginBottom: 28 }}>גלה מסלולים ייחודיים בטבע ישראל</div>
+          <div style={{ fontSize: 16, color: 'rgba(255,255,255,0.9)', marginBottom: 28 }}>גלו מסלולים ייחודיים בטבע ישראל</div>
           <div style={{ background: '#fff', borderRadius: R_CARD, padding: '10px 10px 10px 16px', display: 'flex', alignItems: 'center', gap: 10, boxShadow: '0 8px 32px rgba(0,0,0,0.15)' }}>
             <input value={search} onChange={e => setSearch(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') handleSearchNavigate(); }}
-              placeholder="חפש מסלול, אתר, אזור..."
+              placeholder="חפשו מסלול, אתר, אזור..."
               style={{ flex: 1, border: 'none', outline: 'none', fontSize: 15, fontFamily: 'Heebo, sans-serif', color: TEXT, background: 'transparent', textAlign: 'right', paddingRight: 6 }} />
             <button onClick={handleSearchNavigate}
-              style={{ background: PRIMARY, border: 'none', borderRadius: 10, padding: '8px 16px', cursor: 'pointer', color: '#fff', fontWeight: 700, fontSize: 14, fontFamily: 'Heebo, sans-serif' }}>חפש</button>
+              style={{ background: PRIMARY, border: 'none', borderRadius: 10, padding: '8px 16px', cursor: 'pointer', color: '#fff', fontWeight: 700, fontSize: 14, fontFamily: 'Heebo, sans-serif' }}>חפשו</button>
           </div>
         </div>
       </div>
@@ -343,7 +343,7 @@ export default function Home() {
             <IconTile Icon={MapPin} color="#fff" bg="#4f46e5" />
             <div style={{ textAlign: 'right', width: '100%', marginTop: 'auto' }}>
               <div style={{ fontSize: 16, fontWeight: 800, color: '#1e293b', marginBottom: 2 }}>גילוי אתרים</div>
-              <div style={{ fontSize: 13, color: MUTED }}>גלה מקומות חדשים</div>
+              <div style={{ fontSize: 13, color: MUTED }}>גלו מקומות חדשים</div>
             </div>
           </button>
 
@@ -415,10 +415,10 @@ export default function Home() {
             </HScrollRow>
           )}
           {!nearbyLoading && nearby.length === 0 && locationError && (
-            <EmptyNote Icon={MapPin} title="גלה אתרים קרובים אליך" text="אפשר גישה למיקום כדי לראות מה קרוב אליך" />
+            <EmptyNote Icon={MapPin} title="גלו אתרים קרובים אליך" text="אפשרו גישה למיקום כדי לראות מה קרוב אליך" />
           )}
           {!nearbyLoading && nearby.length === 0 && !locationError && (
-            <EmptyNote Icon={Telescope} title="לא נמצאו מקומות קרובים" text="נסה להרחיב את טווח החיפוש או לגלות אתרים נוספים">
+            <EmptyNote Icon={Telescope} title="לא נמצאו מקומות קרובים" text="נסו להרחיב את טווח החיפוש או לגלות אתרים נוספים">
               <button
                 onClick={() => navigate('/Explore')}
                 style={{

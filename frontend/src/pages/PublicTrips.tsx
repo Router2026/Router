@@ -231,7 +231,7 @@ function CommentsPanel({ tripId, isOpen, onClose, currentUser, onCountChange }: 
             <div style={{ textAlign: 'center', padding: '40px 20px' }}>
               <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><MessageCircle size={40} color="#94a3b8" strokeWidth={1.6} aria-hidden="true" /></div>
               <div style={{ fontWeight: 700, color: '#374151', marginBottom: 4 }}>אין תגובות עדיין</div>
-              <div style={{ fontSize: 13, color: '#94a3b8' }}>היה הראשון להגיב!</div>
+              <div style={{ fontSize: 13, color: '#94a3b8' }}>היו הראשונים להגיב!</div>
             </div>
           )}
           {comments.map(c => (
@@ -274,7 +274,7 @@ function CommentsPanel({ tripId, isOpen, onClose, currentUser, onCountChange }: 
           </div>
         ) : (
           <div style={{ padding: '16px 20px 24px', textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>
-            <a href="/login" style={{ color: '#0d9e6e', fontWeight: 700, textDecoration: 'none' }}>התחבר</a> כדי להגיב
+            <a href="/login" style={{ color: '#0d9e6e', fontWeight: 700, textDecoration: 'none' }}>התחברו</a> כדי להגיב
           </div>
         )}
       </div>
@@ -308,7 +308,7 @@ function RatingModal({ tripId, isOpen, onClose, currentRating, onRated }: {
       <button type="button" aria-label="סגור" onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.55)', border: 'none', cursor: 'default', padding: 0 }} />
       <div style={{ background: '#fff', borderRadius: 16, padding: '28px 32px', width: '100%', maxWidth: 340, textAlign: 'center', boxShadow: '0 20px 60px rgba(0,0,0,0.2)', position: 'relative', zIndex: 1 }}>
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><Star size={36} color="#f59e0b" fill="#fde68a" strokeWidth={1.6} aria-hidden="true" /></div>
-        <div style={{ fontWeight: 800, fontSize: 18, color: '#111', marginBottom: 4 }}>דרג את המסלול</div>
+        <div style={{ fontWeight: 800, fontSize: 18, color: '#111', marginBottom: 4 }}>דרגו את המסלול</div>
         <div style={{ fontSize: 13, color: '#94a3b8', marginBottom: 24 }}>כמה כוכבים מגיע למסלול הזה?</div>
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 24 }}>
           <StarRating value={selected} onChange={setSelected} size={36} />
@@ -443,9 +443,9 @@ function TripCard({ trip, now, currentUser, navigate }: Readonly<{ trip: PublicT
           <MessageCircle size={18} aria-hidden="true" />
           {commentsCount}
         </button>
-        <button type="button" onClick={openRating} aria-label="דרג" style={{ ...socialBtn, cursor: 'pointer', color: avgRating > 0 ? '#d97706' : C.muted }}>
+        <button type="button" onClick={openRating} aria-label="דרגו" style={{ ...socialBtn, cursor: 'pointer', color: avgRating > 0 ? '#d97706' : C.muted }}>
           <Star size={18} aria-hidden="true" fill={userRating > 0 ? '#f59e0b' : 'none'} color={avgRating > 0 ? '#f59e0b' : C.faint} />
-          {avgRating > 0 ? avgRating.toFixed(1) : 'דרג'}
+          {avgRating > 0 ? avgRating.toFixed(1) : 'דרגו'}
           {ratingsCount > 0 && <span style={{ fontSize: 11, color: C.faint, fontWeight: 600 }}>({ratingsCount})</span>}
         </button>
         <button type="button" onClick={open}

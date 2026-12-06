@@ -145,16 +145,16 @@ function TripCard({
             {mapsUrl && (
               <a href={mapsUrl} target="_blank" rel="noopener noreferrer" style={actionBtn}><Navigation size={13} aria-hidden="true" /> נווט</a>
             )}
-            <button type="button" onClick={onShare} disabled={sharing} title="שתף וקבל +15 XP"
+            <button type="button" onClick={onShare} disabled={sharing} title="שתפו וקבלו +15 XP"
               style={{ ...actionBtn, ...(shared ? { borderColor: C.accent, color: C.accent, background: C.soft } : {}) }}>
-              {sharing ? '…' : shared ? '✓' : <ShareIcon />} {shared ? 'שותף' : 'שתף'}
+              {sharing ? '…' : shared ? '✓' : <ShareIcon />} {shared ? 'שותף' : 'שתפו'}
             </button>
             {/* Publishing and deleting belong to the owner; a joined member only plans along. */}
             {!trip.is_shared && (published ? (
               <a href={`/trips/${trip.id}`} onClick={e => { e.preventDefault(); onOpenPublic(); }} title="לעמוד המסלול בקהילה"
                 style={{ ...actionBtn, borderColor: C.purple, color: C.purple, background: '#faf5ff' }}>✓ ציבורי</a>
             ) : (
-              <button type="button" onClick={onPublish} title="פרסם לכולם וקבל +25 XP" style={{ ...actionBtn, borderColor: '#ddd6fe', color: C.purple }}><Globe size={13} aria-hidden="true" /> פרסם</button>
+              <button type="button" onClick={onPublish} title="פרסמו לכולם וקבלו +25 XP" style={{ ...actionBtn, borderColor: '#ddd6fe', color: C.purple }}><Globe size={13} aria-hidden="true" /> פרסם</button>
             ))}
             {!trip.is_shared && (
               <button type="button" onClick={onAskDelete} aria-label={`מחק את ${trip.name}`} title="מחיקה"
@@ -455,7 +455,7 @@ export default function MyTrips() {
             <div style={{ padding: '20px 22px 16px', borderBottom: '1px solid #f1f5f9', position: 'sticky', top: 0, background: '#fff', zIndex: 10, borderRadius: '24px 24px 0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <div style={{ fontWeight: 800, fontSize: 18, color: '#0f172a' }}>פרסם מסלול ציבורי</div>
-                <div style={{ fontSize: 12, color: C.faint, marginTop: 3 }}>יוצג בעמוד המסלולים + תקבל +25 XP</div>
+                <div style={{ fontSize: 12, color: C.faint, marginTop: 3 }}>יוצג בעמוד המסלולים + תקבלו +25 XP</div>
               </div>
               <button type="button" onClick={() => setShowPublishModal(null)} aria-label="סגור" style={{ border: 'none', background: '#f1f5f9', borderRadius: '50%', width: 34, height: 34, cursor: 'pointer', fontSize: 18, color: C.muted, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>×</button>
             </div>

@@ -72,7 +72,7 @@ export default function UploadVideo() {
               <>
                 <div style={{ fontSize: 40, marginBottom: 12 }}><Glyph e="🎥" /></div>
                 <div style={{ fontSize: 15, fontWeight: 800, color: '#0d9e6e', marginBottom: 6 }}>
-                  {file ? file.name : 'לחץ להעלאת וידאו'}
+                  {file ? file.name : 'לחצו להעלאת וידאו'}
                 </div>
                 <div style={{ fontSize: 12, color: '#94a3b8' }}>MP4, MOV, AVI עד 100MB</div>
               </>

@@ -77,7 +77,7 @@ function LocationSelector({ initialName, onSelect }: Readonly<LocationSelectorPr
           value={query}
           onChange={handleChange}
           onFocus={() => results.length > 0 && setOpen(true)}
-          placeholder="חפש מיקום..."
+          placeholder="חפשו מיקום..."
           style={{
             flex: 1, border: 'none', background: 'transparent', outline: 'none',
             fontSize: 14, fontFamily: 'Heebo, sans-serif', textAlign: 'right',

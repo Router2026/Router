@@ -688,7 +688,7 @@ export default function PublicTripDetail() {
                           onDrop={e => { e.preventDefault(); setDragOverImage(false); const f = e.dataTransfer.files[0]; if (f?.type.startsWith('image/')) handleImageUpload(f); }}
                           style={{ border: `2px dashed ${dragOverImage ? '#0d9e6e' : '#d1d5db'}`, borderRadius: 13, padding: '22px 16px', textAlign: 'center', background: dragOverImage ? '#f0fdf4' : '#fafafa', cursor: 'pointer', transition: 'all 0.2s', width: '100%' }}>
                           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><Camera size={26} color="#94a3b8" strokeWidth={1.6} aria-hidden="true" /></div>
-                          <div style={{ fontWeight: 700, color: '#374151', fontSize: 13 }}>{uploadingImage ? 'מעלה...' : 'גרור תמונה או לחץ'}</div>
+                          <div style={{ fontWeight: 700, color: '#374151', fontSize: 13 }}>{uploadingImage ? 'מעלה...' : 'גררו תמונה או לחצו'}</div>
                         </button>
                       )}
 
@@ -712,7 +712,7 @@ export default function PublicTripDetail() {
                           onDrop={e => { e.preventDefault(); setDragOverVideo(false); const f = e.dataTransfer.files[0]; if (f?.type.startsWith('video/')) handleVideoUpload(f); }}
                           style={{ border: `2px dashed ${dragOverVideo ? '#7c3aed' : '#d1d5db'}`, borderRadius: 13, padding: '22px 16px', textAlign: 'center', background: dragOverVideo ? '#faf5ff' : '#fafafa', cursor: 'pointer', transition: 'all 0.2s', width: '100%' }}>
                           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><Video size={26} color="#94a3b8" strokeWidth={1.6} aria-hidden="true" /></div>
-                          <div style={{ fontWeight: 700, color: '#374151', fontSize: 13 }}>{uploadingVideo ? 'מעלה...' : 'גרור סרטון או לחץ'}</div>
+                          <div style={{ fontWeight: 700, color: '#374151', fontSize: 13 }}>{uploadingVideo ? 'מעלה...' : 'גררו סרטון או לחצו'}</div>
                         </button>
                       )}
                     </div>
@@ -728,7 +728,7 @@ export default function PublicTripDetail() {
                       <div style={{ fontSize: 13, fontWeight: 700, color: '#475569', marginBottom: 8 }}>הוסף עצירה</div>
                       <div style={{ position: 'relative' }}>
                         <input value={stopSearch} onChange={e => handleStopSearch(e.target.value)}
-                          placeholder="חפש מקום לפי שם..."
+                          placeholder="חפשו מקום לפי שם..."
                           style={{ width: '100%', padding: '11px 13px', borderRadius: 13, border: '1.5px solid #e2e8f0', fontSize: 14, fontFamily: 'Heebo, sans-serif', outline: 'none', boxSizing: 'border-box', transition: 'border-color 0.2s' }}
                           onFocus={e => e.currentTarget.style.borderColor = '#0d9e6e'}
                           onBlur={e => e.currentTarget.style.borderColor = '#e2e8f0'} />
@@ -769,7 +769,7 @@ export default function PublicTripDetail() {
                       </div>
                       {editStops.length === 0 && (
                         <div style={{ textAlign: 'center', padding: '24px', color: '#94a3b8', fontSize: 14, background: '#f8fafc', borderRadius: 12 }}>
-                          אין עצירות — חפש והוסף מקומות למסלול
+                          אין עצירות — חפשו והוסיפו מקומות למסלול
                         </div>
                       )}
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -835,7 +835,7 @@ export default function PublicTripDetail() {
                 onClick={() => routeImageInputRef.current?.click()}>
                 <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><Camera size={32} color="#94a3b8" strokeWidth={1.6} aria-hidden="true" /></div>
                 <div style={{ fontWeight: 700, color: '#374151', fontSize: 14 }}>הוסף תמונות מהמסלול</div>
-                <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>שתף את חוויות הטיול עם הקהילה</div>
+                <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>שתפו את חוויות הטיול עם הקהילה</div>
               </button>
             )}
 
@@ -925,7 +925,7 @@ export default function PublicTripDetail() {
           {/* Media grid */}
           {communityMedia.length === 0 && !showAddMedia && (
             <div style={{ textAlign: 'center', padding: '20px 0', color: '#94a3b8', fontSize: 13 }}>
-              {user && !isGuest ? 'היה הראשון לשתף תמונה מהמסלול הזה!' : 'אין עדיין תמונות מהקהילה'}
+              {user && !isGuest ? 'היו הראשונים לשתף תמונה מהמסלול הזה!' : 'אין עדיין תמונות מהקהילה'}
             </div>
           )}
 
@@ -965,7 +965,7 @@ export default function PublicTripDetail() {
 
         {/* ── Rate this trip ────────────────────────────────────────────── */}
         <div style={{ background: '#fff', borderRadius: 14, padding: '18px 20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
-          <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', marginBottom: 12 }}>דרג את המסלול</div>
+          <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', marginBottom: 12 }}>דרגו את המסלול</div>
           {isAuth ? (
             <div>
               <StarRating value={pendingRating || userRating} onChange={setPendingRating} readonly={ratingLoading} size={32} />
@@ -995,7 +995,7 @@ export default function PublicTripDetail() {
             </div>
           ) : (
             <div style={{ fontSize: 13, color: '#94a3b8' }}>
-              <button onClick={() => navigate('/login')} style={{ color: '#0d9e6e', fontWeight: 700, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 13 }}>התחבר</button> כדי לדרג
+              <button onClick={() => navigate('/login')} style={{ color: '#0d9e6e', fontWeight: 700, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 13 }}>התחברו</button> כדי לדרג
             </div>
           )}
         </div>
@@ -1054,7 +1054,7 @@ export default function PublicTripDetail() {
                   value={commentText}
                   onChange={e => setCommentText(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), handleComment())}
-                  placeholder="כתוב תגובה על המסלול..."
+                  placeholder="כתבו תגובה על המסלול..."
                   rows={2}
                   style={{ width: '100%', padding: '11px 14px', borderRadius: 14, border: '1.5px solid #e2e8f0', fontSize: 14, fontFamily: 'Heebo, sans-serif', resize: 'none', outline: 'none', boxSizing: 'border-box', lineHeight: 1.6, transition: 'border-color 0.2s' }}
                   onFocus={e => e.currentTarget.style.borderColor = '#0d9e6e'}
@@ -1071,7 +1071,7 @@ export default function PublicTripDetail() {
             </div>
           ) : (
             <div style={{ marginBottom: 16, textAlign: 'center', padding: '14px', background: '#f8fafc', borderRadius: 13, fontSize: 14, color: '#94a3b8' }}>
-              <button onClick={() => navigate('/login')} style={{ color: '#0d9e6e', fontWeight: 800, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 14 }}>התחבר</button> כדי להגיב על המסלול
+              <button onClick={() => navigate('/login')} style={{ color: '#0d9e6e', fontWeight: 800, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 14 }}>התחברו</button> כדי להגיב על המסלול
             </div>
           )}
 
@@ -1079,7 +1079,7 @@ export default function PublicTripDetail() {
           {comments.length === 0 && (
             <div style={{ textAlign: 'center', padding: '28px 0', color: '#94a3b8', fontSize: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><MessageCircle size={36} color="#94a3b8" strokeWidth={1.6} aria-hidden="true" /></div>
-              <div>אין תגובות עדיין — היה הראשון!</div>
+              <div>אין תגובות עדיין — היו הראשונים!</div>
             </div>
           )}
 

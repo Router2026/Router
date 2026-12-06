@@ -69,7 +69,10 @@ function TripMiniCard({ trip, onClick }: Readonly<{ trip: PublicTrip; onClick: (
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, alignItems: 'center' }}>
           {trip.average_rating ? (
-            <span style={{ fontSize: 12, color: '#f59e0b', fontWeight: 700 }}>★ {(trip.average_rating).toFixed(1)}</span>
+            <span style={{ fontSize: 12, color: '#f59e0b', fontWeight: 700 }}>
+              ★ {(trip.average_rating).toFixed(1)}
+              {trip.ratings_count ? <span style={{ color: '#94a3b8', fontWeight: 500 }}> ({trip.ratings_count} {trip.ratings_count === 1 ? 'דירוג' : 'דירוגים'})</span> : null}
+            </span>
           ) : <span />}
           <span style={{ fontSize: 11, color: '#94a3b8' }}>
             {trip.likes_count ? `${trip.likes_count}` : ''}

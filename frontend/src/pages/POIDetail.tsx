@@ -45,6 +45,7 @@ import UploadPhotoButton from '../components/UploadPhotoButton';
 import XpToast from '../components/XpToast';
 import Spinner from '../components/Spinner';
 import ConfirmDelete from '../components/ConfirmDelete';
+import { formatReportAge, isRecentReport } from '../utils/reportAge';
 import POIDetailsEditAdmin from './POIDetailsEditAdmin';
 import OwnerPlaceEditModal from '../components/OwnerPlaceEditModal';
 
@@ -396,8 +397,8 @@ function StarRating({
           </button>
         </div>
       )}
-      {!isLoggedIn && <div style={{ fontSize: 11, color: '#94a3b8' }}>התחבר כדי לדרג את המקום</div>}
-      {isLoggedIn && !userRating && !pending && !hovered && <div style={{ fontSize: 11, color: '#94a3b8' }}>לחץ על כוכב כדי לדרג</div>}
+      {!isLoggedIn && <div style={{ fontSize: 11, color: '#94a3b8' }}>התחברו כדי לדרג את המקום</div>}
+      {isLoggedIn && !userRating && !pending && !hovered && <div style={{ fontSize: 11, color: '#94a3b8' }}>לחצו על כוכב כדי לדרג</div>}
     </div>
   );
 }
@@ -631,7 +632,7 @@ function POIDetailError({ message, onBack, onRetry }: { message: string; onBack:
       <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
         <button onClick={onRetry}
           style={{ background: '#0d9e6e', color: '#fff', border: 'none', borderRadius: 12, padding: '10px 20px', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontWeight: 700 }}>
-          נסה שוב
+          נסו שוב
         </button>
         <button onClick={onBack}
           style={{ background: '#f1f5f9', color: '#475569', border: 'none', borderRadius: 12, padding: '10px 20px', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontWeight: 700 }}>
@@ -796,7 +797,7 @@ export default function POIDetail() {
   if (isError || !poi) {
     return (
       <POIDetailError
-        message={(error as Error)?.message ?? 'שגיאה בטעינת המקום. אנא נסה שוב.'}
+        message={(error as Error)?.message ?? 'שגיאה בטעינת המקום. אנא נסו שוב.'}
         onBack={() => navigate(-1)}
         onRetry={() => refetch()}
       />
@@ -996,7 +997,11 @@ export default function POIDetail() {
               {reports.slice(0, 5).map(r => (
                 <div key={r.id} style={{ background: '#fff', borderRadius: 18, padding: '16px', marginBottom: 12, boxShadow: '0 2px 12px rgba(0,0,0,0.04)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                    <span style={{ fontSize: 12, color: '#94a3b8' }}>{r.reporter_name}</span>
+                    <span style={{ fontSize: 12, color: '#94a3b8' }}>
+                      {r.reporter_name}
+                      {r.created_date && <> · <time dateTime={r.created_date}>{formatReportAge(r.created_date)}</time></>}
+                      {r.created_date && !isRecentReport(r.created_date) && <span style={{ color: '#b45309' }}> · ייתכן שהמצב השתנה</span>}
+                    </span>
                     <span style={{ fontSize: 12, fontWeight: 800, color: '#d97706', background: '#fffbeb', borderRadius: 8, padding: '4px 10px' }}>{r.report_type}</span>
                   </div>
                   <p style={{ fontSize: 14, color: '#475569', textAlign: 'right', margin: 0 }}>{r.content}</p>
@@ -1015,7 +1020,7 @@ export default function POIDetail() {
                   style={{ width: '100%', padding: '16px', border: '2px dashed #fbbf24', borderRadius: 18, background: '#fffbeb', color: '#92400e', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><Lock size={15} aria-hidden="true" />הוסף דיווח — דרוש חשבון</button>{reportLock.PromptComponent}</>
               ) : (
                 <button onClick={() => navigate('/Login')}
-                  style={{ width: '100%', padding: '16px', border: '2px dashed #94a3b8', borderRadius: 18, background: '#f8fafc', color: '#94a3b8', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><LogIn size={15} aria-hidden="true" />התחבר כדי להוסיף דיווח</button>
+                  style={{ width: '100%', padding: '16px', border: '2px dashed #94a3b8', borderRadius: 18, background: '#f8fafc', color: '#94a3b8', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><LogIn size={15} aria-hidden="true" />התחברו כדי להוסיף דיווח</button>
               )}
             </div>
           )}
@@ -1039,13 +1044,13 @@ export default function POIDetail() {
               ))}
               {isLoggedIn ? (
                 <button onClick={() => navigate(`/AddReview?poi_name=${encodeURIComponent(poi.name)}&location_id=${poiId}`)}
-                  style={{ width: '100%', padding: '16px', border: '2px dashed #0d9e6e', borderRadius: 18, background: '#f0fdf8', color: '#0d9e6e', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16 }}>+ כתוב ביקורת</button>
+                  style={{ width: '100%', padding: '16px', border: '2px dashed #0d9e6e', borderRadius: 18, background: '#f0fdf8', color: '#0d9e6e', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16 }}>+ כתבו ביקורת</button>
               ) : isGuest ? (
                 <><button onClick={() => reviewLock.guardAction(() => { })}
-                  style={{ width: '100%', padding: '16px', border: '2px dashed #fbbf24', borderRadius: 18, background: '#fffbeb', color: '#92400e', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><Lock size={15} aria-hidden="true" />כתוב ביקורת — דרוש חשבון</button>{reviewLock.PromptComponent}</>
+                  style={{ width: '100%', padding: '16px', border: '2px dashed #fbbf24', borderRadius: 18, background: '#fffbeb', color: '#92400e', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><Lock size={15} aria-hidden="true" />כתבו ביקורת — דרוש חשבון</button>{reviewLock.PromptComponent}</>
               ) : (
                 <button onClick={() => navigate('/Login')}
-                  style={{ width: '100%', padding: '16px', border: '2px dashed #94a3b8', borderRadius: 18, background: '#f8fafc', color: '#94a3b8', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><LogIn size={15} aria-hidden="true" />התחבר כדי לכתוב ביקורת</button>
+                  style={{ width: '100%', padding: '16px', border: '2px dashed #94a3b8', borderRadius: 18, background: '#f8fafc', color: '#94a3b8', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><LogIn size={15} aria-hidden="true" />התחברו כדי לכתוב ביקורת</button>
               )}
             </div>
           )}

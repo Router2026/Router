@@ -22,7 +22,7 @@ export const HEBREW = {
     },
     home: {
         title: "Router",
-        subtitle: "גלה את ישראל בצורה חכמה יותר",
+        subtitle: "גלו את ישראל בצורה חכמה יותר",
         searchPlaceholder: "לאן רוצים לטייל?",
         categories: {
             springs: "מעיינות",
@@ -32,7 +32,7 @@ export const HEBREW = {
         },
         actions: {
             discover: "גילוי אתרים",
-            discoverSub: "חפש וגלה מקומות חדשים",
+            discoverSub: "חפשו וגלו מקומות חדשים",
             planner: "תכנון מסלול",
             plannerSub: "AI יצור לך מסלול מושלם"
         },
@@ -40,7 +40,7 @@ export const HEBREW = {
         liveReports: "דיווחים בזמן אמת"
     },
     map: {
-        selectRegion: "בחר אזור לצפייה באתרים",
+        selectRegion: "בחרו אזור לצפייה באתרים",
         showPlaces: "הצג אתרים",
         placesCount: "אתרים"
     },
@@ -85,7 +85,7 @@ export const HEBREW = {
             family: "משפחה",
             friends: "חברים"
         },
-        generate: "צור מסלול"
+        generate: "צרו מסלול"
     },
     reports: {
         title: "דיווחי קהילה",

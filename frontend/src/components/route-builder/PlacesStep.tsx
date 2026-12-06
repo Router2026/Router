@@ -5,11 +5,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Accessibility, ChevronDown, ChevronUp, Clock, Droplets, List, Map as MapIcon, MapPin, Plus,
-  Route, Search, Star, Trees, X,
+  Route, Search, Trees, X,
 } from 'lucide-react';
 import type { POI, Region } from '../../api';
 import PlacePickerMap from '../PlacePickerMap';
 import MapPreview from './MapPreview';
+import RatingBadges from '../RatingBadges';
 import { haversineKm } from '../../utils/routeSchedule';
 import { C, chip } from './ui';
 
@@ -290,11 +291,8 @@ function PlaceRow({ place: p, n, start, onOpen, onToggle, onMap }: Readonly<{
           {p.main_image
             ? <img src={p.main_image} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={e => { e.currentTarget.style.display = 'none'; }} />
             : <MapPin size={26} color={C.accent} strokeWidth={1.6} aria-hidden="true" />}
-          {p.average_rating > 0 && (
-            <span style={{ position: 'absolute', bottom: 5, right: 5, display: 'inline-flex', alignItems: 'center', gap: 2, background: 'rgba(0,0,0,0.6)', color: '#fff', borderRadius: 999, padding: '1px 6px', fontSize: 10, fontWeight: 700 }}>
-              <Star size={9} fill="#fbbf24" color="#fbbf24" aria-hidden="true" />{p.average_rating.toFixed(1)}
-            </span>
-          )}
+          {/* Real ratings only (Google / Router users, labelled); average_rating is a ranking score. */}
+          <RatingBadges place={p} tone="dark" size={11} style={{ position: 'absolute', bottom: 5, right: 5 }} />
         </span>
         <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
           <span style={{ fontSize: 15, fontWeight: 800, color: C.ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span>

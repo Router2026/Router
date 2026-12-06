@@ -342,7 +342,7 @@ export default function TripPlanner() {
           {step === 0 && (
             <>
               <h2 style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>לאן נוסעים?</h2>
-              <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, textAlign: 'center' }}>בחר את האזור לטיול</p>
+              <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, textAlign: 'center' }}>בחרו את האזור לטיול</p>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 16 }}>
                 {REGIONS.map(r => (
                   <button key={r.id} onClick={() => setRegion(r.id)} style={{
@@ -544,7 +544,7 @@ export default function TripPlanner() {
                 transition: 'all 0.2s ease'
               }}
             >
-              <IconText icon={needsLogin ? KeyRound : Sparkles} size={18} gap={8}>{needsLogin ? 'התחבר כדי לתכנן מסלול' : 'צור מסלול'}</IconText>
+              <IconText icon={needsLogin ? KeyRound : Sparkles} size={18} gap={8}>{needsLogin ? 'התחברו כדי לתכנן מסלול' : 'צרו מסלול'}</IconText>
             </button>
           )}
         </div>

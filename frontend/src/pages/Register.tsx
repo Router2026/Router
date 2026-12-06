@@ -31,7 +31,7 @@ const USERNAME_RE = /^\w{3,20}$/;
 type UsernameStatus = 'idle' | 'checking' | 'available' | 'taken' | 'invalid';
 
 function validateIdentity(fullName: string, username: string, usernameStatus: UsernameStatus): string | null {
-  if (!fullName.trim()) return 'אנא הכנס שם מלא';
+  if (!fullName.trim()) return 'אנא הכניסו שם מלא';
   if (!username || !USERNAME_RE.test(username)) return 'שם משתמש לא תקין (3-20 תווים, אנגלית/מספרים/_)';
   if (usernameStatus === 'taken') return 'שם המשתמש תפוס';
   if (usernameStatus === 'checking') return 'ממתין לבדיקת שם משתמש...';
@@ -39,7 +39,7 @@ function validateIdentity(fullName: string, username: string, usernameStatus: Us
 }
 
 function validateCredentials(email: string, password: string, confirm: string, agreedToTerms: boolean): string | null {
-  if (!email.trim() || !email.includes('@')) return 'אנא הכנס כתובת אימייל תקינה';
+  if (!email.trim() || !email.includes('@')) return 'אנא הכניסו כתובת אימייל תקינה';
   if (password.length < 6) return 'הסיסמה חייבת להכיל לפחות 6 תווים';
   if (password !== confirm) return 'הסיסמאות אינן תואמות';
   if (!agreedToTerms) return 'יש לאשר את מדיניות הפרטיות כדי להמשיך';
@@ -146,7 +146,7 @@ export default function Register() {
       <div style={{ fontSize: 72 }}><Glyph e="📧" /></div>
       <div style={{ fontSize: 24, fontWeight: 800, color: '#0d9e6e' }}>בדוק את האימייל שלך!</div>
       <div style={{ fontSize: 15, color: '#64748b', textAlign: 'center', maxWidth: 320 }}>
-        שלחנו קישור אימות לכתובת <strong>{email}</strong>.<br />לחץ על הקישור כדי להפעיל את החשבון שלך.
+        שלחנו קישור אימות לכתובת <strong>{email}</strong>.<br />לחצו על הקישור כדי להפעיל את החשבון שלך.
       </div>
       <div style={{ fontSize: 13, color: '#94a3b8', textAlign: 'center' }}>
         לא קיבלת? בדוק תיקיית ספאם או{' '}
@@ -167,9 +167,9 @@ export default function Register() {
         <div style={{ position: 'absolute', bottom: -20, left: -20, width: 80, height: 80, borderRadius: '50%', background: 'rgba(255,255,255,0.06)' }} />
         <img src="/icons/icon-192.png" alt="" width={64} height={64} style={{ width: 64, height: 64, borderRadius: '50%', display: 'block', margin: '0 auto 10px', boxShadow: '0 6px 20px rgba(0,0,0,0.18)', border: '3px solid rgba(255,255,255,0.85)' }} />
         <div style={{ fontSize: 26, fontWeight: 800, color: '#fff', letterSpacing: -0.5 }}>הצטרף ל-Router</div>
-        <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.82)', marginTop: 6 }}>גלה מסלולים, שתף חוויות וצור מסלולים חדשים</div>
+        <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.82)', marginTop: 6 }}>גלו מסלולים, שתפו חוויות וצרו מסלולים חדשים</div>
         <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 18, flexWrap: 'wrap' }}>
-          {['דיווחים בזמן אמת', 'שמור מסלולים', 'כתוב ביקורות'].map(b => (
+          {['דיווחים בזמן אמת', 'שמרו מסלולים', 'כתבו ביקורות'].map(b => (
             <span key={b} style={{ background: 'rgba(255,255,255,0.18)', color: '#fff', borderRadius: 16, padding: '4px 12px', fontSize: 12, fontWeight: 600 }}>{b}</span>
           ))}
         </div>
@@ -254,7 +254,7 @@ export default function Register() {
           <div style={{ marginBottom: 20 }}>
             <label htmlFor="register-confirm" style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#64748b', textAlign: 'right', marginBottom: 6 }}>אימות סיסמה *</label>
             <div style={{ position: 'relative' }}>
-              <input id="register-confirm" value={confirm} onChange={e => setConfirm(e.target.value)} placeholder="הכנס סיסמה שוב"
+              <input id="register-confirm" value={confirm} onChange={e => setConfirm(e.target.value)} placeholder="הכניסו סיסמה שוב"
                 type={showPass ? 'text' : 'password'}
                 style={{ ...inputBase, paddingRight: 44, borderColor: confirmBorderColor }}
                 onFocus={e => { if (!confirm || confirm === password) { e.target.style.borderColor = '#0d9e6e'; } }}

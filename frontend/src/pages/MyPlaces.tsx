@@ -164,7 +164,7 @@ export default function MyPlaces() {
       <div style={centered}>
         <div style={{ fontSize: 48, marginBottom: 12 }}><Glyph e="🔒" /></div>
         <div style={{ fontSize: 18, fontWeight: 800, color: '#1a2e2a', marginBottom: 16 }}>יש להתחבר תחילה</div>
-        <button onClick={() => navigate('/Login')} style={primaryBtn}>התחבר</button>
+        <button onClick={() => navigate('/Login')} style={primaryBtn}>התחברו</button>
       </div>
     );
   }
@@ -247,7 +247,7 @@ export default function MyPlaces() {
               עדיין לא הוספת מיקומים
             </div>
             <div style={{ color: '#94a3b8', fontSize: 14, maxWidth: 260, margin: '0 auto 20px' }}>
-              שתף את המקומות האהובים עליך עם הקהילה וקבל XP על כל אישור!
+              שתפו את המקומות האהובים עליך עם הקהילה וקבלו XP על כל אישור!
             </div>
             <button
               onClick={() => navigate('/ContributePOI')}

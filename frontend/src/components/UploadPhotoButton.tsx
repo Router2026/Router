@@ -48,9 +48,9 @@ function buildFileError(err: unknown): string {
   if (errCode === 'LIMIT_REACHED') return 'הגעת למגבלת המדיה עבור מיקום זה';
   if (errCode === 'AUTH_ERROR' || msg.includes('401')) return 'פג תוקף ההתחברות — אנא רענן את הדף';
   if (msg.includes('413') || msg.toLowerCase().includes('too large') || msg.toLowerCase().includes('large'))
-    return 'הקובץ גדול מדי — דחס את התמונה או בחר קובץ קטן יותר';
+    return 'הקובץ גדול מדי — דחסו את התמונה או בחרו קובץ קטן יותר';
   if (msg.toLowerCase().includes('unsupported') || errCode === 'VALIDATION_ERROR')
-    return 'סוג קובץ לא נתמך — בחר JPEG, PNG, WEBP, HEIC, MP4 או MOV';
+    return 'סוג קובץ לא נתמך — בחרו JPEG, PNG, WEBP, HEIC, MP4 או MOV';
   if (msg.toLowerCase().includes('failed to fetch') || msg.toLowerCase().includes('network'))
     return 'בעיית רשת — בדוק את החיבור לאינטרנט ונסה שוב';
   return msg || 'העלאה נכשלה — ודא שהקובץ תקין ונסה שוב';
@@ -61,7 +61,7 @@ async function submitFileUpload(
   selectedFile: File | null,
   caption: string,
 ): Promise<ReturnType<typeof api.locations.uploadMedia>> {
-  if (!selectedFile) throw Object.assign(new Error('בחר קובץ'), { _earlyExit: true });
+  if (!selectedFile) throw Object.assign(new Error('בחרו קובץ'), { _earlyExit: true });
   return api.locations.uploadMedia(locationId, selectedFile, caption || undefined);
 }
 
@@ -72,7 +72,7 @@ async function submitUrlUpload(
   caption: string,
 ): Promise<ReturnType<typeof api.locations.uploadMediaUrl>> {
   const url = urlInput.trim();
-  if (!url) throw Object.assign(new Error('הכנס קישור'), { _earlyExit: true });
+  if (!url) throw Object.assign(new Error('הכניסו קישור'), { _earlyExit: true });
   if (!url.startsWith('http://') && !url.startsWith('https://'))
     throw Object.assign(new Error('הקישור חייב להתחיל ב-https://'), { _earlyExit: true });
   return api.locations.uploadMediaUrl(locationId, url, urlMediaType, caption || undefined);
@@ -126,7 +126,7 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
     const isImage = isImageFile(f);
 
     if (!isImage && !isVideo) {
-      setError('סוג קובץ לא נתמך. בחר תמונה (JPEG, PNG, WEBP) או סרטון (MP4, MOV, WEBM).');
+      setError('סוג קובץ לא נתמך. בחרו תמונה (JPEG, PNG, WEBP) או סרטון (MP4, MOV, WEBM).');
       return;
     }
 
@@ -196,7 +196,7 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
         <div style={{ background: '#fff', borderRadius: 16, padding: '28px 24px', width: '100%', maxWidth: 440, direction: 'rtl', boxShadow: '0 24px 64px rgba(0,0,0,0.18)', maxHeight: '90vh', overflowY: 'auto', position: 'relative', zIndex: 1 }}>
           <div style={{ fontSize: 20, fontWeight: 800, color: '#1a2e2a', marginBottom: 6 }}>העלה תמונה / סרטון</div>
           <div style={{ fontSize: 13, color: '#64748b', marginBottom: 20 }}>
-            שתף את המיקום עם הקהילה וקבל <strong>+10 XP</strong>
+            שתפו את המיקום עם הקהילה וקבלו <strong>+10 XP</strong>
           </div>
 
           {/* Mode toggle */}
@@ -253,7 +253,7 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
                 <button onClick={() => fileRef.current?.click()}
                   style={{ width: '100%', height: 120, border: '2px dashed #cbd5e1', borderRadius: 12, background: '#f8fafc', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, color: '#64748b', marginBottom: 12 }}>
                   <span style={{ fontSize: 32 }}><Glyph e="📷" /></span>
-                  <span style={{ fontSize: 13, fontWeight: 600, fontFamily: 'Heebo, sans-serif' }}>לחץ לבחירת תמונה או סרטון</span>
+                  <span style={{ fontSize: 13, fontWeight: 600, fontFamily: 'Heebo, sans-serif' }}>לחצו לבחירת תמונה או סרטון</span>
                   <span style={{ fontSize: 11, color: '#94a3b8' }}>JPEG, PNG, WEBP, GIF · MP4, MOV, WEBM</span>
                   <span style={{ fontSize: 11, color: '#94a3b8' }}>תמונה עד {MAX_IMAGE_MB} MB · סרטון עד {MAX_VIDEO_MB} MB</span>
                 </button>

@@ -345,7 +345,7 @@ export default function OwnerPlaceEditModal({ poi, communityPoiId, onClose, onSa
 
               {photos.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '32px 0', color: '#94a3b8', fontSize: 14 }}>
-                  אין תמונות. לחץ "הוסף תמונה" להתחלה.
+                  אין תמונות. לחצו "הוסף תמונה" להתחלה.
                 </div>
               ) : (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
@@ -389,7 +389,7 @@ export default function OwnerPlaceEditModal({ poi, communityPoiId, onClose, onSa
                 )}
               </div>
 
-              <Label>לחץ על המפה לקביעת מיקום חדש</Label>
+              <Label>לחצו על המפה לקביעת מיקום חדש</Label>
               <MapPicker lat={lat} lng={lng} onChange={(newLat, newLng) => { setLat(newLat); setLng(newLng); }} />
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>

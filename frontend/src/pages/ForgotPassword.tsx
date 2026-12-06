@@ -39,7 +39,7 @@ export default function ForgotPassword() {
         <div style={{ fontSize: 44, marginBottom: 8 }}><Glyph e="🔐" /></div>
         <div style={{ fontSize: 24, fontWeight: 800, color: '#fff' }}>שכחתי סיסמה</div>
         <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.7)', marginTop: 6 }}>
-          הזן את האימייל שלך ונשלח לך קישור לאיפוס הסיסמה
+          הזינו את האימייל שלך ונשלח לך קישור לאיפוס הסיסמה
         </div>
       </div>
 

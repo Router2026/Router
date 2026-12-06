@@ -327,7 +327,7 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
             const msg = err instanceof Error ? err.message : 'שגיאה בהעלאת התמונה';
             setMainImageUploadError(
                 msg.includes('413') || msg.toLowerCase().includes('large')
-                    ? 'הקובץ גדול מדי — דחס את התמונה או בחר קובץ קטן יותר'
+                    ? 'הקובץ גדול מדי — דחסו את התמונה או בחרו קובץ קטן יותר'
                     : msg
             );
         } finally {
@@ -504,7 +504,7 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
                                     style={{ width: '100%', border: '2px solid #e2e8f0', borderRadius: 10, padding: '10px 12px', fontSize: 14, fontFamily: 'Heebo, sans-serif', textAlign: 'right', outline: 'none', background: '#fff', boxSizing: 'border-box', appearance: 'none' }}
                                     onFocus={e => e.target.style.borderColor = '#0d9e6e'}
                                     onBlur={e => e.target.style.borderColor = '#e2e8f0'}>
-                                    <option value="">-- בחר אזור --</option>
+                                    <option value="">-- בחרו אזור --</option>
                                     {regions.map(r => <option key={r.id} value={String(r.id)}>{r.name} ({r.name_en})</option>)}
                                 </select>
                             </div>
@@ -541,7 +541,7 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
                                         onBlur={e => e.target.style.borderColor = '#e2e8f0'}
                                     />
                                     <button onClick={handleGeoSearch} disabled={geoLoading} style={{ padding: '10px 16px', background: geoLoading ? '#94a3b8' : '#3b82f6', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 800, cursor: geoLoading ? 'not-allowed' : 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 13, flexShrink: 0 }}>
-                                        {geoLoading ? <Glyph e="⏳" /> : 'חפש'}
+                                        {geoLoading ? <Glyph e="⏳" /> : 'חפשו'}
                                     </button>
                                 </div>
                                 {geoError && <div style={{ fontSize: 12, color: '#dc2626', marginTop: 6 }}>{geoError}</div>}
@@ -574,7 +574,7 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
                                     </div>
                                 )}
                                 <div style={{ fontSize: 11, color: '#3b82f6', marginTop: 6, fontWeight: 600 }}>
-                                    לחץ על תוצאה כדי למלא את הקואורדינטות אוטומטית
+                                    לחצו על תוצאה כדי למלא את הקואורדינטות אוטומטית
                                 </div>
                             </div>
 
@@ -592,7 +592,7 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
                                 <div style={{ flex: 1 }}><InputField label="קו אורך (Longitude)" type="number" step="any" value={edit.longitude} onChange={v => set('longitude', v)} /></div>
                             </div>
                             <div>
-                                <FieldLabel>בחר מיקום על המפה (לחץ לעדכון)</FieldLabel>
+                                <FieldLabel>בחרו מיקום על המפה (לחצו לעדכון)</FieldLabel>
                                 <LocationPickerMap
                                     lat={Number.parseFloat(edit.latitude) || 31.5}
                                     lng={Number.parseFloat(edit.longitude) || 35}
@@ -748,7 +748,7 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
                                     color: confirmDelete ? '#fff' : '#dc2626',
                                     fontWeight: 800, fontSize: 15, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', transition: 'all 0.15s',
                                 }}>
-                                    {deleting ? 'מוחק...' : confirmDelete ? 'לחץ שוב לאישור סופי' : 'מחק מקום לצמיתות'}
+                                    {deleting ? 'מוחק...' : confirmDelete ? 'לחצו שוב לאישור סופי' : 'מחק מקום לצמיתות'}
                                 </button>
                                 {confirmDelete && (
                                     <button onClick={() => setConfirmDelete(false)}

@@ -102,7 +102,7 @@ export default function ResetPassword() {
       <div style={{ background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)', padding: '40px 24px 56px', textAlign: 'center' }}>
         <div style={{ fontSize: 44, marginBottom: 8 }}><Glyph e="🔑" /></div>
         <div style={{ fontSize: 24, fontWeight: 800, color: '#fff' }}>איפוס סיסמה</div>
-        <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.7)', marginTop: 6 }}>בחר סיסמה חדשה לחשבון שלך</div>
+        <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.7)', marginTop: 6 }}>בחרו סיסמה חדשה לחשבון שלך</div>
       </div>
 
       <div style={{ maxWidth: 420, margin: '-28px auto 0', padding: '0 20px 100px', position: 'relative', zIndex: 10 }}>
@@ -128,7 +128,7 @@ export default function ResetPassword() {
           <div style={{ marginBottom: 20 }}>
             <label htmlFor="rp-confirm-password" style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#64748b', textAlign: 'right', marginBottom: 6 }}>אימות סיסמה *</label>
             <div style={{ position: 'relative' }}>
-              <input id="rp-confirm-password" value={confirm} onChange={e => setConfirm(e.target.value)} placeholder="הכנס סיסמה שוב"
+              <input id="rp-confirm-password" value={confirm} onChange={e => setConfirm(e.target.value)} placeholder="הכניסו סיסמה שוב"
                 type={showPass ? 'text' : 'password'}
                 style={{ ...inputBase, paddingRight: 44, borderColor: confirmBorderColor }}
               />

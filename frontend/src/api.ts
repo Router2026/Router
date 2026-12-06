@@ -136,7 +136,7 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   toast.dismiss('network-retry');
   const msg = isNetworkError(lastErr)
     ? 'אין חיבור לאינטרנט. בדוק את החיבור ונסה שוב.'
-    : 'שגיאת שרת. נסה שוב מאוחר יותר.';
+    : 'שגיאת שרת. נסו שוב מאוחר יותר.';
   toast.error(msg, { duration: 6000 });
   throw lastErr;
 }

@@ -424,8 +424,8 @@ export default function MapView() {
           </>
         ) : !isError && (
           <div style={{ width: '100%', textAlign: 'center' }}>
-            <div style={{ fontSize: 16, fontWeight: 800, color: '#1a2e2a' }}>בחר אזור לצפייה באתרים</div>
-            <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>לחץ על אזור במפה או בתפריט התחתון</div>
+            <div style={{ fontSize: 16, fontWeight: 800, color: '#1a2e2a' }}>בחרו אזור לצפייה באתרים</div>
+            <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>לחצו על אזור במפה או בתפריט התחתון</div>
           </div>
         )}
       </div>

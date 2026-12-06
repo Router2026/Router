@@ -95,9 +95,9 @@ export default function InstallPrompt({ ready = true, blocked = false }: Readonl
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, background: '#f8fafc', borderRadius: 14, padding: '12px 14px' }}>
             {[
-              { icon: '⬆️', text: 'לחץ על כפתור השיתוף בסרגל התחתון' },
+              { icon: '⬆️', text: 'לחצו על כפתור השיתוף בסרגל התחתון' },
               { icon: '➕', text: 'גלול למטה ובחר "הוסף למסך הבית"' },
-              { icon: '✅', text: 'לחץ "הוסף" לאישור' },
+              { icon: '✅', text: 'לחצו "הוסף" לאישור' },
             ].map((step, i) => (
               <div key={step.text} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <div style={{ width: 28, height: 28, borderRadius: '50%', background: '#0d9e6e', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 800, flexShrink: 0 }}>{i + 1}</div>

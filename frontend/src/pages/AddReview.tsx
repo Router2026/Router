@@ -88,7 +88,7 @@ function LocationSelector({ initialName, initialId, onSelect }: Readonly<Locatio
           value={query}
           onChange={handleChange}
           onFocus={() => results.length > 0 && setOpen(true)}
-          placeholder="חפש מיקום..."
+          placeholder="חפשו מיקום..."
           style={{
             flex: 1, border: 'none', background: 'transparent', outline: 'none',
             fontSize: 14, fontFamily: 'Heebo, sans-serif', textAlign: 'right',
@@ -205,7 +205,7 @@ export default function AddReview() {
           </svg>
         </button>
         <h1 style={{ fontSize: 18, fontWeight: 800, color: '#1a2e2a', flex: 1, textAlign: 'right' }}>
-          כתוב ביקורת
+          כתבו ביקורת
         </h1>
       </div>
 

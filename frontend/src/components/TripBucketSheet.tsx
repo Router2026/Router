@@ -222,7 +222,7 @@ function useGpsLocation(hasInitialLocation: boolean, onDetected: (loc: UserLocat
     setGeoState('loading');
     navigator.geolocation.getCurrentPosition(
       pos => { onDetected({ lat: pos.coords.latitude, lng: pos.coords.longitude }); setGeoState('success'); },
-      err => { setGeoState('error'); setErrorMsg(err.code === 1 ? 'הגישה למיקום נדחתה. אנא אפשר גישה בהגדרות הדפדפן.' : 'לא ניתן לזהות מיקום. אנא נסה שוב.'); },
+      err => { setGeoState('error'); setErrorMsg(err.code === 1 ? 'הגישה למיקום נדחתה. אנא אפשרו גישה בהגדרות הדפדפן.' : 'לא ניתן לזהות מיקום. אנא נסו שוב.'); },
       { timeout: 10000, enableHighAccuracy: false },
     );
   }, [onDetected]);
@@ -260,7 +260,7 @@ function useCustomLocation(onDetected: (loc: UserLocation) => void) {
     setGeocoding(false);
 
     if (results.length === 0) {
-      setCustomError('לא מצאנו מיקום תואם. נסה שם מקום אחר, קואורדינטות, או קישור מגוגל מפות.');
+      setCustomError('לא מצאנו מיקום תואם. נסו שם מקום אחר, קואורדינטות, או קישור מגוגל מפות.');
     } else if (results.length === 1) {
       applyLocation(results[0]);
     } else {
@@ -297,7 +297,7 @@ function GpsPanel({
   } else if (geoState === 'loading') {
     geoStatusText = 'מזהה את מיקומך...';
   } else {
-    geoStatusText = 'לחץ "זהה מיקום" לאיתור GPS';
+    geoStatusText = 'לחצו "זהה מיקום" לאיתור GPS';
   }
 
   return (
@@ -350,13 +350,13 @@ function CustomPanel({
       <div style={{ display: 'flex', gap: 8 }}>
         <input type="text" value={custom.customInput} onChange={e => { custom.setCustomInput(e.target.value); custom.setCustomError(''); }} onKeyDown={e => e.key === 'Enter' && custom.submit()} placeholder="תל אביב, מצפה רמון, https://maps.google.com/..." dir="rtl" style={{ flex: 1, padding: '9px 12px', borderRadius: 10, border: `1.5px solid ${inputBorderColor}`, fontSize: 13, fontFamily: 'Heebo, sans-serif', color: '#1a2e2a', outline: 'none', background: '#f8fafc' }} />
         <button onClick={custom.submit} disabled={submitDisabled} style={{ padding: '9px 16px', border: 'none', borderRadius: 10, background: submitBg, color: submitColor, fontSize: 12, fontWeight: 700, cursor: submitCursor, fontFamily: 'Heebo, sans-serif', flexShrink: 0, minWidth: 56 }}>
-          {custom.geocoding ? <Glyph e="⏳" /> : 'חפש'}
+          {custom.geocoding ? <Glyph e="⏳" /> : 'חפשו'}
         </button>
       </div>
       {custom.customError && <div style={{ marginTop: 8, fontSize: 11, color: '#dc2626' }}><Glyph e="⚠️" /> {custom.customError}</div>}
       {custom.candidates.length > 0 && (
         <div style={{ marginTop: 10, borderRadius: 12, overflow: 'hidden', border: '1.5px solid #e2e8f0' }}>
-          <div style={{ fontSize: 11, color: '#64748b', padding: '7px 12px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', fontWeight: 700 }}>נמצאו מספר תוצאות — בחר את המיקום הנכון:</div>
+          <div style={{ fontSize: 11, color: '#64748b', padding: '7px 12px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', fontWeight: 700 }}>נמצאו מספר תוצאות — בחרו את המיקום הנכון:</div>
           {custom.candidates.map((cand, i) => (
             <button key={`${cand.lat},${cand.lng}`} onClick={() => custom.applyLocation(cand)} style={{ width: '100%', display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 12px', border: 'none', borderBottom: i < custom.candidates.length - 1 ? '1px solid #f1f5f9' : 'none', background: '#fff', cursor: 'pointer', textAlign: 'right', fontFamily: 'Heebo, sans-serif', transition: 'background 0.12s' }} onMouseEnter={e => (e.currentTarget.style.background = '#f0fdf8')} onMouseLeave={e => (e.currentTarget.style.background = '#fff')}>
               <span style={{ fontSize: 14, flexShrink: 0, marginTop: 1 }}><Glyph e="📍" /></span>
@@ -430,7 +430,7 @@ function StrategyCards({
 
   return (
     <div style={{ marginBottom: 16, direction: 'rtl' }}>
-      <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.05em' }}>בחר אסטרטגיית בניית מסלול</div>
+      <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.05em' }}>בחרו אסטרטגיית בניית מסלול</div>
       <div style={{ display: 'flex', gap: 10 }}>
         {strategies.map(s => {
           const active = selected === s.id;
@@ -495,7 +495,7 @@ function Step1Content({
       <div style={{ textAlign: 'center', padding: '50px 20px', color: '#94a3b8' }}>
         <div style={{ fontSize: 50, marginBottom: 12 }}>🎒</div>
         <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 8 }}>סל המסלול שלך ריק</div>
-        <div style={{ fontSize: 13 }}>לחץ על <strong>+</strong> בכל כרטיס מיקום כדי להוסיף אותו לכאן.</div>
+        <div style={{ fontSize: 13 }}>לחצו על <strong>+</strong> בכל כרטיס מיקום כדי להוסיף אותו לכאן.</div>
       </div>
     );
   }
@@ -515,9 +515,9 @@ function Step1Content({
           />
         ))}
       </div>
-      <div style={{ fontSize: 11, color: '#94a3b8', textAlign: 'center', marginBottom: 14 }}>גרור כדי לשנות סדר · לחץ על × כדי להסיר</div>
+      <div style={{ fontSize: 11, color: '#94a3b8', textAlign: 'center', marginBottom: 14 }}>גררו כדי לשנות סדר · לחצו על × כדי להסיר</div>
       <button onClick={onNext} disabled={count < 2} style={{ width: '100%', padding: '15px', border: 'none', borderRadius: 18, background: count >= 2 ? 'linear-gradient(135deg, #0d9e6e, #0bba7e)' : '#e2e8f0', color: count >= 2 ? '#fff' : '#94a3b8', fontSize: 15, fontWeight: 800, cursor: count >= 2 ? 'pointer' : 'not-allowed', fontFamily: 'Heebo, sans-serif', boxShadow: count >= 2 ? '0 6px 20px rgba(13,158,110,0.22)' : 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 24 }}>
-        {count >= 2 ? <>בחר אסטרטגיית בנייה <span style={{ marginRight: 8 }}>←</span></> : 'הוסף לפחות 2 מיקומים כדי להמשיך'}
+        {count >= 2 ? <>בחרו אסטרטגיית בנייה <span style={{ marginRight: 8 }}>←</span></> : 'הוסף לפחות 2 מיקומים כדי להמשיך'}
       </button>
     </>
   );
@@ -546,7 +546,7 @@ function Step2Content({
   } else if (userLocation === null) {
     buildButtonContent = <>זהה מיקום כדי להמשיך</>;
   } else if (buildMode === null) {
-    buildButtonContent = <>בחר אסטרטגיה למעלה</>;
+    buildButtonContent = <>בחרו אסטרטגיה למעלה</>;
   } else {
     buildButtonContent = <><span style={{ fontSize: 18 }}>{buildLabel}</span>בנה מסלול — {count} עצירות</>;
   }
@@ -583,7 +583,7 @@ export default function TripBucketSheet() {
 
   const handleBuildRoute = useCallback(async () => {
     if (!userLocation) { setGenerationError('אנא זהה את מיקומך תחילה.'); return; }
-    if (!buildMode) { setGenerationError('אנא בחר אסטרטגיית בנייה.'); return; }
+    if (!buildMode) { setGenerationError('אנא בחרו אסטרטגיית בנייה.'); return; }
     if (items.length < 2) { setGenerationError('אנא הוסף לפחות 2 מיקומים.'); return; }
 
     setIsGenerating(true);
@@ -601,7 +601,7 @@ export default function TripBucketSheet() {
       navigate('/RouteGenerator', { state: { bucketPois: orderedPois, userLocation, alreadyOrdered: true, routeMeta: { mode: buildMode, total_distance_km: data.total_distance_km, total_duration_minutes: data.total_duration_minutes, smart_plan: data.smart_plan, warnings: data.warnings ?? [], safety_footer: data.safety_footer } } });
     } catch (e) {
       if ((e as Error)?.name === 'AbortError') return;
-      setGenerationError((e as Error)?.message || 'יצירת המסלול נכשלה. אנא נסה שוב.');
+      setGenerationError((e as Error)?.message || 'יצירת המסלול נכשלה. אנא נסו שוב.');
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
       agents.stop();
