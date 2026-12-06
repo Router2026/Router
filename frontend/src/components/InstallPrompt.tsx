@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import Glyph from './Glyph';
+import { installSnoozed, rememberInstallDismissed } from '../utils/uiState';
 
 interface BeforeInstallPromptEvent extends Event {
   readonly platforms: string[];
@@ -7,27 +8,17 @@ interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
 }
 
-const DISMISSED_KEY = 'pwa_install_dismissed';
-const DISMISSED_TTL = 7 * 24 * 60 * 60 * 1000; // re-show after 7 days
-
-function wasDismissedRecently(): boolean {
-  try {
-    const ts = localStorage.getItem(DISMISSED_KEY);
-    return !!ts && Date.now() - Number(ts) < DISMISSED_TTL;
-  } catch { return false; }
-}
-
-function markDismissed() {
-  try { localStorage.setItem(DISMISSED_KEY, String(Date.now())); } catch { /* */ }
-}
-
-export default function InstallPrompt() {
+/**
+ * `ready`: the account's answer is known (or there is no account). `blocked`: something else is on
+ * screen (the onboarding tour) — the prompt waits rather than stacking on top of it.
+ */
+export default function InstallPrompt({ ready = true, blocked = false }: Readonly<{ ready?: boolean; blocked?: boolean }>) {
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [showIosPrompt, setShowIosPrompt] = useState(false);
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    if (wasDismissedRecently()) return;
+    if (!ready || blocked || installSnoozed()) return;
 
     // Already installed (standalone mode)
     const isStandalone =
@@ -39,8 +30,8 @@ export default function InstallPrompt() {
 
     if (isIos) {
       // iOS doesn't fire beforeinstallprompt — show manual instructions
-      setTimeout(() => { setShowIosPrompt(true); setVisible(true); }, 3000);
-      return;
+      const t = setTimeout(() => { setShowIosPrompt(true); setVisible(true); }, 3000);
+      return () => clearTimeout(t);
     }
 
     const handler = (e: Event) => {
@@ -50,7 +41,7 @@ export default function InstallPrompt() {
     };
     globalThis.addEventListener('beforeinstallprompt', handler);
     return () => globalThis.removeEventListener('beforeinstallprompt', handler);
-  }, []);
+  }, [ready, blocked]);
 
   const handleInstall = async () => {
     if (!installEvent) return;
@@ -61,7 +52,7 @@ export default function InstallPrompt() {
   };
 
   const dismiss = () => {
-    markDismissed();
+    rememberInstallDismissed();
     setVisible(false);
   };
 
@@ -104,9 +95,9 @@ export default function InstallPrompt() {
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, background: '#f8fafc', borderRadius: 14, padding: '12px 14px' }}>
             {[
-              { icon: '⬆️', text: 'לחץ על כפתור השיתוף בסרגל התחתון' },
+              { icon: '⬆️', text: 'לחצו על כפתור השיתוף בסרגל התחתון' },
               { icon: '➕', text: 'גלול למטה ובחר "הוסף למסך הבית"' },
-              { icon: '✅', text: 'לחץ "הוסף" לאישור' },
+              { icon: '✅', text: 'לחצו "הוסף" לאישור' },
             ].map((step, i) => (
               <div key={step.text} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <div style={{ width: 28, height: 28, borderRadius: '50%', background: '#0d9e6e', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 800, flexShrink: 0 }}>{i + 1}</div>

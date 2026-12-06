@@ -13,8 +13,9 @@ import { useState } from 'react';
 import { openOnboardingTour } from '../components/OnboardingTour';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { api, type UserProfile, type CommunityReport, type Review } from '../api';
+import { api, type CommunityReport, type Review } from '../api';
 import { useAuth } from '../context/AuthContext';
+import { useMe } from '../hooks/useUserProfile';
 import { useInstallPrompt } from '../hooks/useInstallPrompt';
 import Glyph from '../components/Glyph';
 
@@ -52,14 +53,9 @@ export default function Profile() {
   if (installIsIos) { installToggleIcon = showIosInstructions ? '▲' : '▼'; }
 
   // ── OPTIMIZATION: three independent queries, not a single blocking gate ──
-  // Profile loads fastest (single row from users table + server cache).
   // Reports and reviews load independently; the page renders progressively.
-  const { data: profile, isLoading: profileLoading } = useQuery<UserProfile>({
-    queryKey: ['users', 'me', user?.id],
-    queryFn: () => api.users.me(),
-    enabled: !!user,
-    staleTime: 5 * 60 * 1000,
-  });
+  // Same cache entry as ProfileEdit (useMe), so a saved bio shows at once.
+  const { data: profile, isLoading: profileLoading } = useMe(!!user);
 
   const { data: recentReports = [], isLoading: reportsLoading } = useQuery<CommunityReport[]>({
     queryKey: ['reports', 'mine', user?.id],
@@ -84,9 +80,9 @@ export default function Profile() {
       <div style={{ background: '#f8fafc', minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', direction: 'rtl', padding: 20 }}>
         <div style={{ fontSize: 48, marginBottom: 16 }}><Glyph e="👤" /></div>
         <div style={{ fontSize: 22, fontWeight: 800, color: '#1a2e2a', marginBottom: 8 }}>אינך מחובר</div>
-        <div style={{ fontSize: 14, color: '#94a3b8', textAlign: 'center', marginBottom: 24, maxWidth: 280 }}>כדי לראות את הפרופיל, המסלולים וההתקדמות שלך, אנא התחבר לחשבון.</div>
+        <div style={{ fontSize: 14, color: '#94a3b8', textAlign: 'center', marginBottom: 24, maxWidth: 280 }}>כדי לראות את הפרופיל, המסלולים וההתקדמות שלך, אנא התחברו לחשבון.</div>
         <button onClick={() => navigate('/Login')} style={{ padding: '12px 32px', border: 'none', borderRadius: 16, background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: '#fff', fontSize: 16, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', boxShadow: '0 4px 14px rgba(13,158,110,0.3)' }}>
-          התחבר עכשיו
+          התחברו עכשיו
         </button>
       </div>
     );
@@ -263,9 +259,9 @@ export default function Profile() {
                     הוספה למסך הבית ב-iOS:
                   </div>
                   {[
-                    { icon: '⬆️', text: 'לחץ על כפתור השיתוף בסרגל התחתון' },
+                    { icon: '⬆️', text: 'לחצו על כפתור השיתוף בסרגל התחתון' },
                     { icon: '➕', text: 'גלול למטה ובחר "הוסף למסך הבית"' },
-                    { icon: '✅', text: 'לחץ "הוסף" לאישור' },
+                    { icon: '✅', text: 'לחצו "הוסף" לאישור' },
                   ].map((step, i) => (
                     <div key={step.text} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}>
                       <div style={{ width: 26, height: 26, borderRadius: '50%', background: '#0d9e6e', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 800, flexShrink: 0 }}>{i + 1}</div>

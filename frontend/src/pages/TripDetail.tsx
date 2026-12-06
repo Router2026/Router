@@ -301,7 +301,7 @@ export default function TripDetail() {
           <div style={{ display: "flex", gap: 12 }}>
             <button onClick={handleShare} disabled={sharing}
               style={{ width: 56, height: 56, border: shared ? "2px solid #0d9e6e" : "2px solid #e2e8f0", borderRadius: 16, background: shared ? "#f0fdf8" : "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all 0.2s ease" }}
-              title="שתף מסלול וקבל XP">
+              title="שתפו מסלול וקבלו XP">
               {getShareIcon(sharing, shared)}
             </button>
             <button

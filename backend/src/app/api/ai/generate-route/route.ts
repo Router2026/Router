@@ -19,8 +19,8 @@ import type { StepListener } from "@/lib/trip-agents/progress";
 import { consumeRouteQuota } from "@/lib/ai-route/rate-limit";
 import { consumeDailyAiBudget } from "@/lib/ai-route/daily-budget";
 import { AgentsTimeoutError, planWithAgents, routePlanner } from "@/lib/trip-agents/wizard-planner";
-import { checkCandidatesWeather, fallbackRouteConditions, WeatherBlockedError, type WeatherCheck } from "@/lib/trip-agents/fallback-weather";
-import { tripDate } from "@/lib/trip-agents/wizard";
+import { checkCandidatesWeather, fallbackRouteConditions, preferDryOnRain, WeatherBlockedError, type WeatherCheck } from "@/lib/trip-agents/fallback-weather";
+import { resolveTripDay, stopsForWindow, tripDate } from "@/lib/trip-agents/wizard";
 import { israelToday } from "@/lib/trip-agents/llm";
 
 // The agents take ~25-30 s (capped at 45 s); the backup ~1-3 s. Vercel Hobby allows up to 60 s.
@@ -39,7 +39,10 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const parsed = parseRouteRequest(body);
   if (!parsed.ok) return fail(400, "VALIDATION_ERROR", parsed.message);
-  const input = parsed.value;
+  // Pin the real trip day once, so the agents, the backup planner and the weather check agree.
+  const day = resolveTripDay(parsed.value);
+  const input: ParsedRouteRequest = { ...parsed.value, date: day.date, dayStart: day.dayStart, dayEnd: day.dayEnd };
+  const withDay = (route: ApiRoute): ApiRoute => ({ ...route, trip_date: day.date, notice: day.notice });
 
   try {
     const { rows: regionRows } = await rawDb.query<{ id: number; name: string; slug: string }>(
@@ -73,7 +76,7 @@ export async function POST(req: NextRequest) {
       return ndjsonResponse(async (send) => {
         try {
           const route = await planForUser(input, region, user.id, useModels, send);
-          send({ type: "result", data: route });
+          send({ type: "result", data: withDay(route) });
         } catch (err) {
           if (err instanceof NoCandidatesError) {
             send({ type: "error", code: "NO_LOCATIONS", message: "לא נמצאו מקומות באזור שנבחר" });
@@ -90,7 +93,7 @@ export async function POST(req: NextRequest) {
     }
 
     const route = await planForUser(input, region, user.id, useModels);
-    return NextResponse.json(successResponse(route), { status: 200, headers: rateHeaders });
+    return NextResponse.json(successResponse(withDay(route)), { status: 200, headers: rateHeaders });
   } catch (err) {
     if (err instanceof NoCandidatesError) {
       return fail(404, "NO_LOCATIONS", "לא נמצאו מקומות באזור שנבחר");
@@ -155,8 +158,9 @@ async function planForUser(
     {
       fetchCandidates: async (q) => {
         const found = await fetchCandidatesWithFallback(q);
-        weather = await checkCandidatesWeather(found.candidates, date, { today: israelToday(new Date()).date });
-        if (found.candidates.length && !weather.kept.length) throw new WeatherBlockedError(date);
+        const checked = await checkCandidatesWeather(found.candidates, date, { today: israelToday(new Date()).date });
+        if (found.candidates.length && !checked.kept.length) throw new WeatherBlockedError(date);
+        weather = preferDryOnRain(checked, stopsForWindow(input.dayStart, input.dayEnd, input.maxStops));
         return { ...found, candidates: weather.kept };
       },
     },

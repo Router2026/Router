@@ -8,7 +8,7 @@ vi.mock('@/lib/trip-bucket/mapbox-matrix', () => ({ fetchMapboxMatrix: vi.fn(asy
 import { checkPlan } from './review-agent'
 import { runPlannerAgent, MAX_LEG_MINUTES } from './planner-agent'
 import { runBucketPipeline } from './bucket'
-import { withoutClockTimes, withoutPlaceholderDots, buildSummaryPrompt, runSummaryAgent } from './summary-agent'
+import { withoutClockTimes, withoutPlaceholderDots, withStopOrder, buildSummaryPrompt, runSummaryAgent } from './summary-agent'
 import { executeSearchTool, CandidatePool, wantsWater } from './search-agent'
 import type { AssessedPlace } from './conditions-agent'
 import type { TripIntent } from './intent-agent'
@@ -107,5 +107,18 @@ describe('tip wording', () => {
     const s = await runSummaryAgent('q', INTENT, plan, { client: { messages: { parse } } as never, model: 'm' })
     expect(s.tips[1]).toBeUndefined()
     expect(s.tips[2]).toContain('לבדוק מראש')
+  })
+})
+
+describe('withStopOrder', () => {
+  it('swaps the ends when the text names the last stop before the first', () => {
+    expect(withStopOrder('יום בגולן: מהר בנטל עד בריכת המשושים', 'בריכת המשושים', 'הר בנטל'))
+      .toBe('יום בגולן: מבריכת המשושים עד הר בנטל')
+  })
+
+  it('leaves the right order, a single name, or overlapping names alone', () => {
+    expect(withStopOrder('מבריכת המשושים עד הר בנטל', 'בריכת המשושים', 'הר בנטל')).toBe('מבריכת המשושים עד הר בנטל')
+    expect(withStopOrder('יום ליד הר בנטל', 'בריכת המשושים', 'הר בנטל')).toBe('יום ליד הר בנטל')
+    expect(withStopOrder('עין גדי ונחל עין גדי', 'נחל עין גדי', 'עין גדי')).toBe('עין גדי ונחל עין גדי')
   })
 })

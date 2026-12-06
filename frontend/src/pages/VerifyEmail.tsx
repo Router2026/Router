@@ -59,7 +59,7 @@ export default function VerifyEmail() {
   if (status === 'expired') return card('⏰', 'הקישור פג תוקף', (
     <>
       <div style={{ color: '#64748b', textAlign: 'center', maxWidth: 300 }}>
-        קישור האימות תקף ל-24 שעות בלבד. הזן את האימייל שלך לקבלת קישור חדש:
+        קישור האימות תקף ל-24 שעות בלבד. הזינו את האימייל שלך לקבלת קישור חדש:
       </div>
       {resent ? (
         <div style={{ color: '#0d9e6e', fontWeight: 700 }}>✓ קישור חדש נשלח! בדוק את תיבת הדואר שלך.</div>
@@ -80,7 +80,7 @@ export default function VerifyEmail() {
   return card('❌', 'קישור לא תקין', (
     <>
       <div style={{ color: '#64748b', textAlign: 'center', maxWidth: 300 }}>
-        הקישור אינו תקין. נסה להירשם מחדש או בקש קישור חדש.
+        הקישור אינו תקין. נסו להירשם מחדש או בקשו קישור חדש.
       </div>
       <div style={{ display: 'flex', gap: 10 }}>
         <button onClick={() => navigate('/Register')} style={{ padding: '10px 20px', background: '#0d9e6e', color: '#fff', border: 'none', borderRadius: 12, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>הרשמה</button>

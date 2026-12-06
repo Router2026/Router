@@ -163,3 +163,96 @@ LIMIT ${limit}`;
 
   return { sql, params };
 }
+
+// ── Name search ───────────────────────────────────────────────────────────────
+
+/**
+ * Words that start countless place names ("עין X", "הר Y", "נחל Z"). On their own they say
+ * nothing about which place is meant, so they never count as a whole-word name match.
+ */
+export const GENERIC_NAME_WORDS = new Set([
+  "עין", "עינות", "מעיין", "מעיינות", "הר", "הרי", "נחל", "שמורת", "שמורה", "מצפה", "מצפור", "תצפית", "יער",
+  "חוף", "תל", "גן", "פארק", "גבעת", "גבעה", "ראש", "מערת", "מערה", "ואדי", "בריכת", "בריכות", "מסלול",
+  "אתר", "עמק", "חורבת", "חורבה", "מפל", "אגם", "בית", "קבר", "של", "עם", "על", "ליד", "את", "the", "of",
+]);
+
+/** Search words that can identify a place by name: letters/digits only, not generic. */
+export function significantNameWords(text: string): string[] {
+  const words = text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 2 && !GENERIC_NAME_WORDS.has(w));
+  return [...new Set(words)];
+}
+
+/** Name match levels used by buildNameSql (higher = better). */
+export const NAME_TIER = { exact: 4, prefix: 3, phrase: 2, word: 1 } as const;
+
+/**
+ * Text-only ranking by how the place's name matches the query:
+ *   4 exact name · 3 name starts with the query · 2 the whole query in the name (or full-text)
+ *   1 a significant query word as a whole word in the name.
+ * Rows with tier 0 are left out. Same hard filters as buildHybridSql. No embedding needed.
+ */
+export function buildNameSql(p: Omit<HybridSqlParams, "vector" | "attributes" | "attributeMode">): { sql: string; params: unknown[] } {
+  const params: unknown[] = [];
+  const add = (v: unknown) => {
+    params.push(v);
+    return `$${params.length}`;
+  };
+  const filters: string[] = ["NOT (l.latitude = 0 AND l.longitude = 0)"];
+  if (p.regions?.length) {
+    const r = add(p.regions);
+    filters.push(`(r.slug = ANY(${r}::text[]) OR r.name = ANY(${r}::text[]))`);
+  }
+  if (p.categories?.length) filters.push(`l.category = ANY(${add(p.categories)}::text[])`);
+  if (p.difficulties?.length) filters.push(`l.difficulty = ANY(${add(p.difficulties)}::text[])`);
+  for (const a of p.requiredAttributes ?? []) if (a in ATTRIBUTE_SQL) filters.push(ATTRIBUTE_SQL[a]);
+  if (p.verifiedCoordsOnly) filters.push("l.coords_verified");
+
+  let distanceSelect = "NULL::float8 AS distance_meters";
+  if (p.near) {
+    const point = `ST_SetSRID(ST_MakePoint(${add(p.near.lng)}::float8, ${add(p.near.lat)}::float8), 4326)::geography`;
+    distanceSelect = `ST_Distance(l.geom::geography, ${point}) AS distance_meters`;
+    if (p.near.radiusM) filters.push(`ST_DWithin(l.geom::geography, ${point}, ${add(p.near.radiusM)}::float8)`);
+  }
+
+  const text = p.ftsText.trim();
+  const esc = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+  const q = add(text);
+  const exact = add(text.toLowerCase());
+  const prefix = add(`${esc(text)}%`);
+  // Whole words only: "רמון" must not match "חרמון".
+  const phrase = add(`(^|[^א-תa-z0-9])${text.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^א-תa-z0-9]|$)`);
+  // Words are letters/digits only (significantNameWords), so they are safe inside a regex.
+  const words = add(significantNameWords(text).map((w) => `(^|[^א-תa-z0-9])${w}([^א-תa-z0-9]|$)`));
+  const boost = add(p.boostRegionSlugs);
+  const boostWeight = add(REGION_BOOST);
+  const limit = add(p.limit);
+
+  const sql = `
+WITH named AS (
+  SELECT l.id,
+         CASE
+           WHEN lower(btrim(l.name)) = ${exact} THEN ${NAME_TIER.exact}
+           WHEN l.name ILIKE ${prefix} THEN ${NAME_TIER.prefix}
+           WHEN l.name ~* ${phrase} OR l.search_vec @@ plainto_tsquery('simple', ${q}) THEN ${NAME_TIER.phrase}
+           WHEN l.name ~* ANY(${words}::text[]) THEN ${NAME_TIER.word}
+           ELSE 0
+         END AS tier,
+         ts_rank(l.search_vec, plainto_tsquery('simple', ${q})) AS text_rank
+  FROM locations l
+  LEFT JOIN regions r ON r.id = l.region_id
+  WHERE ${filters.join("\n    AND ")}
+)
+SELECT ${LIST_COLUMNS},
+       ${distanceSelect},
+       named.tier AS name_tier,
+       named.tier
+         + CASE WHEN r.slug = ANY(${boost}::text[]) THEN ${boostWeight}::float8 ELSE 0 END
+         + named.text_rank * 0.1 AS score
+FROM named
+JOIN locations l ON l.id = named.id
+LEFT JOIN regions r ON r.id = l.region_id
+WHERE named.tier > 0
+ORDER BY named.tier DESC, score DESC, l.average_rating DESC NULLS LAST, l.id
+LIMIT ${limit}`;
+  return { sql, params };
+}

@@ -28,10 +28,10 @@ export default function Favorites() {
         <div style={{ fontSize: 48, marginBottom: 16 }}><Glyph e="❤️" /></div>
         <div style={{ fontSize: 22, fontWeight: 800, color: '#1a2e2a', marginBottom: 8 }}>המועדפים שלי</div>
         <div style={{ fontSize: 14, color: '#94a3b8', textAlign: 'center', maxWidth: 260, marginBottom: 24 }}>
-          התחבר כדי לשמור מיקומים מועדפים
+          התחברו כדי לשמור מיקומים מועדפים
         </div>
         <button onClick={() => navigate('/Login')} style={{ padding: '12px 32px', border: 'none', borderRadius: 16, background: 'linear-gradient(135deg,#0d9e6e,#0bba7e)', color: '#fff', fontSize: 16, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
-          התחבר עכשיו
+          התחברו עכשיו
         </button>
       </div>
     );
@@ -81,9 +81,9 @@ export default function Favorites() {
           <div style={{ textAlign: 'center', padding: 60 }}>
             <div style={{ fontSize: 48, marginBottom: 12 }}><Glyph e="💔" /></div>
             <div style={{ fontSize: 18, fontWeight: 700, color: '#1a2e2a' }}>אין מועדפים עדיין</div>
-            <div style={{ color: '#94a3b8', marginTop: 6, marginBottom: 20 }}>לחץ על בכל מיקום כדי לשמור אותו</div>
+            <div style={{ color: '#94a3b8', marginTop: 6, marginBottom: 20 }}>לחצו על בכל מיקום כדי לשמור אותו</div>
             <button onClick={() => navigate('/Explore')} style={{ padding: '12px 24px', border: 'none', borderRadius: 14, background: '#0d9e6e', color: '#fff', fontFamily: 'Heebo, sans-serif', fontWeight: 700, cursor: 'pointer' }}>
-              גלה מיקומים
+              גלו מיקומים
             </button>
           </div>
         )}

@@ -1,15 +1,26 @@
 /**
- * GuestBanner — sticky top bar shown when user is in guest mode.
+ * GuestBanner — top bar shown when user is in guest mode.
  * Nudges the guest towards registration with a contextual message.
+ * It sits in the page flow (not fixed), so it pushes the page down instead of covering headings
+ * and buttons; closing it keeps it away for a week on this device.
  */
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
+const DISMISSED_KEY = 'guest_banner_dismissed';
+const DISMISS_MS = 7 * 24 * 60 * 60 * 1000;
+
 export default function GuestBanner() {
   const { isGuest, upgradeGuest } = useAuth();
   const navigate = useNavigate();
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissed, setDismissed] = useState(() => {
+    try { return Date.now() - Number(localStorage.getItem(DISMISSED_KEY) ?? 0) < DISMISS_MS; } catch { return false; }
+  });
+  const dismiss = () => {
+    try { localStorage.setItem(DISMISSED_KEY, String(Date.now())); } catch { /* blocked storage: closed for this visit */ }
+    setDismissed(true);
+  };
 
   if (!isGuest || dismissed) return null;
 
@@ -17,7 +28,7 @@ export default function GuestBanner() {
     <output
       aria-label="מצב אורח — חלק מהתכונות נעולות"
       style={{
-        position: 'fixed', top: 0, left: 0, right: 0, zIndex: 3000,
+        position: 'relative', zIndex: 1,
         background: 'linear-gradient(90deg, #0f172a 0%, #0d9e6e 100%)',
         padding: '8px 14px',
         display: 'flex', alignItems: 'center', gap: 8,
@@ -49,9 +60,9 @@ export default function GuestBanner() {
       </button>
 
       <button
-        onClick={() => setDismissed(true)}
+        onClick={dismiss}
         aria-label="סגור הודעה"
-        style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.5)', cursor: 'pointer', fontSize: 16, padding: '0 2px', lineHeight: 1, flexShrink: 0 }}
+        style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.8)', cursor: 'pointer', fontSize: 20, minWidth: 32, minHeight: 32, padding: 0, lineHeight: 1, flexShrink: 0 }}
       >
         ×
       </button>
@@ -59,5 +70,3 @@ export default function GuestBanner() {
   );
 }
 
-/** Returns the height of the guest banner so other elements can offset themselves */
-export const GUEST_BANNER_HEIGHT = 38;

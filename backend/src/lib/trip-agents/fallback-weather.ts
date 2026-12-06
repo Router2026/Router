@@ -26,6 +26,22 @@ export interface WeatherCheck {
   rejected: { name: string; codes: string[] }[];
   /** Warning-level notes (rain, heat, wind) per kept place, by location id. */
   notes: Map<number, ConditionNote[]>;
+  /** Water places left out because rain is expected there (see preferDryOnRain). */
+  rainAvoided?: string[];
+}
+
+/** Places a rainy day spoils (wet, muddy or closed): swapped out on a rain warning when possible. */
+const RAIN_SPOILED = new Set(["מעיין", "מים", "נחל", "חוף"]);
+
+/**
+ * On a rain warning, leave out water places (springs, streams, beaches) when at least `needed`
+ * other places remain; otherwise keep them (the warnings still tell the traveler).
+ */
+export function preferDryOnRain(check: WeatherCheck, needed: number): WeatherCheck {
+  const rainy = (c: Candidate) => RAIN_SPOILED.has(c.category) && (check.notes.get(c.locationId) ?? []).some((n) => n.code === "rain");
+  const dry = check.kept.filter((c) => !rainy(c));
+  if (dry.length === check.kept.length || dry.length < needed) return check;
+  return { ...check, kept: dry, rainAvoided: check.kept.filter(rainy).map((c) => c.name) };
 }
 
 function toPoi(c: Candidate): PoiCandidate {
@@ -62,6 +78,9 @@ export function fallbackRouteConditions(check: WeatherCheck, stops: Pick<ApiRout
       return notes.length ? [`${s.poi_name}: ${notes.map((n) => conditionHe(n.code)).join(", ")}`] : [];
     }),
   ];
+  if (check.rainAvoided?.length) {
+    warnings.unshift(`צפוי גשם, אז העדפנו מקומות שלא תלויים במים ובנחלים (לא נכללו: ${check.rainAvoided.slice(0, 5).join(", ")}${check.rainAvoided.length > 5 ? " ועוד" : ""}).`);
+  }
   if (!check.forecastAvailable) {
     warnings.unshift("עדיין אין תחזית לתאריך הזה (היא זמינה עד כשבועיים מראש), אז מזג האוויר לא נבדק. כדאי לבדוק שוב לפני היציאה.");
   }

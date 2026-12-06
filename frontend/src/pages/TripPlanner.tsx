@@ -1,16 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { api, streamGenerateRoute, toast, type AiGroupType } from '../api';
-import { useAuth } from '../context/AuthContext';
 import RouteGeneratingOverlay, { type GeneratingPhase } from '../components/RouteGeneratingOverlay';
 import { useAgentRun } from '../hooks/useAgentRun';
 import { FORM_AGENTS } from '../utils/agents';
-import { describeRouteError, isAbortError, saveDraft, takeDraft, type RouteErrorInfo } from '../utils/aiRoutePlanner';
+import { defaultTripSchedule, describeRouteError, isAbortError, saveDraft, takeDraft, type RouteErrorInfo } from '../utils/aiRoutePlanner';
 import {
-  Baby, Camera, Droplets, FerrisWheel, Footprints, Gem, Heart, House, KeyRound, Landmark, MapPin,
+  Baby, Droplets, FerrisWheel, Footprints, Gem, Heart, House, Landmark, MapPin,
   Mountain, PenLine, Search, Sparkles, TriangleAlert, User, Users, Waves, Wine, type LucideIcon,
 } from 'lucide-react';
 import IconText from '../components/IconText';
+import DateField from '../components/DateField';
+import TimeField from '../components/TimeField';
 import { REGION_ICONS } from '../utils/regionIcons';
 
 /** Today in Israel, "YYYY-MM-DD": the earliest trip date the form accepts. */
@@ -27,8 +28,9 @@ const GROUP_TYPES = [
 const STYLES: { id: string; name: string; icon: LucideIcon }[] = [
   { id: 'history', name: 'היסטוריה ותרבות', icon: Landmark },
   { id: 'water',   name: 'מים ומעיינות',    icon: Droplets },
-  { id: 'photo',   name: 'צילום ונוף',      icon: Camera },
-  { id: 'nature',  name: 'נופים ומצפים',    icon: Mountain },
+  // One chip for both: "צילום ונוף" and "נופים ומצפים" looked the same to users. It sends both
+  // styles (photo → lookouts/geology, nature → reserves/forests/springs), see requestStyles.
+  { id: 'nature',  name: 'נוף, מצפים וצילום', icon: Mountain },
   { id: 'hiking',  name: 'טיולים ומסלולים', icon: Footprints },
   { id: 'beach',   name: 'חופים וים',       icon: Waves },
   { id: 'geology', name: 'גיאולוגיה',       icon: Gem },
@@ -37,6 +39,9 @@ const STYLES: { id: string; name: string; icon: LucideIcon }[] = [
   { id: 'family_activities', name: 'פעילויות לילדים', icon: FerrisWheel },
 ];
 
+/** Styles as the server knows them: the merged landscape chip stands for nature + photo. */
+const requestStyles = (chosen: string[]) => [...new Set(chosen.flatMap(s => (s === 'nature' || s === 'photo' ? ['nature', 'photo'] : [s])))];
+
 const STOP_COUNTS = ['3', '5', '7'];
 const STEPS = ['אזור', 'הרכב', 'סגנון', 'פרטים'];
 
@@ -44,16 +49,16 @@ const STEPS = ['אזור', 'הרכב', 'סגנון', 'פרטים'];
 export default function TripPlanner() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { isLoggedIn, isLoading: authLoading } = useAuth();
-  const needsLogin = !authLoading && !isLoggedIn;
   const [step, setStep] = useState(0);
   const [region, setRegion] = useState('');
   const [groupType, setGroupType] = useState('');
   const [styles, setStyles] = useState<string[]>([]);
-  const [startTime, setStartTime] = useState('09:00');
-  const [endTime, setEndTime] = useState('16:00');
+  // Opens on a time that hasn't passed: later today, or tomorrow when it's too late (e.g. 20:09).
+  const [initialSchedule] = useState(() => defaultTripSchedule());
+  const [startTime, setStartTime] = useState(initialSchedule.startTime);
+  const [endTime, setEndTime] = useState(initialSchedule.endTime);
   const [stops, setStops] = useState('5');
-  const [date, setDate] = useState('');
+  const [date, setDate] = useState(initialSchedule.date);
   const [phase, setPhase] = useState<GeneratingPhase | null>(null);
   const [genError, setGenError] = useState<RouteErrorInfo | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -66,10 +71,11 @@ export default function TripPlanner() {
     setStep(draft.step);
     setRegion(draft.region);
     setGroupType(draft.groupType);
-    setStyles(draft.styles);
+    setStyles([...new Set(draft.styles.map(s => (s === 'photo' ? 'nature' : s)))]);
     setStartTime(draft.startTime);
     setEndTime(draft.endTime);
     setStops(draft.stops);
+    if (draft.date) setDate(draft.date);
   }, []);
 
   // Cancel an in-flight request if the user leaves the page.
@@ -114,8 +120,18 @@ export default function TripPlanner() {
 
   const goToLogin = () => {
     // Keep the user's choices so they land back on the last step after login.
-    saveDraft({ step, region, groupType, styles, startTime, endTime, stops });
+    saveDraft({ step, region, groupType, styles, startTime, endTime, stops, date });
     navigate('/Login', { state: { from: location } });
+  };
+
+  const undoSave = async (tripId: string) => {
+    try {
+      await api.trips.delete(tripId);
+      toast.success('המסלול לא נשמר');
+      navigate('/TripPlanner', { replace: true });
+    } catch {
+      toast.error('לא הצלחנו לבטל את השמירה. אפשר למחוק את המסלול מ"הטיולים שלי"');
+    }
   };
 
   const cancelGenerate = () => {
@@ -123,10 +139,6 @@ export default function TripPlanner() {
   };
 
   const handleGenerate = async () => {
-    if (needsLogin) {
-      goToLogin();
-      return;
-    }
     const controller = new AbortController();
     abortRef.current = controller;
     setPhase('planning');
@@ -138,7 +150,7 @@ export default function TripPlanner() {
       const route = await streamGenerateRoute({
         region: selectedRegionName,
         groupType: groupType as AiGroupType,
-        styles,
+        styles: requestStyles(styles),
         startTime,
         endTime,
         maxStops: Number.parseInt(stops, 10) || undefined,
@@ -171,9 +183,15 @@ export default function TripPlanner() {
         })),
       });
 
+      if (route.notice) toast.info(route.notice);
       if (route.source === 'fallback') {
         toast.info('ה-AI לא היה זמין כרגע, אז בנינו מסלול מהמקומות הקרובים והמומלצים באזור');
       }
+      // Saved right away (the trip page needs a stored route); say so, and let the user take it back.
+      toast.success('המסלול נשמר ב"הטיולים שלי"', {
+        duration: 10_000,
+        action: { label: 'בטל שמירה', onClick: () => { void undoSave(saved.id); } },
+      });
       navigate(`/TripDetail?id=${saved.id}`);
     } catch (e) {
       if (isAbortError(e)) return;
@@ -301,7 +319,7 @@ export default function TripPlanner() {
           {step === 0 && (
             <>
               <h2 style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>לאן נוסעים?</h2>
-              <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, textAlign: 'center' }}>בחר את האזור לטיול</p>
+              <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, textAlign: 'center' }}>בחרו את האזור לטיול</p>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 16 }}>
                 {REGIONS.map(r => (
                   <button key={r.id} onClick={() => setRegion(r.id)} style={{
@@ -375,39 +393,33 @@ export default function TripPlanner() {
               <label htmlFor="tp-date" style={{ fontSize: 14, fontWeight: 800, color: '#475569', display: 'block', marginBottom: 8, textAlign: 'right' }}>
                 תאריך הטיול (אופציונלי)
               </label>
-              <input id="tp-date" type="date" value={date} min={todayIso()} onChange={e => setDate(e.target.value)}
-                aria-describedby="tp-date-hint" style={{
+              <DateField id="tp-date" value={date} min={todayIso()} onChange={setDate} placeholder="היום"
+                ariaDescribedBy="tp-date-hint" style={{
                 width: '100%', padding: '14px 16px', border: '2px solid #e2e8f0', boxSizing: 'border-box',
                 borderRadius: 14, fontSize: 15, marginBottom: 6, fontFamily: 'Heebo, sans-serif',
-                textAlign: 'right', outline: 'none', background: '#f8fafc', color: '#334155'
+                background: '#f8fafc', color: '#334155'
               }} />
               <div id="tp-date-hint" style={{ fontSize: 12, color: '#64748b', marginBottom: 24, textAlign: 'right' }}>
-                לפי התאריך נבדוק את התחזית ונתאים את המסלול למזג האוויר. בלי תאריך נבדוק את היום.
+                לפי התאריך נבדוק את התחזית ונתאים את המסלול למזג האוויר. בלי תאריך נתכנן להיום, מהשעה שבחרת או מעכשיו אם היא כבר עברה.
               </div>
 
               <div style={{ fontSize: 14, fontWeight: 800, color: '#475569', display: 'block', marginBottom: 10, textAlign: 'right' }}>
                 שעות הטיול
               </div>
               <div style={{ display: 'flex', gap: 12, marginBottom: 24, alignItems: 'center' }}>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 12, color: '#94a3b8', fontWeight: 600, textAlign: 'center', marginBottom: 4 }}>סיום</div>
-                  <input type="time" value={endTime} onChange={e => setEndTime(e.target.value)} style={{
-                    width: '100%', padding: '12px', border: '2px solid #e2e8f0',
-                    borderRadius: 12, fontSize: 16, fontFamily: 'Heebo, sans-serif',
-                    textAlign: 'center', outline: 'none', background: '#f8fafc', color: '#334155',
-                    cursor: 'pointer',
-                  }} />
-                </div>
-                <div style={{ color: '#94a3b8', fontWeight: 800, paddingTop: 20 }}>—</div>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 12, color: '#94a3b8', fontWeight: 600, textAlign: 'center', marginBottom: 4 }}>התחלה</div>
-                  <input type="time" value={startTime} onChange={e => setStartTime(e.target.value)} style={{
-                    width: '100%', padding: '12px', border: '2px solid #e2e8f0',
-                    borderRadius: 12, fontSize: 16, fontFamily: 'Heebo, sans-serif',
-                    textAlign: 'center', outline: 'none', background: '#f8fafc', color: '#334155',
-                    cursor: 'pointer',
-                  }} />
-                </div>
+                {/* RTL row: start on the right, end on the left */}
+                {([['התחלה', 'tp-start', startTime, setStartTime], ['סיום', 'tp-end', endTime, setEndTime]] as const).map(([label, idPrefix, value, set], i) => (
+                  <React.Fragment key={idPrefix}>
+                    {i === 1 && <div aria-hidden="true" style={{ color: '#94a3b8', fontWeight: 800, paddingTop: 20 }}>—</div>}
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: 12, color: '#94a3b8', fontWeight: 600, textAlign: 'center', marginBottom: 4 }}>{label}</div>
+                      <TimeField label={`שעת ${label}`} idPrefix={idPrefix} value={value} onChange={set} style={{
+                        padding: '10px 12px', border: '2px solid #e2e8f0', borderRadius: 12,
+                        background: '#f8fafc', color: '#334155',
+                      }} />
+                    </div>
+                  </React.Fragment>
+                ))}
               </div>
 
               {/* Location status */}
@@ -496,29 +508,23 @@ export default function TripPlanner() {
             </button>
           ) : (
             <button
-              onClick={needsLogin ? goToLogin : handleGenerate}
-              disabled={phase !== null || authLoading}
+              onClick={handleGenerate}
+              disabled={phase !== null}
               style={{
                 flex: 2, padding: '18px', border: 'none',
                 borderRadius: 16,
-                background: needsLogin ? '#0d9e6e' : '#6ee7b7',
-                color: needsLogin ? '#fff' : '#064e3b', fontSize: 16, fontWeight: 800,
+                background: '#6ee7b7',
+                color: '#064e3b', fontSize: 16, fontWeight: 800,
                 cursor: phase !== null ? 'wait' : 'pointer',
                 fontFamily: 'Heebo, sans-serif',
                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
                 transition: 'all 0.2s ease'
               }}
             >
-              <IconText icon={needsLogin ? KeyRound : Sparkles} size={18} gap={8}>{needsLogin ? 'התחבר כדי לתכנן מסלול' : 'צור מסלול'}</IconText>
+              <IconText icon={Sparkles} size={18} gap={8}>צרו מסלול</IconText>
             </button>
           )}
         </div>
-
-        {needsLogin && step === 3 && (
-          <p style={{ margin: '12px 0 0', fontSize: 13, color: '#64748b', textAlign: 'center', direction: 'rtl' }}>
-            הבחירות שלך יישמרו ותחזור לכאן אחרי ההתחברות
-          </p>
-        )}
 
         {genError && (
           <div role="alert" style={{ margin: '12px 0', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 12, padding: '12px 16px', color: '#dc2626', fontSize: 13, fontWeight: 600, textAlign: 'center', direction: 'rtl' }}>

@@ -38,7 +38,13 @@ export interface UpdateProfileInput {
 // BUG FIX: COALESCE(xp, xp_points, 0) throws if the `xp` column doesn't yet
 // exist (pre-migration). We alias xp_points as the canonical XP source and also
 // select xp when available so post-migration both columns are populated.
-const XP_EXPR = `COALESCE(xp_points, 0)`;
+const XP_EXPR = `COALESCE(u.xp_points, 0)`;
+
+// The stored *_count columns drift (not every write path bumps them), so the
+// profile counts the rows themselves.
+const LIVE_COUNTS = `(SELECT COUNT(*)::int FROM routes r WHERE r.user_id = u.id) AS trips_count,
+            (SELECT COUNT(*)::int FROM reviews rv WHERE rv.user_id = u.id) AS reviews_count,
+            (SELECT COUNT(*)::int FROM community_reports cr WHERE cr.user_id = u.id) AS reports_count`;
 
 function rowToProfile(row: Record<string, unknown>): PublicProfile {
   const xp = Number.parseInt(row.xp as string, 10) || (row.xp_points as number) || 0;
@@ -66,12 +72,12 @@ function rowToProfile(row: Record<string, unknown>): PublicProfile {
 
 export async function getProfile(userId: number): Promise<PublicProfile | null> {
   const { rows } = await rawDb.query(
-    `SELECT id, username, full_name, bio, avatar_url, cover_image,
-            favorite_regions, instagram, website,
-            ${XP_EXPR} AS xp, xp_points,
-            level, is_admin, reports_count, reviews_count, trips_count, created_at
-     FROM   users
-     WHERE  id = $1`,
+    `SELECT u.id, u.username, u.full_name, u.bio, u.avatar_url, u.cover_image,
+            u.favorite_regions, u.instagram, u.website,
+            ${XP_EXPR} AS xp, u.xp_points,
+            u.level, u.is_admin, ${LIVE_COUNTS}, u.created_at
+     FROM   users u
+     WHERE  u.id = $1`,
     [userId]
   );
   return rows.length ? rowToProfile(rows[0]) : null;
@@ -114,13 +120,12 @@ export async function updateProfile(
     `UPDATE users
      SET    ${fields.join(", ")}
      WHERE  id = $${params.length}
-     RETURNING id, username, full_name, bio, avatar_url, cover_image,
-               favorite_regions, instagram, website,
-               ${XP_EXPR} AS xp, xp_points,
-               level, is_admin, reports_count, reviews_count, trips_count, created_at`,
+     RETURNING id`,
     params
   );
 
   if (!rows.length) throw new Error("User not found");
-  return rowToProfile(rows[0]);
+  const profile = await getProfile(userId);
+  if (!profile) throw new Error("User not found");
+  return profile;
 }

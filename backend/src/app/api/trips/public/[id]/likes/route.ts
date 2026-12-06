@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 // src/app/api/trips/public/[id]/likes/route.ts
 // POST /trips/public/:id/likes — toggle like (authenticated)
 // GET  /trips/public/:id/likes — get like status
@@ -35,7 +36,9 @@ export async function POST(req: NextRequest, { params }: Params) {
 
     const result = await toggleRouteLike(routeId, auth.id);
     return NextResponse.json(successResponse(result));
-  } catch (err) {
+  } catch (err: any) {
+    if (err?.code === "SELF_LIKE") return NextResponse.json(errorResponse(err.message, "SELF_LIKE"), { status: 403 });
+    if (err?.code === "NOT_FOUND") return NextResponse.json(errorResponse("Route not found", "NOT_FOUND"), { status: 404 });
     console.error("[POST /trips/public/:id/likes]", err);
     return NextResponse.json(errorResponse("Failed", "DB_ERROR"), { status: 500 });
   }

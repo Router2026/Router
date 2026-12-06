@@ -1,7 +1,11 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, act } from '@testing-library/react'
 import React from 'react'
 import { TripBucketProvider, useTripBucket } from './TripBucketContext'
+
+// null = no AuthProvider above the bucket (the other tests); an object = signed in or a guest.
+let authValue: { isLoggedIn: boolean } | null = null
+vi.mock('./AuthContext', () => ({ useOptionalAuth: () => authValue }))
 import type { POI } from '../api'
 
 const makePoi = (id: string): POI => ({
@@ -33,6 +37,26 @@ function wrap(fn: (ctx: ReturnType<typeof useTripBucket>) => void) {
 }
 
 describe('TripBucketContext', () => {
+  afterEach(() => { authValue = null })
+
+  it('ignores addPoi for a guest', () => {
+    authValue = { isLoggedIn: false }
+    let captured: ReturnType<typeof useTripBucket>
+    const { getByTestId } = wrap(ctx => { captured = ctx })
+
+    act(() => { captured.addPoi(makePoi('1')) })
+    expect(getByTestId('count').textContent).toBe('0')
+  })
+
+  it('adds for a signed-in user', () => {
+    authValue = { isLoggedIn: true }
+    let captured: ReturnType<typeof useTripBucket>
+    const { getByTestId } = wrap(ctx => { captured = ctx })
+
+    act(() => { captured.addPoi(makePoi('1')) })
+    expect(getByTestId('count').textContent).toBe('1')
+  })
+
   it('starts with 0 items and closed sheet', () => {
     const { getByTestId } = wrap(() => {})
     expect(getByTestId('count').textContent).toBe('0')

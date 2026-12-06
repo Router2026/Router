@@ -4,11 +4,175 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/api/:path*",
-      "destination": "${BACKEND_URL}/api/:path*"
+      "source": "/Login",
+      "destination": "/index.html"
     },
     {
-      "source": "/(.*)",
+      "source": "/Register",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/VerifyEmail",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/ForgotPassword",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/ResetPassword",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/auth/callback",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/ContributePOI",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/terms",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/disclaimer",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/trips",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/trips/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/invite/:token",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/join/:token",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/plans/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/plans",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/profile/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/my-places",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/my-places/:id/edit",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/Home",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/Explore",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/MapView",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/POIDetail",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/Reports",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/Leaderboard",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/CommunityVideos",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/TripPlanner",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/TripDetail",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/TripLive",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/TripRecap",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/Profile",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/AddReport",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/AddReview",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/UploadVideo",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/MyTrips",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/RouteGenerator",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/Admin",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/Admin/places",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/Admin/google",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/AgentPlanner",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/favorites",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/profile/edit",
       "destination": "/index.html"
     }
   ]

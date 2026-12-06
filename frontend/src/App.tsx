@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, lazy, Suspense } from 'react';
+import React, { useEffect, useLayoutEffect, useState, lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useNavigationType } from 'react-router-dom';
 
 // We manage scroll restoration manually so Chrome doesn't override it on back navigation.
@@ -22,6 +22,7 @@ import Login from './pages/Login';
 const Explore         = lazy(() => import('./pages/Explore'));
 const MapView         = lazy(() => import('./pages/MapView'));
 const TripPlanner     = lazy(() => import('./pages/TripPlanner'));
+const PLANNER_LOGIN_REASON = 'כדי לתכנן מסלול עם AI צריך להתחבר. אחרי ההתחברות נחזיר אותך לתכנון.';
 const POIDetail       = lazy(() => import('./pages/POIDetail'));
 const TripDetail      = lazy(() => import('./pages/TripDetail'));
 const TripLive        = lazy(() => import('./pages/TripLive'));
@@ -56,6 +57,7 @@ const ProfileEdit     = lazy(() => import('./pages/ProfileEdit'));
 const MyPlaces        = lazy(() => import('./pages/MyPlaces'));
 const EditMyPlace     = lazy(() => import('./pages/EditMyPlace'));
 const AuthCallback    = lazy(() => import('./pages/AuthCallback'));
+const NotFound        = lazy(() => import('./pages/NotFound'));
 const TermsOfService  = lazy(() => import('./pages/TermsOfService'));
 const PrivacyPolicy   = lazy(() => import('./pages/PrivacyPolicy'));
 const LegalDisclaimer = lazy(() => import('./pages/LegalDisclaimer'));
@@ -77,6 +79,7 @@ import GuestBanner from './components/GuestBanner';
 import OnboardingTour, { useShouldShowTour } from './components/OnboardingTour';
 import InstallPrompt from './components/InstallPrompt';
 import { setAuthToken } from './api';
+import { syncAccountUiState } from './utils/uiState';
 import './index.css';
 
 function TokenSync() {
@@ -94,7 +97,11 @@ const Wrap = ({ name, children }: Readonly<{ name: string; children: React.React
  * allowGuest=true  → guests can see it (read-only browse)
  * allowGuest=false → must be a real registered user
  */
-function RequireAuth({ children, allowGuest = false }: Readonly<{ children: React.ReactNode; allowGuest?: boolean }>) {
+function RequireAuth({ children, allowGuest = false, reason }: Readonly<{
+  children: React.ReactNode; allowGuest?: boolean;
+  /** Shown on the sign-in screen instead of the generic "this page needs sign-in". */
+  reason?: string;
+}>) {
   const { user, isLoading, isGuest } = useAuth();
   const location = useLocation();
 
@@ -107,10 +114,10 @@ function RequireAuth({ children, allowGuest = false }: Readonly<{ children: Reac
   }
 
   // Not authenticated at all → send to login
-  if (!user && !isGuest) return <Navigate to="/Login" state={{ from: location }} replace />;
+  if (!user && !isGuest) return <Navigate to="/Login" state={{ from: location, reason }} replace />;
 
   // Guest trying to access a registered-only page → send to login
-  if (isGuest && !allowGuest) return <Navigate to="/Login" state={{ from: location }} replace />;
+  if (isGuest && !allowGuest) return <Navigate to="/Login" state={{ from: location, reason }} replace />;
 
   return <>{children}</>;
 }
@@ -118,14 +125,24 @@ function RequireAuth({ children, allowGuest = false }: Readonly<{ children: Reac
 /** Inner app rendered inside Router so GuestBanner can use useNavigate */
 function AppRoutes() {
   const { user, isGuest } = useAuth();
-  const { show: showTour, markDone } = useShouldShowTour();
+  const accountId = user && !isGuest ? String(user.id) : null;
+  // Which one-time screens this account already saw (tour, install prompt); guests: device only.
+  const [uiStateFor, setUiStateFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!accountId) return;
+    let live = true;
+    syncAccountUiState().catch(() => { /* fall back to this device's answers */ }).finally(() => { if (live) setUiStateFor(accountId); });
+    return () => { live = false; };
+  }, [accountId]);
+  const uiReady = !accountId || uiStateFor === accountId;
+  const { show: showTour, markDone } = useShouldShowTour(uiReady);
 
   return (
     <>
       <ScrollToTop />
       <TokenSync />
       <GuestBanner />
-      <InstallPrompt />
+      <InstallPrompt ready={uiReady} blocked={showTour} />
       {(!!user || isGuest) && showTour && <OnboardingTour onComplete={markDone} />}
 
       <Suspense fallback={<PageLoader />}>
@@ -167,7 +184,7 @@ function AppRoutes() {
 
         {/* ── Registered users only ────────────────────────── */}
         {/* Public: anyone can explore the planner; the page asks for sign-in before generating. */}
-        <Route path="/TripPlanner" element={<Wrap name="TripPlanner"><TripPlanner /></Wrap>} />
+        <Route path="/TripPlanner" element={<RequireAuth reason={PLANNER_LOGIN_REASON}><Wrap name="TripPlanner"><TripPlanner /></Wrap></RequireAuth>} />
         <Route path="/TripDetail" element={<RequireAuth><Wrap name="TripDetail"><TripDetail /></Wrap></RequireAuth>} />
         <Route path="/TripLive" element={<RequireAuth><Wrap name="TripLive"><TripLive /></Wrap></RequireAuth>} />
         <Route path="/TripRecap" element={<RequireAuth><Wrap name="TripRecap"><TripRecap /></Wrap></RequireAuth>} />
@@ -184,6 +201,9 @@ function AppRoutes() {
         <Route path="/AgentPlanner" element={<RequireAuth><Wrap name="AgentPlanner"><AgentPlanner /></Wrap></RequireAuth>} />
         <Route path="/favorites" element={<RequireAuth><Wrap name="Favorites"><Favorites /></Wrap></RequireAuth>} />
         <Route path="/profile/edit" element={<RequireAuth><Wrap name="ProfileEdit"><ProfileEdit /></Wrap></RequireAuth>} />
+
+        {/* Unknown paths: a 404 page with the nav (Vercel also answers 404, see vercel.json) */}
+        <Route path="*" element={<Wrap name="NotFound"><NotFound /></Wrap>} />
       </Routes>
       </Suspense>
     </>

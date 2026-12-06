@@ -75,6 +75,8 @@ export function buildSummaryPrompt(query: string, intent: TripIntent, plan: DayP
     "- Use ONLY the facts below. Do not invent history, scenery, facilities, prices, opening hours or distances.",
     "  If 'about' is null, describe the place only by its category, region and attributes.",
     "- title: catchy, max 8 words. overview: 2 sentences on the day's flow.",
+    "- Stops are listed in visiting order. When the title or overview names places, keep that order:",
+    `  the day starts at "${sanitizeForPrompt(plan.stops[0]?.place.name ?? "", 80)}" and ends at "${sanitizeForPrompt(plan.stops.at(-1)?.place.name ?? "", 80)}".`,
     "- Voice: speak to the user directly, first person, active voice, natural spoken Hebrew.",
     '  Open the overview with "תכננתי לך יום ש" and continue with real place names, e.g. the pattern',
     '  "נתחיל ב<place> ונסיים ב<place>" with <place> replaced by a name. Never output "..." or "<>".',
@@ -130,6 +132,20 @@ export function withoutMissingInfo(text: string): string {
   return /[.!?]$/.test(cleaned) ? cleaned : `${cleaned}.`;
 }
 
+/**
+ * "מהר בנטל עד בריכת המשושים" for a day that starts at בריכת המשושים: the model sometimes names the
+ * ends the wrong way round, and the title no longer matches the stops (QA bug 12). When both the
+ * first and the last stop appear, last before first, swap them.
+ */
+export function withStopOrder(text: string, first: string, last: string): string {
+  if (!first || !last || first === last || first.includes(last) || last.includes(first)) return text;
+  const i = text.indexOf(first);
+  const j = text.indexOf(last);
+  if (i < 0 || j < 0 || j > i) return text;
+  const mark = "\u0000";
+  return text.split(first).join(mark).split(last).join(first).split(mark).join(last);
+}
+
 /** "נתחיל ב...עין מירב" → "נתחיל בעין מירב": the model sometimes copies the template's ellipsis. */
 export function withoutPlaceholderDots(text: string): string {
   return text.replace(/(\S)(?:\.{3}|…)(?=\S)/g, "$1");
@@ -161,9 +177,11 @@ export async function runSummaryAgent(query: string, intent: TripIntent, plan: D
     if (tip) tips[t.id] = tip;
   }
 
+  const first = plan.stops[0]?.place.name ?? "";
+  const last = plan.stops.at(-1)?.place.name ?? "";
   return {
-    title: sanitizeForPrompt(out.title, 100),
-    overview: withoutPlaceholderDots(sanitizeForPrompt(out.overview, 500)),
+    title: withStopOrder(sanitizeForPrompt(out.title, 100), first, last),
+    overview: withStopOrder(withoutPlaceholderDots(sanitizeForPrompt(out.overview, 500)), first, last),
     whyThisRoute: withoutPlaceholderDots(sanitizeForPrompt(out.why_this_route, 400)),
     tips,
     conditionsNote: out.conditions_note ? sanitizeForPrompt(out.conditions_note, 300) : null,

@@ -17,6 +17,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { type POI, type Region } from '../api';
+import { escapeHtml } from '../utils/helper';
 import { useRegions, useLocationsByRegion } from '../hooks/useLocations';
 import { useTripBucket } from '../context/TripBucketContext';
 import TripBucketFab from '../components/TripBucketFab';
@@ -25,6 +26,8 @@ import TripBucketSheet from '../components/TripBucketSheet';
 import AssistantLauncher from '../components/assistant/AssistantLauncher';
 import RouteLayer from '../components/RouteLayer';
 import { useAuth } from '../context/AuthContext';
+import { useGuestLock } from '../components/LockedFeature';
+import { Lock } from 'lucide-react';
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
@@ -85,7 +88,7 @@ function makePhotoIcon(poi: POI, size = 52): L.DivIcon {
     const border = CAT_COLOR[poi.category] || '#0d9e6e';
     return _cacheSet(key, L.divIcon({
       html: `<div style="position:relative;width:${size}px;height:${size}px;border-radius:12px;overflow:hidden;border:3px solid ${border};box-shadow:0 3px 12px rgba(0,0,0,0.35);cursor:pointer;background:#e2e8f0;">
-        <img src="${poi.main_image}" style="width:100%;height:100%;object-fit:cover;"
+        <img src="${escapeHtml(poi.main_image)}" alt="" style="width:100%;height:100%;object-fit:cover;"
           onerror="this.style.display='none';this.parentElement.querySelector('.fb').style.display='flex'"/>
         <div class="fb" style="display:none;width:100%;height:100%;background:${border};align-items:center;justify-content:center;font-size:22px;position:absolute;top:0;left:0;">
           ${CAT_EMOJI[poi.category] || '📍'}
@@ -315,6 +318,7 @@ export default function MapView() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { addPoi, removePoi, hasPoi } = useTripBucket();
   const { user } = useAuth();
+  const bucketLock = useGuestLock('הוספה לסל המסלול');
   const isAdmin = !!user && !('isGuest' in user && user.isGuest) && !!(user as { is_admin?: boolean }).is_admin;
 
   const urlRegion = searchParams.get('region') || '';
@@ -325,6 +329,7 @@ export default function MapView() {
   const [selectedRegion, setSelectedRegion] = useState<Region | null>(null);
   const [panTarget, setPanTarget] = useState<ViewTarget | null>(null);
   const [selectedPOI, setSelectedPOI] = useState<POI | null>(null);
+  const [failedImage, setFailedImage] = useState<string | null>(null);
   const [mapZoom, setMapZoom] = useState(urlZoom || 7);
   const [filterOpen, setFilterOpen] = useState(false);
   const [selCats, setSelCats] = useState<string[]>([]);
@@ -423,8 +428,8 @@ export default function MapView() {
           </>
         ) : !isError && (
           <div style={{ width: '100%', textAlign: 'center' }}>
-            <div style={{ fontSize: 16, fontWeight: 800, color: '#1a2e2a' }}>בחר אזור לצפייה באתרים</div>
-            <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>לחץ על אזור במפה או בתפריט התחתון</div>
+            <div style={{ fontSize: 16, fontWeight: 800, color: '#1a2e2a' }}>בחרו אזור לצפייה באתרים</div>
+            <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>לחצו על אזור במפה או בתפריט התחתון</div>
           </div>
         )}
       </div>
@@ -483,7 +488,7 @@ export default function MapView() {
             <button onClick={() => setSelectedPOI(null)} style={{ position: 'absolute', top: 10, right: 10, zIndex: 10, background: 'rgba(0,0,0,0.4)', border: 'none', borderRadius: '50%', width: 30, height: 30, cursor: 'pointer', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
             </button>
-            <button onClick={e => { e.stopPropagation(); if (inBucket) { removePoi(selectedPOI.id); } else { addPoi(selectedPOI); } }}
+            <button onClick={e => { e.stopPropagation(); bucketLock.guardAction(() => { if (inBucket) { removePoi(selectedPOI.id); } else { addPoi(selectedPOI); } }); }}
               style={{ position: 'absolute', top: 10, left: 10, zIndex: 10, background: inBucket ? '#0d9e6e' : 'rgba(255,255,255,0.9)', border: 'none', borderRadius: '50%', width: 34, height: 34, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: inBucket ? '0 2px 8px rgba(13,158,110,0.4)' : '0 2px 8px rgba(0,0,0,0.1)', transition: 'all 0.18s ease' }}>
               {inBucket
                 ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
@@ -495,8 +500,9 @@ export default function MapView() {
                 <img src={selectedPOI.main_image} alt={selectedPOI.name}
                   loading="lazy" decoding="async"
                   style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                  onError={e => { e.currentTarget.style.display = 'none'; e.currentTarget.onerror = null; }} />
-                {selectedPOI.photo_credit && (
+                  onError={e => { e.currentTarget.style.display = 'none'; e.currentTarget.onerror = null; setFailedImage(selectedPOI.main_image ?? null); }} />
+                {/* No credit over an empty box when the photo failed. */}
+                {selectedPOI.photo_credit && failedImage !== selectedPOI.main_image && (
                   <div style={{ position: 'absolute', bottom: 8, left: 8, background: 'rgba(255,255,255,0.92)', borderRadius: 5, padding: '2px 7px', fontSize: 10, fontWeight: 600, color: '#374151', fontFamily: 'Heebo, sans-serif', direction: 'rtl', pointerEvents: 'none', boxShadow: '0 1px 4px rgba(0,0,0,0.15)', lineHeight: 1.4 }}>
                     צילום: {selectedPOI.photo_credit}
                   </div>
@@ -517,9 +523,9 @@ export default function MapView() {
                   ניווט
                 </a>
               </div>
-              <button onClick={e => { e.stopPropagation(); if (inBucket) { removePoi(selectedPOI.id); } else { addPoi(selectedPOI); } }}
+              <button onClick={e => { e.stopPropagation(); bucketLock.guardAction(() => { if (inBucket) { removePoi(selectedPOI.id); } else { addPoi(selectedPOI); } }); }}
                 style={{ width: '100%', padding: '10px', border: `2px solid ${inBucket ? '#0d9e6e' : '#f1f5f9'}`, borderRadius: 12, background: inBucket ? '#f0fdf8' : '#f8fafc', color: inBucket ? '#0d9e6e' : '#64748b', fontSize: 13, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, transition: 'all 0.15s' }}>
-                {inBucket ? <>✓ נוסף לסל המסלול</> : <>+ הוספה מהירה למסלול</>}
+                {inBucket ? <>✓ נוסף לסל המסלול</> : bucketLock.isGuest ? <><Lock size={13} aria-hidden="true" /> הוספה לסל — דרוש חשבון</> : <>+ הוספה מהירה למסלול</>}
               </button>
             </div>
           </div>
@@ -545,6 +551,7 @@ export default function MapView() {
         </div>
       </div>
 
+      {bucketLock.PromptComponent}
       <TripBucketFab />
       <TripBucketSheet />
       <AssistantLauncher />

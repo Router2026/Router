@@ -250,9 +250,27 @@ function buildExploreUrl(search: string) {
 }
 
 // ── Main component ───────────────────────────────────────────────────────────
+/** Corner badge on a home card that needs an account. */
+function LockBadge() {
+  return (
+    <span aria-hidden="true" style={{
+      position: 'absolute', top: 10, left: 10, display: 'inline-flex', alignItems: 'center', gap: 4,
+      background: '#f1f5f9', color: '#475569', borderRadius: 999, padding: '3px 8px', fontSize: 11, fontWeight: 700,
+    }}>
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
+      התחברות
+    </span>
+  );
+}
+
 export default function Home() {
   const navigate = useNavigate();
   const { isLoggedIn } = useAuth();
+  /** Members-only card: guests go to sign-in with the reason, and come back to the page after. */
+  const openMembersOnly = (path: string, reason: string) => {
+    if (isLoggedIn) navigate(path);
+    else navigate('/Login', { state: { from: { pathname: path }, reason } });
+  };
 
   const [search, setSearch] = useState('');
 
@@ -296,14 +314,14 @@ export default function Home() {
               style={{ width: 44, height: 44, borderRadius: '50%', flexShrink: 0, border: '2px solid rgba(255,255,255,0.85)', boxShadow: '0 4px 14px rgba(0,0,0,0.2)' }} />
             <h1 style={{ margin: 0, fontSize: 28, fontWeight: 800, color: '#fff', lineHeight: 1.2, letterSpacing: '-0.01em' }}>Router</h1>
           </div>
-          <div style={{ fontSize: 16, color: 'rgba(255,255,255,0.9)', marginBottom: 28 }}>גלה מסלולים ייחודיים בטבע ישראל</div>
+          <div style={{ fontSize: 16, color: 'rgba(255,255,255,0.9)', marginBottom: 28 }}>גלו מסלולים ייחודיים בטבע ישראל</div>
           <div style={{ background: '#fff', borderRadius: R_CARD, padding: '10px 10px 10px 16px', display: 'flex', alignItems: 'center', gap: 10, boxShadow: '0 8px 32px rgba(0,0,0,0.15)' }}>
             <input value={search} onChange={e => setSearch(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') handleSearchNavigate(); }}
-              placeholder="חפש מסלול, אתר, אזור..."
+              placeholder="חפשו מסלול, אתר, אזור..."
               style={{ flex: 1, border: 'none', outline: 'none', fontSize: 15, fontFamily: 'Heebo, sans-serif', color: TEXT, background: 'transparent', textAlign: 'right', paddingRight: 6 }} />
             <button onClick={handleSearchNavigate}
-              style={{ background: PRIMARY, border: 'none', borderRadius: 10, padding: '8px 16px', cursor: 'pointer', color: '#fff', fontWeight: 700, fontSize: 14, fontFamily: 'Heebo, sans-serif' }}>חפש</button>
+              style={{ background: PRIMARY, border: 'none', borderRadius: 10, padding: '8px 16px', cursor: 'pointer', color: '#fff', fontWeight: 700, fontSize: 14, fontFamily: 'Heebo, sans-serif' }}>חפשו</button>
           </div>
         </div>
       </div>
@@ -312,8 +330,10 @@ export default function Home() {
 
         {/* ── Main Action Cards ── */}
         <div data-tour="home-plan" style={{ padding: '0 16px', marginTop: -30, position: 'relative', zIndex: 10, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 28 }}>
-          {/* Open to everyone: guests can explore the planner; generating requires sign-in (handled on the page). */}
-          <button onClick={() => navigate('/TripPlanner')} aria-label="תכנון מסלול AI" {...lift} style={mainCard}>
+          {/* Members only, like the other planners: guests go to sign-in and come back here. */}
+          <button onClick={() => openMembersOnly('/TripPlanner', 'כדי לתכנן מסלול עם AI צריך להתחבר. אחרי ההתחברות נחזיר אותך לתכנון.')}
+            aria-label={isLoggedIn ? 'תכנון מסלול AI' : 'תכנון מסלול AI (דורש התחברות)'} {...lift} style={{ ...mainCard, position: 'relative' }}>
+            {!isLoggedIn && <LockBadge />}
             <IconTile Icon={Route} color="#fff" bg={PRIMARY} />
             <div style={{ textAlign: 'right', width: '100%', marginTop: 'auto' }}>
               <div style={{ fontSize: 16, fontWeight: 800, color: '#1e293b', marginBottom: 2 }}>תכנון מסלול</div>
@@ -325,11 +345,13 @@ export default function Home() {
             <IconTile Icon={MapPin} color="#fff" bg="#4f46e5" />
             <div style={{ textAlign: 'right', width: '100%', marginTop: 'auto' }}>
               <div style={{ fontSize: 16, fontWeight: 800, color: '#1e293b', marginBottom: 2 }}>גילוי אתרים</div>
-              <div style={{ fontSize: 13, color: MUTED }}>גלה מקומות חדשים</div>
+              <div style={{ fontSize: 13, color: MUTED }}>גלו מקומות חדשים</div>
             </div>
           </button>
 
-          <button onClick={() => navigate('/RouteGenerator')} {...lift} style={mainCard}>
+          <button onClick={() => openMembersOnly('/RouteGenerator', 'כדי לבנות מסלול עצמאי צריך להתחבר. אחרי ההתחברות נחזיר אותך לבונה המסלולים.')}
+            aria-label={isLoggedIn ? undefined : 'מסלול עצמאי (דורש התחברות)'} {...lift} style={{ ...mainCard, position: 'relative' }}>
+            {!isLoggedIn && <LockBadge />}
             <IconTile Icon={MapIcon} color="#fff" bg="#0ea5e9" />
             <div style={{ textAlign: 'right', width: '100%', marginTop: 'auto' }}>
               <div style={{ fontSize: 16, fontWeight: 800, color: '#1e293b', marginBottom: 2 }}>מסלול עצמאי</div>
@@ -337,7 +359,9 @@ export default function Home() {
             </div>
           </button>
 
-          <button onClick={() => navigate(isLoggedIn ? '/plans' : '/Login')} {...lift} style={mainCard}>
+          <button onClick={() => openMembersOnly('/plans', 'כדי לתכנן טיול עם חברים צריך להתחבר. אחרי ההתחברות נחזיר אותך לתכנון הקבוצתי.')}
+            aria-label={isLoggedIn ? undefined : 'תכנון קבוצתי (דורש התחברות)'} {...lift} style={{ ...mainCard, position: 'relative' }}>
+            {!isLoggedIn && <LockBadge />}
             <IconTile Icon={Users} color="#fff" bg="#7c3aed" />
             <div style={{ textAlign: 'right', width: '100%', marginTop: 'auto' }}>
               <div style={{ fontSize: 16, fontWeight: 800, color: '#1e293b', marginBottom: 2 }}>תכנון קבוצתי</div>
@@ -393,10 +417,10 @@ export default function Home() {
             </HScrollRow>
           )}
           {!nearbyLoading && nearby.length === 0 && locationError && (
-            <EmptyNote Icon={MapPin} title="גלה אתרים קרובים אליך" text="אפשר גישה למיקום כדי לראות מה קרוב אליך" />
+            <EmptyNote Icon={MapPin} title="גלו אתרים קרובים אליך" text="אפשרו גישה למיקום כדי לראות מה קרוב אליך" />
           )}
           {!nearbyLoading && nearby.length === 0 && !locationError && (
-            <EmptyNote Icon={Telescope} title="לא נמצאו מקומות קרובים" text="נסה להרחיב את טווח החיפוש או לגלות אתרים נוספים">
+            <EmptyNote Icon={Telescope} title="לא נמצאו מקומות קרובים" text="נסו להרחיב את טווח החיפוש או לגלות אתרים נוספים">
               <button
                 onClick={() => navigate('/Explore')}
                 style={{

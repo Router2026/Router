@@ -85,7 +85,7 @@ export default function StartPoint({ start, label, geoLoading, geoError, onLocat
             placeholder="יישוב, כתובת או קישור מגוגל מפות" aria-label="חיפוש נקודת יציאה" enterKeyHint="search"
             style={{ flex: 1, minWidth: 0, border: 'none', background: 'transparent', outline: 'none', padding: '10px 0', fontSize: 14, fontFamily: 'Heebo, sans-serif', color: C.ink }} />
           {query && !searching && (
-            <button type="submit" style={{ border: 'none', background: 'none', color: C.accent, fontSize: 13, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', padding: 0 }}>חפש</button>
+            <button type="submit" style={{ border: 'none', background: 'none', color: C.accent, fontSize: 13, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', padding: 0 }}>חפשו</button>
           )}
         </div>
         <button type="button" onClick={onLocate} disabled={geoLoading} title="המיקום הנוכחי שלי"

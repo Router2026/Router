@@ -5,7 +5,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest } from "@/lib/auth/tokens";
 import { successResponse, errorResponse } from "@/lib/api/response";
-import { setRouteRating, getRouteRatingStatus } from "@/lib/public-trips/route-social-service";
+import { setRouteRating, getRouteRatingStatus, deleteRouteRating } from "@/lib/public-trips/route-social-service";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -43,6 +43,23 @@ export async function POST(req: NextRequest, { params }: Params) {
     return NextResponse.json(successResponse(result));
   } catch (err) {
     console.error("[POST /trips/public/:id/rating]", err);
+    return NextResponse.json(errorResponse("Failed", "DB_ERROR"), { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest, { params }: Params) {
+  try {
+    const auth = await getUserFromRequest(req);
+    if (!auth) return NextResponse.json(errorResponse("Unauthorized", "AUTH_ERROR"), { status: 401 });
+
+    const { id } = await params;
+    const routeId = Number.parseInt(id, 10);
+    if (Number.isNaN(routeId)) return NextResponse.json(errorResponse("Invalid id", "VALIDATION_ERROR"), { status: 400 });
+
+    const result = await deleteRouteRating(routeId, auth.id);
+    return NextResponse.json(successResponse(result));
+  } catch (err) {
+    console.error("[DELETE /trips/public/:id/rating]", err);
     return NextResponse.json(errorResponse("Failed", "DB_ERROR"), { status: 500 });
   }
 }

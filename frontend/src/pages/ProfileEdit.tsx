@@ -108,7 +108,7 @@ export default function ProfileEdit() {
       logout();
       navigate('/', { replace: true });
     } catch {
-      setError('מחיקת החשבון נכשלה, נסה שנית');
+      setError('מחיקת החשבון נכשלה, נסו שנית');
       setDeleting(false);
     }
   };
@@ -124,7 +124,7 @@ export default function ProfileEdit() {
       setSaved(true);
       setTimeout(() => { setSaved(false); navigate('/Profile'); }, 1500);
     } catch (err: any) {
-      setError(err?.code === 'USERNAME_TAKEN' ? 'שם המשתמש כבר תפוס' : 'שמירה נכשלה, נסה שנית');
+      setError(err?.code === 'USERNAME_TAKEN' ? 'שם המשתמש כבר תפוס' : 'שמירה נכשלה, נסו שנית');
     } finally {
       setSaving(false);
     }
@@ -196,7 +196,7 @@ export default function ProfileEdit() {
         {/* Favorite regions */}
         <div style={cardStyle}>
           <div style={{ fontSize: 16, fontWeight: 800, color: '#1a2e2a', marginBottom: 4 }}>אזורים מועדפים</div>
-          <div style={{ fontSize: 13, color: '#94a3b8', marginBottom: 14 }}>בחר עד 5 אזורים</div>
+          <div style={{ fontSize: 13, color: '#94a3b8', marginBottom: 14 }}>בחרו עד 5 אזורים</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             {REGIONS.map(r => {
               const active = form.favorite_regions.includes(r);

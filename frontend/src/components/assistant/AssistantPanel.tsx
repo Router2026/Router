@@ -201,7 +201,7 @@ export default function AssistantPanel() {
                 {m.kind === 'error' && m.retryText && (
                   <button onClick={() => submit(m.retryText!)} disabled={isSending}
                     style={{ marginInlineStart: 8, border: 'none', background: 'none', color: '#b91c1c', textDecoration: 'underline', cursor: 'pointer', fontWeight: 700, fontFamily: 'inherit', fontSize: 13 }}>
-                    נסה שוב
+                    נסו שוב
                   </button>
                 )}
               </div>

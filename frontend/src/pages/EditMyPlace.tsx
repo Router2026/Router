@@ -157,7 +157,7 @@ export default function EditMyPlace() {
       );
       setPhotos(prev => [...prev, ...urls]);
     } catch {
-      setError('שגיאה בהעלאת התמונה, נסה שוב');
+      setError('שגיאה בהעלאת התמונה, נסו שוב');
     } finally {
       setUploadingPhoto(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -199,7 +199,7 @@ export default function EditMyPlace() {
       setSuccess(true);
       setTimeout(() => navigate('/my-places'), 1200);
     } catch (err) {
-      setError((err as Error)?.message || 'שגיאה בשמירה, נסה שוב');
+      setError((err as Error)?.message || 'שגיאה בשמירה, נסו שוב');
     } finally {
       setSaving(false);
     }
@@ -212,7 +212,7 @@ export default function EditMyPlace() {
       <div style={centered}>
         <div style={{ fontSize: 48, marginBottom: 12 }}><Glyph e="🔒" /></div>
         <div style={{ fontSize: 18, fontWeight: 800, color: '#1a2e2a', marginBottom: 16 }}>יש להתחבר תחילה</div>
-        <button onClick={() => navigate('/Login')} style={primaryBtn}>התחבר</button>
+        <button onClick={() => navigate('/Login')} style={primaryBtn}>התחברו</button>
       </div>
     );
   }

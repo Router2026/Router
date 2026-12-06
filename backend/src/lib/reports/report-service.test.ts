@@ -5,7 +5,7 @@ vi.mock('@/lib/db/raw-client', () => ({
 }))
 
 import { rawDb } from '@/lib/db/raw-client'
-import { getReports, createReport, upvoteReport } from './report-service'
+import { getReports, createReport, upvoteReport, deleteReport } from './report-service'
 
 const mockDb = rawDb as unknown as { query: ReturnType<typeof vi.fn> }
 
@@ -83,5 +83,17 @@ describe('upvoteReport', () => {
     mockDb.query.mockResolvedValue({ rows: [] })
     const result = await upvoteReport(999, 1)
     expect(result).toBeNull()
+  })
+})
+describe('deleteReport', () => {
+  it('lets the reporter delete their report', async () => {
+    mockDb.query.mockResolvedValueOnce({ rows: [{ user_id: 5 }] }).mockResolvedValue({ rows: [] })
+    expect(await deleteReport(3, 5, false)).toBe(true)
+    expect(mockDb.query.mock.calls[0][1]).toEqual([3, 5])
+  })
+
+  it('returns false for someone else\'s report', async () => {
+    mockDb.query.mockResolvedValueOnce({ rows: [] })
+    expect(await deleteReport(3, 6, false)).toBe(false)
   })
 })

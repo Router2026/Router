@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { POI } from '../api';
-import { buildSchedule, estimateDriveMinutes, fromMinutes, googleMapsRouteUrl, type PlanMeta } from './routeSchedule';
+import { buildSchedule, estimateDriveMinutes, fromMinutes, googleMapsRouteUrl, routeDistanceKm, type PlanMeta } from './routeSchedule';
 
 const poi = (id: string, lat: number, lng: number, duration = 60): POI => ({
   id, name: `p${id}`, description: '', category: 'נחל', region: 'גליל עליון', latitude: lat, longitude: lng,
@@ -51,6 +51,21 @@ describe('helpers', () => {
   it('formats and estimates', () => {
     expect(fromMinutes(9 * 60 + 5)).toBe('09:05');
     expect(estimateDriveMinutes(0)).toBe(0);
+  });
+
+  it('never shows 0 minutes between two different places (the 500 m case)', () => {
+    expect(estimateDriveMinutes(0.5)).toBe(5);
+    expect(estimateDriveMinutes(0.05)).toBe(0); // same spot
+    expect(estimateDriveMinutes(10)).toBe(15); // 13 road-km at 50 km/h = 15.6 → 15
+  });
+
+  it('distance includes the leg from the start point, and is unknown without coordinates', () => {
+    const a = poi('a', 33, 35.6);
+    const b = poi('b', 33, 35.61);
+    const withStart = routeDistanceKm([a, b], { lat: 32.99, lng: 35.6 })!;
+    expect(withStart).toBeGreaterThan(routeDistanceKm([a, b], null)!);
+    expect(routeDistanceKm([a, { ...b, latitude: 0, longitude: 0 }], null)).toBeNull();
+    expect(buildSchedule([a, { ...b, latitude: 0, longitude: 0 }], null, null).driveMinutes).toBeNull();
   });
 
   it('builds a Google Maps route with waypoints', () => {

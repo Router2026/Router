@@ -136,7 +136,7 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   toast.dismiss('network-retry');
   const msg = isNetworkError(lastErr)
     ? 'אין חיבור לאינטרנט. בדוק את החיבור ונסה שוב.'
-    : 'שגיאת שרת. נסה שוב מאוחר יותר.';
+    : 'שגיאת שרת. נסו שוב מאוחר יותר.';
   toast.error(msg, { duration: 6000 });
   throw lastErr;
 }
@@ -276,6 +276,8 @@ export interface RouteConditions {
   safety: string;
 }
 
+export interface AccountUiState { tour_done_at?: string; install_dismissed_at?: string }
+
 export interface Trip {
   id: string; name: string; description?: string; region?: string;
   /** How the agents built the day (null for hand-built routes). */
@@ -407,16 +409,20 @@ export interface AiRoute {
   why?: string;
   sunset?: string;
   conditions?: RouteConditions;
+  /** "YYYY-MM-DD" (Israel) the route was planned for. */
+  trip_date?: string;
+  /** Set when the server moved the start (already passed) or the day (too late today). */
+  notice?: string | null;
   stops: AiRouteStop[];
 }
 
 export interface Review {
-  id: string; poi_name?: string; reviewer_name: string;
+  id: string; poi_name?: string; reviewer_name: string; user_id?: number | null; location_id?: number | null;
   rating: number; content: string; created_date: string;
 }
 
 export interface CommunityReport {
-  id: string; poi_name?: string; location_id?: number; report_type: string;
+  id: string; poi_name?: string; location_id?: number; user_id?: number | null; report_type: string;
   severity: string; content: string; reporter_name: string;
   upvotes: number; created_date: string;
 }
@@ -617,11 +623,11 @@ function mapTrip(r: any): Trip {
 }
 
 function mapReview(r: any): Review {
-  return { id: String(r.id), poi_name: r.poi_name, reviewer_name: r.reviewer_name, rating: r.rating, content: r.content, created_date: r.created_at };
+  return { id: String(r.id), poi_name: r.poi_name, reviewer_name: r.reviewer_name, user_id: r.user_id ?? null, location_id: r.location_id ?? null, rating: r.rating, content: r.content, created_date: r.created_at };
 }
 
 function mapReport(r: any): CommunityReport {
-  return { id: String(r.id), poi_name: r.poi_name, location_id: r.location_id, report_type: r.report_type, severity: r.severity, content: r.content, reporter_name: r.reporter_name, upvotes: r.upvotes || 0, created_date: r.created_at };
+  return { id: String(r.id), poi_name: r.poi_name, location_id: r.location_id, user_id: r.user_id ?? null, report_type: r.report_type, severity: r.severity, content: r.content, reporter_name: r.reporter_name, upvotes: r.upvotes || 0, created_date: r.created_at };
 }
 
 function mapVideo(r: any): VideoPost {
@@ -855,6 +861,8 @@ export const api = {
       (await apiFetch<{ data: RatingSummary }>(`/locations/${locationId}/rating`, {
         method: 'POST', body: JSON.stringify({ rating }),
       })).data,
+    deleteRating: async (locationId: string | number): Promise<RatingSummary> =>
+      (await apiFetch<{ data: RatingSummary }>(`/locations/${locationId}/rating`, { method: 'DELETE' })).data,
 
     // ── Legacy image endpoints (kept for backward compat) ───────
     getImages: async (locationId: string | number): Promise<LocationImage[]> =>
@@ -1081,6 +1089,8 @@ export const api = {
       (await apiFetch<{ data: any }>(`/trips/public/${id}/rating`)).data,
     setRating: async (id: number, rating: number): Promise<{ average_rating: number; ratings_count: number; user_rating: number }> =>
       (await apiFetch<{ data: any }>(`/trips/public/${id}/rating`, { method: 'POST', body: JSON.stringify({ rating }) })).data,
+    deleteRating: async (id: number): Promise<{ average_rating: number; ratings_count: number; user_rating: null }> =>
+      (await apiFetch<{ data: any }>(`/trips/public/${id}/rating`, { method: 'DELETE' })).data,
     // NOTE: intentionally targets /trips/public/:id (not /trips/public/:id/media).
     // /trips/public/:id/media PATCH is a moderation-only endpoint that expects
     // { media_id, action } — it does not handle description/image/video updates.
@@ -1098,7 +1108,7 @@ export const api = {
     updateStops: async (id: number, location_ids: number[]): Promise<PublicTrip> =>
       (await apiFetch<{ data: PublicTrip }>(`/trips/public/${id}`, { method: 'PATCH', body: JSON.stringify({ location_ids }) })).data,
     /** Make one of your routes public (no copy); the publish dialog's texts can come along. */
-    publish: async (id: number, texts?: { user_description?: string; points_of_interest?: string; recommended_stops?: string }): Promise<{ trip: PublicTrip; xp_awarded?: any }> => {
+    publish: async (id: number, texts?: { title?: string; user_description?: string; points_of_interest?: string; recommended_stops?: string }): Promise<{ trip: PublicTrip; xp_awarded?: any }> => {
       const data = (await apiFetch<{ data: any }>(`/trips/public/${id}`, { method: 'PATCH', body: JSON.stringify({ ...texts, is_public: true }) })).data;
       return { trip: data, xp_awarded: data.xp_awarded };
     },
@@ -1183,6 +1193,9 @@ export const api = {
       mapReview((await apiFetch<{ data: any }>('/reviews', { method: 'POST', body: JSON.stringify(data) })).data),
     myReviews: async (): Promise<Review[]> =>
       (await apiFetch<{ data: any[] }>('/users/me/reviews')).data.map(mapReview),
+    remove: async (id: string): Promise<void> => {
+      await apiFetch(`/reviews/${id}`, { method: 'DELETE' });
+    },
   },
 
   // ── Reports ──────────────────────────────────────────────────
@@ -1200,6 +1213,9 @@ export const api = {
       mapReport((await apiFetch<{ data: any }>(`/reports/${id}/upvote`, { method: 'PATCH', body: JSON.stringify({ action }) })).data),
     myReports: async (): Promise<CommunityReport[]> =>
       (await apiFetch<{ data: any[] }>('/users/me/reports')).data.map(mapReport),
+    remove: async (id: string): Promise<void> => {
+      await apiFetch(`/reports/${id}`, { method: 'DELETE' });
+    },
   },
 
   // ── Videos ───────────────────────────────────────────────────
@@ -1217,6 +1233,10 @@ export const api = {
     updateMe: async (data: Partial<Pick<UserProfile, 'username' | 'full_name' | 'bio' | 'avatar_url' | 'cover_image' | 'favorite_regions' | 'instagram' | 'website'>>): Promise<UserProfile> =>
       mapUser((await apiFetch<{ data: any }>('/users/me', { method: 'PATCH', body: JSON.stringify(data) })).data),
     deleteMe: async (): Promise<void> => { await apiFetch('/users/me', { method: 'DELETE' }); },
+    /** One-time screens this account already saw (onboarding tour, install prompt). */
+    uiState: async (): Promise<AccountUiState> => (await apiFetch<{ data: AccountUiState }>('/users/me/ui-state')).data,
+    updateUiState: async (patch: Partial<Record<keyof AccountUiState, string | null>>): Promise<AccountUiState> =>
+      (await apiFetch<{ data: AccountUiState }>('/users/me/ui-state', { method: 'PATCH', body: JSON.stringify(patch) })).data,
     leaderboard: async (): Promise<UserProfile[]> => (await apiFetch<{ data: any[] }>('/users/leaderboard')).data.map(mapUser),
     stats: async (): Promise<AppStats> => (await apiFetch<{ data: AppStats }>('/users/stats')).data,
     getFavorites: async (): Promise<FavoriteLocation[]> =>

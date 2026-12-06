@@ -91,8 +91,8 @@ function requestLocation(timeoutMs = 6000): Promise<{ lat: number; lng: number }
 function errorText(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.status === 403) return 'הצ\'אט זמין כרגע רק לאדמינים.';
-    if (err.status === 429) return 'שלחת הרבה הודעות ברצף — נסה שוב בעוד דקה.';
-    if (err.status === 400) return 'לא הצלחתי להבין את הבקשה. נסה לנסח אותה אחרת.';
+    if (err.status === 429) return 'שלחת הרבה הודעות ברצף — נסו שוב בעוד דקה.';
+    if (err.status === 400) return 'לא הצלחתי להבין את הבקשה. נסו לנסח אותה אחרת.';
   }
   return 'משהו השתבש בדרך. אפשר לנסות שוב?';
 }

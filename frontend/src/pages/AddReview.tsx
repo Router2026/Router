@@ -5,7 +5,9 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { api, type POI } from '../api';
+import { api, toast, type POI } from '../api';
+import { useQueryClient } from '@tanstack/react-query';
+import Spinner from '../components/Spinner';
 import { useAuth } from '../context/AuthContext';
 import type { LocationSelectorProps } from '../utils/types';
 
@@ -86,7 +88,7 @@ function LocationSelector({ initialName, initialId, onSelect }: Readonly<Locatio
           value={query}
           onChange={handleChange}
           onFocus={() => results.length > 0 && setOpen(true)}
-          placeholder="חפש מיקום..."
+          placeholder="חפשו מיקום..."
           style={{
             flex: 1, border: 'none', background: 'transparent', outline: 'none',
             fontSize: 14, fontFamily: 'Heebo, sans-serif', textAlign: 'right',
@@ -160,6 +162,8 @@ export default function AddReview() {
   const [error, setError] = useState('');
 
   const canSubmit = rating > 0 && content.trim().length > 0;
+  const missing = [rating === 0 && 'דירוג', content.trim().length === 0 && 'טקסט'].filter(Boolean).join(' ו');
+  const queryClient = useQueryClient();
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
@@ -173,6 +177,10 @@ export default function AddReview() {
         rating,
         content,
       });
+      toast.success('הביקורת פורסמה, תודה!');
+      // Back on the place page the cached rating summary was from before the review (it showed 0.0).
+      await queryClient.invalidateQueries({ queryKey: ['poi-detail'] });
+      queryClient.invalidateQueries({ queryKey: ['reviews'] });
       navigate(-1);
     } catch (err) {
       setError((err as Error).message ?? 'שגיאה בשמירת הביקורת');
@@ -197,7 +205,7 @@ export default function AddReview() {
           </svg>
         </button>
         <h1 style={{ fontSize: 18, fontWeight: 800, color: '#1a2e2a', flex: 1, textAlign: 'right' }}>
-          כתוב ביקורת
+          כתבו ביקורת
         </h1>
       </div>
 
@@ -301,8 +309,11 @@ export default function AddReview() {
 
         {/* Submit */}
         <button
+          type="button"
           onClick={handleSubmit}
           disabled={loading || !canSubmit}
+          aria-busy={loading}
+          aria-describedby={canSubmit ? undefined : 'add-review-missing'}
           style={{
             width: '100%', padding: '16px', border: 'none', borderRadius: 16,
             background: canSubmit ? 'linear-gradient(135deg, #0d9e6e, #0bba7e)' : '#e2e8f0',
@@ -310,10 +321,16 @@ export default function AddReview() {
             fontSize: 16, fontWeight: 800,
             cursor: canSubmit ? 'pointer' : 'not-allowed',
             fontFamily: 'Heebo, sans-serif',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
           }}
         >
-          {loading ? 'מפרסם...' : 'פרסם ביקורת'}
+          {loading ? <><Spinner /> מפרסם...</> : 'פרסם ביקורת'}
         </button>
+        {!canSubmit && (
+          <div id="add-review-missing" style={{ marginTop: 8, fontSize: 13, color: '#64748b', textAlign: 'center' }}>
+            כדי לפרסם, צריך להוסיף {missing}
+          </div>
+        )}
       </div>
 
       {/* Spin animation */}

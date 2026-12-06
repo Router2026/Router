@@ -69,3 +69,10 @@ export async function getRatingSummary(
     userRating,
   };
 }
+
+/** Remove the user's rating of a place. Returns the updated summary. */
+export async function deleteLocationRating(locationId: number, userId: number): Promise<RatingSummary> {
+  await rawDb.query(`DELETE FROM location_ratings WHERE location_id = $1 AND user_id = $2`, [locationId, userId]);
+  cacheDeletePrefix(`locations:id:${locationId}`);
+  return getRatingSummary(locationId, userId);
+}

@@ -1,7 +1,9 @@
 // src/pages/AddReport.tsx
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { api, type POI } from '../api';
+import { api, toast, type POI } from '../api';
+import { useQueryClient } from '@tanstack/react-query';
+import Spinner from '../components/Spinner';
 import { useAuth } from '../context/AuthContext';
 import Glyph from '../components/Glyph';
 
@@ -75,7 +77,7 @@ function LocationSelector({ initialName, onSelect }: Readonly<LocationSelectorPr
           value={query}
           onChange={handleChange}
           onFocus={() => results.length > 0 && setOpen(true)}
-          placeholder="חפש מיקום..."
+          placeholder="חפשו מיקום..."
           style={{
             flex: 1, border: 'none', background: 'transparent', outline: 'none',
             fontSize: 14, fontFamily: 'Heebo, sans-serif', textAlign: 'right',
@@ -162,6 +164,11 @@ export default function AddReport() {
   const [error, setError] = useState('');
 
   const canSubmit = formData.report_type !== '' && formData.content.trim().length > 0;
+  const missing = [
+    formData.report_type === '' && 'סוג דיווח',
+    formData.content.trim().length === 0 && 'תיאור',
+  ].filter(Boolean).join(' ו');
+  const queryClient = useQueryClient();
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
@@ -179,7 +186,11 @@ export default function AddReport() {
       });
 
       setSuccess(true);
-      setTimeout(() => navigate(finalLocationId ? `/POIDetail?id=${finalLocationId}` : '/Reports'), 1200);
+      toast.success('הדיווח נשלח, תודה! הוא כבר מופיע בעמוד המקום.');
+      // The place page and the reports feed are cached; make them show the new report.
+      queryClient.invalidateQueries({ queryKey: ['poi-detail'] });
+      queryClient.invalidateQueries({ queryKey: ['reports'] });
+      setTimeout(() => navigate(finalLocationId ? `/POIDetail?id=${finalLocationId}` : '/Reports'), 1800);
     } catch (err) {
       setError((err as Error).message ?? 'שגיאה בשליחת הדיווח');
       setLoading(false);
@@ -469,10 +480,16 @@ export default function AddReport() {
         )}
 
         {/* Submit */}
-        <button onClick={handleSubmit} disabled={loading || !canSubmit}
-          style={{ width: '100%', padding: '16px', border: 'none', borderRadius: 16, background: canSubmit ? 'linear-gradient(135deg, #0d9e6e, #0bba7e)' : '#e2e8f0', color: canSubmit ? '#fff' : '#94a3b8', fontSize: 16, fontWeight: 800, cursor: canSubmit ? 'pointer' : 'not-allowed', fontFamily: 'Heebo, sans-serif', transition: 'all 0.2s ease', boxShadow: canSubmit ? '0 8px 20px rgba(13, 158, 110, 0.25)' : 'none' }}>
-          {loading ? 'שולח...' : 'שלח דיווח'}
+        <button type="button" onClick={handleSubmit} disabled={loading || !canSubmit} aria-busy={loading}
+          aria-describedby={canSubmit ? undefined : 'add-report-missing'}
+          style={{ width: '100%', padding: '16px', border: 'none', borderRadius: 16, background: canSubmit ? 'linear-gradient(135deg, #0d9e6e, #0bba7e)' : '#e2e8f0', color: canSubmit ? '#fff' : '#94a3b8', fontSize: 16, fontWeight: 800, cursor: canSubmit ? 'pointer' : 'not-allowed', fontFamily: 'Heebo, sans-serif', transition: 'all 0.2s ease', boxShadow: canSubmit ? '0 8px 20px rgba(13, 158, 110, 0.25)' : 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+          {loading ? <><Spinner /> שולח...</> : 'שלח דיווח'}
         </button>
+        {!canSubmit && (
+          <div id="add-report-missing" style={{ marginTop: 8, fontSize: 13, color: '#64748b', textAlign: 'center' }}>
+            כדי לשלוח, צריך לבחור {missing}
+          </div>
+        )}
       </div>
 
       {/* Spin animation */}

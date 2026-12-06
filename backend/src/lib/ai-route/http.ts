@@ -3,7 +3,7 @@
 
 import { z } from "zod";
 import { isTripStyle, type TripStyle } from "./categories";
-import { fallbackReasoning } from "./fallback";
+import { stopInsight } from "./fallback";
 import type { PlannedRoute } from "./generate";
 import { GROUP_TYPES, MAX_STOPS, MIN_STOPS, type RoutePreferences } from "./plan-input";
 import { parseTime } from "./sequence";
@@ -127,6 +127,10 @@ export interface ApiRoute {
   why?: string;
   sunset?: string;
   conditions?: RouteConditions;
+  /** "YYYY-MM-DD" (Israel) the route was planned for. */
+  trip_date?: string;
+  /** Set when the day or start time differs from what the form asked (e.g. the start had passed). */
+  notice?: string | null;
   stops: ApiRouteStop[];
 }
 
@@ -175,7 +179,7 @@ export function toApiRoute(
       duration_minutes: s.visitMinutes,
       drive_minutes_from_prev: s.driveMinutesFromPrev,
       distance_from_prev_km: s.distanceFromPrevKm,
-      smart_insight: s.reasoning || fallbackReasoning(s.candidate.category),
+      smart_insight: s.reasoning || stopInsight(s.candidate),
     })),
   };
 }

@@ -39,6 +39,15 @@ describe('getProfile', () => {
     expect(profile!.reports_count).toBe(2)
   })
 
+  it('counts trips, reviews and reports live instead of reading the stored counters', async () => {
+    mockDb.query.mockResolvedValueOnce({ rows: [sampleRow] })
+    await getProfile(1)
+    const [sql] = mockDb.query.mock.calls[0]
+    expect(sql).toContain('FROM routes r WHERE r.user_id = u.id')
+    expect(sql).toContain('FROM reviews rv WHERE rv.user_id = u.id')
+    expect(sql).toContain('FROM community_reports cr WHERE cr.user_id = u.id')
+  })
+
   it('falls back to xp_points when xp column is not parseable', async () => {
     mockDb.query.mockResolvedValueOnce({ rows: [{ ...sampleRow, xp: null, xp_points: 200 }] })
     const profile = await getProfile(1)
@@ -75,23 +84,27 @@ describe('updateProfile', () => {
     await expect(updateProfile(1, { username: 'taken' })).rejects.toMatchObject({ code: 'USERNAME_TAKEN' })
   })
 
-  it('updates profile and returns mapped result', async () => {
+  it('updates profile and returns the re-read profile', async () => {
     mockDb.query
       .mockResolvedValueOnce({ rows: [] }) // no username clash
-      .mockResolvedValueOnce({ rows: [sampleRow] }) // UPDATE RETURNING
+      .mockResolvedValueOnce({ rows: [{ id: 1 }] }) // UPDATE RETURNING id
+      .mockResolvedValueOnce({ rows: [{ ...sampleRow, bio: 'Explorer' }] }) // getProfile
 
     const profile = await updateProfile(1, { username: 'alice', bio: 'Explorer' })
     expect(profile.username).toBe('alice')
+    expect(profile.bio).toBe('Explorer')
     const [sql] = mockDb.query.mock.calls[1]
     expect(sql).toContain('UPDATE users')
     expect(sql).toContain('RETURNING')
   })
 
   it('does not check username clash when username not being updated', async () => {
-    mockDb.query.mockResolvedValueOnce({ rows: [sampleRow] })
+    mockDb.query
+      .mockResolvedValueOnce({ rows: [{ id: 1 }] })
+      .mockResolvedValueOnce({ rows: [sampleRow] })
 
     await updateProfile(1, { bio: 'New bio' })
-    expect(mockDb.query).toHaveBeenCalledTimes(1)
+    expect(mockDb.query).toHaveBeenCalledTimes(2)
     const [sql] = mockDb.query.mock.calls[0]
     expect(sql).toContain('bio = $')
   })

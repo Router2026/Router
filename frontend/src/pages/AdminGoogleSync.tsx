@@ -296,7 +296,7 @@ export default function AdminGoogleSync() {
           <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
             <input value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') search(); }}
               placeholder="שם המקום..." style={{ flex: 1, border: '1.5px solid #e2e8f0', borderRadius: 10, padding: '9px 12px', fontSize: 14, fontFamily: font, outline: 'none' }} />
-            <Btn kind="ghost" onClick={search}><Search size={15} /> חפש</Btn>
+            <Btn kind="ghost" onClick={search}><Search size={15} /> חפשו</Btn>
           </div>
           <div style={{ ...muted, marginBottom: 8 }}>ירוענן לפי הסימון ב"מה לרענן" למעלה.</div>
           {matches.map(m => {

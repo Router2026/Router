@@ -6,6 +6,7 @@ import { C, btn, card, chip, formatDay, input, label, linkBtn, primaryBtn } from
 import { AvatarStack } from './Avatar';
 import type { Act } from './types';
 import Glyph from '../Glyph';
+import DateField from '../DateField';
 
 const today = () => {
   const d = new Date();
@@ -40,7 +41,7 @@ export default function DatesTab({ state, act, busy }: Readonly<{ state: PlanSta
         <section style={card}>
           <label htmlFor="new-day" style={label}>להציע יום</label>
           <div style={{ display: 'flex', gap: 8 }}>
-            <input id="new-day" type="date" min={today()} value={day} onChange={e => setDay(e.target.value)} style={{ ...input, flex: 1 }} />
+            <DateField id="new-day" min={today()} value={day} onChange={setDay} style={{ ...input, flex: 1, boxSizing: 'border-box' }} />
             <button type="button" style={primaryBtn} disabled={!day || busy === 'addDate'}
               onClick={() => act('addDate', () => api.plans.addDate(plan.id, day), { done: () => setDay('') })}>הוספה</button>
           </div>

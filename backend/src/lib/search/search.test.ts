@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest'
 vi.mock('@/lib/db/raw-client', () => ({ rawDb: { query: vi.fn() } }))
 
 import { searchLocations, type SearchDeps } from './search'
-import { buildHybridSql, REGION_BOOST } from './hybrid'
+import { buildHybridSql, buildNameSql, significantNameWords, REGION_BOOST } from './hybrid'
 import type { EmbeddingProvider } from '@/lib/embeddings'
 
 const DIMS = 768
@@ -18,7 +18,12 @@ function row(id: number, score: number, extra: Record<string, unknown> = {}) {
   }
 }
 
-function makeDeps(opts: { embedFails?: boolean; translation?: string | null } = {}) {
+const isNameSql = (sql: string) => sql.includes('WITH named')
+/** The hybrid (semantic) query among the db calls; the name query runs first. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const hybridCall = (db: { query: { mock: { calls: any[][] } } }) => db.query.mock.calls.find((c) => !isNameSql(c[0] as string))!
+
+function makeDeps(opts: { embedFails?: boolean; translation?: string | null; nameRows?: ReturnType<typeof row>[] } = {}) {
   const store = new Map<string, unknown>()
   const embedder: EmbeddingProvider = {
     model: 'm',
@@ -34,7 +39,7 @@ function makeDeps(opts: { embedFails?: boolean; translation?: string | null } = 
   const db = {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- typed params so mock.calls is indexable
     query: vi.fn(async (_sql: string, _params: unknown[]) => ({
-      rows: [row(1, 0.05), row(2, 0.03, { distance_meters: '1234.5' })],
+      rows: isNameSql(_sql) ? (opts.nameRows ?? []) : [row(1, 0.05), row(2, 0.03, { distance_meters: '1234.5' })],
     })),
   }
   const deps: SearchDeps = {
@@ -65,7 +70,7 @@ describe('searchLocations', () => {
       attributes: [],
       mode: 'hybrid',
     })
-    const params = db.query.mock.calls[0][1] as unknown[]
+    const params = hybridCall(db)[1] as unknown[]
     expect(params).toContain('מפל בגולן')
     expect(params).toContainEqual(['golan_hermon'])
     expect(out.results.map((r) => r.id)).toEqual([1, 2])
@@ -77,7 +82,7 @@ describe('searchLocations', () => {
     const { deps, db } = makeDeps({ translation: 'שמורת טבע נגישה' })
     const out = await searchLocations({ q: 'shaded nature reserve' }, deps)
     expect(out.meta.attributes).toEqual(['accessible', 'shade'])
-    expect(db.query.mock.calls[0][0]).toContain('l.accessible = TRUE AND l.has_shade = TRUE')
+    expect(hybridCall(db)[0]).toContain('l.accessible = TRUE AND l.has_shade = TRUE')
   })
 
   it('does not translate Hebrew queries', async () => {
@@ -99,7 +104,7 @@ describe('searchLocations', () => {
     const { deps, db, store } = makeDeps({ embedFails: true })
     const out = await searchLocations({ q: 'מעיין' }, deps)
     expect(out.meta.mode).toBe('fts')
-    const params = db.query.mock.calls[0][1] as unknown[]
+    const params = hybridCall(db)[1] as unknown[]
     expect(params).toContain(null) // vector param
     expect([...store.keys()].some((k) => k.startsWith('search:v1:'))).toBe(false)
   })
@@ -108,7 +113,7 @@ describe('searchLocations', () => {
     const { deps, db, embedder, translator } = makeDeps()
     await searchLocations({ q: 'waterfall in the Golan' }, deps)
     await searchLocations({ q: 'waterfall in the Golan' }, deps)
-    expect(db.query).toHaveBeenCalledTimes(1)
+    expect(db.query).toHaveBeenCalledTimes(2) // name query + hybrid query, first time only
     expect(embedder.embed).toHaveBeenCalledTimes(1)
     expect(translator.toHebrew).toHaveBeenCalledTimes(1)
   })
@@ -122,23 +127,66 @@ describe('searchLocations', () => {
   })
 
   it('removes duplicate places by normalized name, keeping the higher-scored one', async () => {
-    const { deps, db } = makeDeps()
-    db.query.mockResolvedValueOnce({
-      rows: [
-        row(1, 0.05, { name: 'שמורת עין מבוע' }),
-        row(2, 0.04, { name: 'שמורת  עין-מבוע' }),
-        row(3, 0.03, { name: 'עין פרת' }),
+    const { deps } = makeDeps({
+      nameRows: [
+        row(1, 2.05, { name: 'שמורת עין מבוע', name_tier: 2 }),
+        row(2, 2.04, { name: 'שמורת  עין-מבוע', name_tier: 2 }),
+        row(3, 2.03, { name: 'עין פרת', name_tier: 2 }),
       ],
     })
-    const out = await searchLocations({ q: 'מעיין', limit: 2 }, deps)
+    const out = await searchLocations({ q: 'עין', limit: 2 }, deps)
     expect(out.results.map((r) => r.id)).toEqual([1, 3])
   })
 
   it('treats missing and null/empty optional filters as the same cache entry', async () => {
     const { deps, db } = makeDeps()
     await searchLocations({ q: 'מעיין', near: null, regions: [] }, deps)
+    const calls = db.query.mock.calls.length
     await searchLocations({ q: 'מעיין' }, deps)
+    expect(db.query).toHaveBeenCalledTimes(calls)
+  })
+})
+
+describe('searchLocations by name', () => {
+  it('returns only the name hits and skips the embedding when the query names a place', async () => {
+    const { deps, db, embedder } = makeDeps({
+      nameRows: [row(10, 4.02, { name: 'עין גדי', name_tier: 4 }), row(11, 2.02, { name: 'מצפה עין גדי', name_tier: 2 })],
+    })
+    const out = await searchLocations({ q: 'עין גדי' }, deps)
+    expect(out.meta.mode).toBe('name')
+    expect(out.results.map((r) => r.id)).toEqual([10, 11])
+    expect(embedder.embed).not.toHaveBeenCalled()
     expect(db.query).toHaveBeenCalledTimes(1)
+  })
+
+  it('a whole-word hit counts for a short query', async () => {
+    const { deps } = makeDeps({ nameRows: [row(12, 1.01, { name: 'זקיף רמון', name_tier: 1 })] })
+    expect((await searchLocations({ q: 'הזקיף זקיף' }, deps)).meta.mode).toBe('name')
+  })
+
+  it('a sentence with only whole-word hits goes to semantic search', async () => {
+    const { deps, embedder } = makeDeps({ nameRows: [row(13, 1.0, { name: 'גן ילדים', name_tier: 1 })] })
+    const out = await searchLocations({ q: 'מקום לטבול עם ילדים קטנים' }, deps)
+    expect(out.meta.mode).toBe('hybrid')
+    expect(embedder.embed).toHaveBeenCalled()
+  })
+
+  it('a whole-word hit on a region name goes to semantic search', async () => {
+    const { deps } = makeDeps({ nameRows: [row(14, 1.0, { name: 'שביל ישראל גולן', name_tier: 1 })] })
+    expect((await searchLocations({ q: 'מפל בגולן' }, deps)).meta.mode).toBe('hybrid')
+  })
+})
+
+describe('buildNameSql', () => {
+  it('matches whole words only and keeps user text out of the SQL', () => {
+    const { sql, params } = buildNameSql({ ftsText: "רמון'; DROP TABLE x;--", boostRegionSlugs: [], limit: 10 })
+    expect(sql).not.toContain('DROP')
+    expect(params.some((p) => typeof p === 'string' && p.startsWith('(^|[^א-תa-z0-9])'))).toBe(true)
+  })
+
+  it('ignores generic words like עין / הר when matching single words', () => {
+    expect(significantNameWords('עין גדי')).toEqual(['גדי'])
+    expect(significantNameWords('הר   הכרמל!')).toEqual(['הכרמל'])
   })
 })
 

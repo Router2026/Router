@@ -15,7 +15,8 @@
 import { useState, useRef, useMemo, memo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '../api';
+import { api, type CommunityReport } from '../api';
+import { formatReportAge, isRecentReport, RECENT_REPORT_DAYS } from '../utils/reportAge';
 import { useAuth } from '../context/AuthContext';
 import { useGuestLock } from '../components/LockedFeature';
 import Glyph from '../components/Glyph';
@@ -33,24 +34,14 @@ const TYPES: Record<string, { label: string; color: string; bg: string }> = {
 // Hoisted once at module scope — previously recomputed every render
 const TYPE_FILTER_OPTIONS = ['הכל', ...Object.keys(TYPES)];
 
+const sectionTitle: React.CSSProperties = { fontSize: 14, fontWeight: 800, color: '#475569', margin: '8px 0 10px', textAlign: 'right' };
+
 const SEVERITY_COLORS: Record<string, string> = {
   גבוהה: '#dc2626', בינונית: '#d97706', נמוכה: '#16a34a',
 };
 
-function timeAgo(dateStr: string) {
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 60) return `לפני ${mins} דקות`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `לפני ${hrs} שעות`;
-  return `לפני ${Math.floor(hrs / 24)} ימים`;
-}
-
 interface ReportCardProps {
-  report: {
-    id: string; report_type: string; severity: string; content: string;
-    poi_name: string; created_date: string; upvotes: number; reporter_name: string;
-  };
+  report: CommunityReport;
   voted: boolean;
   onUpvote: (id: string) => void;
 }
@@ -64,7 +55,7 @@ const ReportCard = memo(function ReportCard({ report, voted, onUpvote }: Readonl
     <div style={{ background: '#fff', borderRadius: 16, marginBottom: 12, boxShadow: '0 2px 12px rgba(0,0,0,0.05)', overflow: 'hidden', border: '1px solid #f0f0f0' }}>
       <div style={{ padding: '16px 16px 12px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
-          <span style={{ fontSize: 12, color: '#94a3b8' }}>{timeAgo(report.created_date)}</span>
+          <time dateTime={report.created_date} style={{ fontSize: 12, color: '#94a3b8' }}>{formatReportAge(report.created_date)}</time>
           <div style={{ display: 'flex', gap: 6 }}>
             <span style={{ background: typeStyle.bg, color: typeStyle.color, borderRadius: 8, padding: '3px 10px', fontSize: 11, fontWeight: 800 }}>{report.report_type}</span>
             <span style={{ background: '#f8fafc', color: SEVERITY_COLORS[report.severity] || '#64748b', borderRadius: 8, padding: '3px 10px', fontSize: 11, fontWeight: 700 }}>{report.severity}</span>
@@ -74,7 +65,8 @@ const ReportCard = memo(function ReportCard({ report, voted, onUpvote }: Readonl
         <div style={{ fontSize: 14, color: '#64748b', textAlign: 'right', lineHeight: 1.5 }}>{report.content}</div>
       </div>
       <div style={{ padding: '10px 16px', borderTop: '1px solid #f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <button onClick={() => onUpvote(report.id)}
+        <button type="button" onClick={() => onUpvote(report.id)}
+          aria-pressed={voted} aria-label={`${voted ? 'בטל אישור' : 'אשר שהדיווח עדיין נכון'} (${report.upvotes})`}
           style={{ background: voted ? '#f0fdf8' : 'none', border: 'none', cursor: 'pointer', padding: '6px 12px', borderRadius: 10, display: 'flex', alignItems: 'center', gap: 6, color: voted ? '#0d9e6e' : '#94a3b8', fontSize: 13, fontWeight: 700, fontFamily: 'Heebo, sans-serif', transition: 'all 0.2s ease' }}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill={voted ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3" />
@@ -116,8 +108,8 @@ export default function Reports() {
     const alreadyVoted = votedIds.has(id);
     const delta = alreadyVoted ? -1 : 1;
 
-    queryClient.setQueryData<unknown[]>(queryKey, prev =>
-      (prev as {id: number; upvotes: number}[])?.map(r => r.id === id ? { ...r, upvotes: Math.max(0, r.upvotes + delta) } : r) ?? [],
+    queryClient.setQueryData<CommunityReport[]>(queryKey, prev =>
+      prev?.map(r => r.id === id ? { ...r, upvotes: Math.max(0, r.upvotes + delta) } : r) ?? [],
     );
     setVotedIds(prev => {
       const next = new Set(prev);
@@ -129,8 +121,8 @@ export default function Reports() {
     try {
       await api.reports.upvote(id, alreadyVoted ? 'remove' : 'add');
     } catch {
-      queryClient.setQueryData<unknown[]>(queryKey, prev =>
-        (prev as {id: number; upvotes: number}[])?.map(r => r.id === id ? { ...r, upvotes: Math.max(0, r.upvotes - delta) } : r) ?? [],
+      queryClient.setQueryData<CommunityReport[]>(queryKey, prev =>
+        prev?.map(r => r.id === id ? { ...r, upvotes: Math.max(0, r.upvotes - delta) } : r) ?? [],
       );
       setVotedIds(prev => {
         const next = new Set(prev);
@@ -142,6 +134,11 @@ export default function Reports() {
       pendingRef.current.delete(id);
     }
   };
+
+  const [recent, older] = useMemo(() => {
+    const now = Date.now();
+    return [filtered.filter(r => isRecentReport(r.created_date, now)), filtered.filter(r => !isRecentReport(r.created_date, now))];
+  }, [filtered]);
 
   // Stable callback identity so ReportCard's memo isn't busted by a new
   // function reference on every parent render.
@@ -164,7 +161,7 @@ export default function Reports() {
           {reportLock.PromptComponent}
           <div style={{ textAlign: 'right' }}>
             <h1 style={{ color: '#fff', fontSize: 24, fontWeight: 800, marginBottom: 4 }}>דיווחי קהילה</h1>
-            <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>עדכונים בזמן אמת מהשטח</p>
+            <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>מה מטיילים מספרים מהשטח, מהחדש לישן</p>
           </div>
         </div>
       </div>
@@ -195,14 +192,25 @@ export default function Reports() {
           </div>
         ) : (
           <div style={{ padding: '8px 16px 24px' }}>
-            {filtered.map(report => (
-              <ReportCard
-                key={report.id}
-                report={report}
-                voted={votedIds.has(report.id)}
-                onUpvote={onUpvote}
-              />
+            {recent.length > 0 && (
+              <h2 style={sectionTitle}>עדכונים מ-{RECENT_REPORT_DAYS} הימים האחרונים</h2>
+            )}
+            {recent.map(report => (
+              <ReportCard key={report.id} report={report} voted={votedIds.has(report.id)} onUpvote={onUpvote} />
             ))}
+            {older.length > 0 && (
+              <>
+                <h2 style={sectionTitle}>דיווחים ישנים יותר</h2>
+                <p style={{ fontSize: 12, color: '#94a3b8', margin: '-4px 0 10px', textAlign: 'right' }}>
+                  ייתכן שהמצב בשטח השתנה מאז. כדאי לבדוק לפני היציאה.
+                </p>
+                <div style={{ opacity: 0.75 }}>
+                  {older.map(report => (
+                    <ReportCard key={report.id} report={report} voted={votedIds.has(report.id)} onUpvote={onUpvote} />
+                  ))}
+                </div>
+              </>
+            )}
             {filtered.length === 0 && !loading && (
               <div style={{ textAlign: 'center', padding: 40, color: '#94a3b8' }}>
                 <div style={{ fontSize: 40, marginBottom: 12 }}><Glyph e="📭" /></div>

@@ -44,7 +44,8 @@ export interface Schedule {
   stops: ScheduledStop[];
   startTime: string;
   endTime: string;
-  driveMinutes: number;
+  /** null when a stop has no usable coordinates, so the drive can't be estimated. */
+  driveMinutes: number | null;
   /** True when the times come from the agents, false when estimated here. */
   planned: boolean;
 }
@@ -61,9 +62,31 @@ export function haversineKm(a: { lat: number; lng: number }, b: { lat: number; l
   return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
 }
 
-/** Driving minutes from straight-line distance, rounded to 5. */
+/** Below this the two places are the same spot (no drive at all). */
+const SAME_SPOT_KM = 0.1;
+
+/**
+ * Driving minutes from straight-line distance, rounded to 5. Any real move takes at least 5
+ * minutes (parking, getting back in the car): two stops 500 m apart are not "0 min" away.
+ */
 export function estimateDriveMinutes(km: number): number {
-  return Math.max(0, Math.round((km * ROAD_FACTOR / AVG_KMH) * 60 / 5) * 5);
+  if (!Number.isFinite(km) || km < SAME_SPOT_KM) return 0;
+  return Math.max(5, Math.round((km * ROAD_FACTOR / AVG_KMH) * 60 / 5) * 5);
+}
+
+/** A place with coordinates we can measure from (not missing, not the 0,0 placeholder). */
+export function hasCoords(p: { lat?: number | null; lng?: number | null }): boolean {
+  return Number.isFinite(p.lat) && Number.isFinite(p.lng) && !(p.lat === 0 && p.lng === 0);
+}
+
+/** Straight-line km along the route, from the start point when given; null if a stop has no coordinates. */
+export function routeDistanceKm(pois: POI[], start: { lat: number; lng: number } | null): number | null {
+  const pts = pois.map(point);
+  if (!pts.every(hasCoords)) return null;
+  const path = start && hasCoords(start) ? [start, ...pts] : pts;
+  let km = 0;
+  for (let i = 1; i < path.length; i++) km += haversineKm(path[i - 1], path[i]);
+  return km;
 }
 
 export function toMinutes(t: string): number {
@@ -108,16 +131,18 @@ export function buildSchedule(
   }
 
   let clock = toMinutes(dayStart);
-  let prev: { lat: number; lng: number } | null = start;
-  let driveTotal = 0;
+  let prev: { lat: number; lng: number } | null = start && hasCoords(start) ? start : null;
+  let driveTotal: number | null = 0;
   const stops = pois.map((poi): ScheduledStop => {
-    const drive = prev ? estimateDriveMinutes(haversineKm(prev, point(poi))) : 0;
-    driveTotal += drive;
+    const here = point(poi);
+    if (!hasCoords(here)) driveTotal = null;
+    const drive = prev && hasCoords(here) ? estimateDriveMinutes(haversineKm(prev, here)) : 0;
+    if (driveTotal !== null) driveTotal += drive;
     clock += drive;
     const duration = poi.duration_minutes || 60;
     const arrival = fromMinutes(clock);
     clock += duration;
-    prev = point(poi);
+    prev = hasCoords(here) ? here : prev;
     return { poi, arrival, departure: fromMinutes(clock), durationMinutes: duration, driveMinutesFromPrev: drive, reason: null, tip: null, slotLabel: null };
   });
   return {

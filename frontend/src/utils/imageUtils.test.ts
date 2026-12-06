@@ -223,3 +223,19 @@ describe('resolveMainImage', () => {
     expect(resolveMainImage({ images: ['https://a.com/img.jpg'], photos: ['https://c.com/photo.jpg'] })).toBe('https://a.com/img.jpg')
   })
 })
+
+describe('categoryPlaceholder', () => {
+  it('is an inline SVG with the category name, so it never fails to load', async () => {
+    const { categoryPlaceholder } = await import('./imageUtils');
+    const uri = categoryPlaceholder('מעיין');
+    expect(uri.startsWith('data:image/svg+xml')).toBe(true);
+    expect(decodeURIComponent(uri)).toContain('מעיין');
+  });
+
+  it('strips markup from the label and falls back to a default tint', async () => {
+    const { categoryPlaceholder } = await import('./imageUtils');
+    const svg = decodeURIComponent(categoryPlaceholder('<script>x'));
+    expect(svg).not.toContain('<script>');
+    expect(categoryPlaceholder(null)).toContain('data:image/svg+xml');
+  });
+});
