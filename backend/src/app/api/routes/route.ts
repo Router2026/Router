@@ -19,9 +19,12 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    // Signed-in users only: a route without an owner can't be listed, edited or deleted by anyone.
     const user = await getUserFromRequest(req);
+    if (!user) return NextResponse.json(errorResponse("יש להתחבר כדי לשמור מסלול", "AUTH_REQUIRED"), { status: 401 });
     const body = await req.json();
-    const data = await createRoute({ ...body, user_id: user?.id ?? null });
+    // The owner always comes from the token, never from the body.
+    const data = await createRoute({ ...body, user_id: user.id });
     return NextResponse.json(successResponse(data), { status: 201 });
   } catch (err) {
     console.error("[POST /api/routes]", err);

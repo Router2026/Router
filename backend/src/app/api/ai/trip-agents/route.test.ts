@@ -6,14 +6,14 @@ vi.mock('@/lib/auth/tokens', () => ({ getUserFromRequest: vi.fn() }))
 vi.mock('@/lib/auth/rate-limit', () => ({ checkRateLimit: vi.fn(async () => true) }))
 vi.mock('@/lib/db/raw-client', () => ({ rawDb: { query: vi.fn() } }))
 vi.mock('@/lib/trip-agents/pipeline', () => ({ runTripPipeline: vi.fn() }))
-vi.mock('@/lib/ai-route/rate-limit', () => ({ consumeRouteQuota: vi.fn() }))
+vi.mock('@/lib/ai-route/rate-limit', () => ({ consumeRouteQuota: vi.fn(), refundRouteQuota: vi.fn() }))
 vi.mock('@/lib/ai-route/daily-budget', () => ({ consumeDailyAiBudget: vi.fn() }))
 
 import { POST } from './route'
 import { getUserFromRequest } from '@/lib/auth/tokens'
 import { checkRateLimit } from '@/lib/auth/rate-limit'
 import { runTripPipeline } from '@/lib/trip-agents/pipeline'
-import { consumeRouteQuota } from '@/lib/ai-route/rate-limit'
+import { consumeRouteQuota, refundRouteQuota } from '@/lib/ai-route/rate-limit'
 import { consumeDailyAiBudget } from '@/lib/ai-route/daily-budget'
 
 const mockUser = getUserFromRequest as ReturnType<typeof vi.fn>
@@ -48,16 +48,26 @@ describe('POST /api/ai/trip-agents', () => {
     expect(mockRun).not.toHaveBeenCalled()
   })
 
-  it('lets any signed-in user plan, charges the hourly quota, and hides debug data from non-admins', async () => {
+  it('lets any signed-in user plan, charges the daily quota, and hides debug data from non-admins', async () => {
     mockUser.mockResolvedValue({ id: 7, is_admin: false })
     mockRun.mockResolvedValue(result)
     const ev = await lines(await POST(request({ query: 'מסלול מים בצפון' })))
     expect(consumeRouteQuota).toHaveBeenCalledWith(7)
     expect(ev.at(-1).type).toBe('result')
     expect(ev.at(-1).data.debug).toBeUndefined()
+    expect(refundRouteQuota).not.toHaveBeenCalled()
   })
 
-  it('returns 429 when a non-admin is over the hourly quota', async () => {
+  it('gives the plan back when the agents fail', async () => {
+    mockUser.mockResolvedValue({ id: 7, is_admin: false })
+    mockRun.mockRejectedValue(new Error('model down'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const ev = await lines(await POST(request({ query: 'מסלול מים בצפון' })))
+    expect(ev.at(-1).type).toBe('error')
+    expect(refundRouteQuota).toHaveBeenCalledWith(7)
+  })
+
+  it('returns 429 when a non-admin is over the daily quota', async () => {
     mockUser.mockResolvedValue({ id: 7, is_admin: false });
     (consumeRouteQuota as any).mockResolvedValue(quota(false))
     const res = await POST(request({ query: 'מסלול מים' }))

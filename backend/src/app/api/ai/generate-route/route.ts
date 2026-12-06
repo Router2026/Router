@@ -16,7 +16,7 @@ import { fetchCandidatesWithFallback } from "@/lib/ai-route/candidates";
 import { parseRouteRequest, toApiRoute, type ApiRoute, type ParsedRouteRequest } from "@/lib/ai-route/http";
 import { ndjsonResponse, wantsNdjson, type StreamSend } from "@/lib/api/ndjson";
 import type { StepListener } from "@/lib/trip-agents/progress";
-import { consumeRouteQuota } from "@/lib/ai-route/rate-limit";
+import { consumeRouteQuota, refundRouteQuota } from "@/lib/ai-route/rate-limit";
 import { consumeDailyAiBudget } from "@/lib/ai-route/daily-budget";
 import { AgentsTimeoutError, planWithAgents, routePlanner } from "@/lib/trip-agents/wizard-planner";
 import { checkCandidatesWeather, fallbackRouteConditions, preferDryOnRain, WeatherBlockedError, type WeatherCheck } from "@/lib/trip-agents/fallback-weather";
@@ -44,6 +44,8 @@ export async function POST(req: NextRequest) {
   const input: ParsedRouteRequest = { ...parsed.value, date: day.date, dayStart: day.dayStart, dayEnd: day.dayEnd };
   const withDay = (route: ApiRoute): ApiRoute => ({ ...route, trip_date: day.date, notice: day.notice });
 
+  /** Set once the plan is counted, so a failed plan can be given back. */
+  let charged = false;
   try {
     const { rows: regionRows } = await rawDb.query<{ id: number; name: string; slug: string }>(
       `SELECT id, name, slug FROM regions WHERE name = $1 OR slug = $1 LIMIT 1`,
@@ -52,16 +54,17 @@ export async function POST(req: NextRequest) {
     const region = regionRows[0];
     if (!region) return fail(400, "UNKNOWN_REGION", "האזור שנבחר לא נמצא");
 
-    // Counted only after the request is valid, so typos do not burn quota.
-    const quota = await consumeRouteQuota(user.id);
-    const rateHeaders = {
+    // Counted only after the request is valid, so typos do not burn quota. Admins tune the
+    // planner and aren't capped.
+    const quota = user.is_admin ? null : await consumeRouteQuota(user.id);
+    const rateHeaders: Record<string, string> = quota ? {
       "X-RateLimit-Limit": String(quota.limit),
       "X-RateLimit-Remaining": String(quota.remaining),
       "X-RateLimit-Reset": String(Math.floor(quota.resetAt.getTime() / 1000)),
-    };
-    if (!quota.allowed) {
+    } : {};
+    if (quota && !quota.allowed) {
       const retryAfter = Math.max(1, Math.ceil((quota.resetAt.getTime() - Date.now()) / 1000));
-      return fail(429, "RATE_LIMITED", "הגעת למספר המסלולים המרבי לשעה. נסו שוב מאוחר יותר", {
+      return fail(429, "DAILY_QUOTA", `ניצלת את ${quota.limit} התכנונים של היום. אפשר לתכנן שוב מחר`, {
         ...rateHeaders,
         "Retry-After": String(retryAfter),
       });
@@ -78,6 +81,8 @@ export async function POST(req: NextRequest) {
           const route = await planForUser(input, region, user.id, useModels, send);
           send({ type: "result", data: withDay(route) });
         } catch (err) {
+          // No route came out of it: give the plan back.
+          if (quota) await refundRouteQuota(user.id);
           if (err instanceof NoCandidatesError) {
             send({ type: "error", code: "NO_LOCATIONS", message: "לא נמצאו מקומות באזור שנבחר" });
             return;
@@ -92,9 +97,11 @@ export async function POST(req: NextRequest) {
       }, rateHeaders);
     }
 
+    charged = quota !== null;
     const route = await planForUser(input, region, user.id, useModels);
     return NextResponse.json(successResponse(withDay(route)), { status: 200, headers: rateHeaders });
   } catch (err) {
+    if (charged) await refundRouteQuota(user.id);
     if (err instanceof NoCandidatesError) {
       return fail(404, "NO_LOCATIONS", "לא נמצאו מקומות באזור שנבחר");
     }

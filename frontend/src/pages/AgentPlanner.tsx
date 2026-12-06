@@ -92,7 +92,8 @@ export default function AgentPlanner() {
       else if (last.type === 'error') setError(last.message);
     } catch (e) {
       if ((e as Error).name === 'AbortError') return;
-      if (e instanceof ApiError && e.status === 429) setError(`יותר מדי בקשות. נסו שוב בעוד ${e.retryAfterSec ?? 60} שניות.`);
+      if (e instanceof ApiError && e.code === 'DAILY_QUOTA') setError(e.message);
+      else if (e instanceof ApiError && e.status === 429) setError(`יותר מדי בקשות. נסו שוב בעוד ${e.retryAfterSec ?? 60} שניות.`);
       else if (e instanceof ApiError && e.status === 401) setError('צריך להתחבר כדי לתכנן מסלול.');
       else setError('לא הצלחנו להתחבר לשרת. בדקו את החיבור ונסו שוב.');
     } finally {
