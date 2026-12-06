@@ -3,6 +3,7 @@
 // null clears the key. A value that can't be stored (quota, private mode) just isn't kept.
 
 import { useCallback, useState } from 'react';
+import { useNavigationType } from 'react-router-dom';
 
 const PREFIX = 'router:';
 
@@ -36,11 +37,27 @@ export function useSessionState<T>(key: string, initial: T): [T, (next: T | ((pr
   return [value, set];
 }
 
-/** Forgets everything kept here (on sign-out: the next account in this tab must not see it). */
-export function clearSession(): void {
+/**
+ * Forgets what's kept under `scope` (e.g. "tripPlanner."), or everything (on sign-out: the next
+ * account in this tab must not see it).
+ */
+export function clearSession(scope = ''): void {
   try {
-    for (const k of Object.keys(sessionStorage)) if (k.startsWith(PREFIX)) sessionStorage.removeItem(k);
+    for (const k of Object.keys(sessionStorage)) if (k.startsWith(PREFIX + scope)) sessionStorage.removeItem(k);
   } catch {
     // nothing kept
   }
+}
+
+/**
+ * Call first in a page, before its useSessionState hooks. What the page kept comes back only when the
+ * user returns with back / forward (from a place's page, say). Arriving any other way (the menu, a
+ * link) starts fresh: the last plan is not for a new visit.
+ */
+export function useKeptOnlyOnBack(scope: string): void {
+  const navigationType = useNavigationType();
+  useState(() => {
+    if (navigationType !== 'POP') clearSession(scope);
+    return null;
+  });
 }

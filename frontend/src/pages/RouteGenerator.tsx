@@ -10,7 +10,7 @@ import { api, streamSmartBuild, toast, type POI, type Region } from '../api';
 import { useRegions } from '../hooks/useLocations';
 import { useTripBucket } from '../context/TripBucketContext';
 import { useAgentRun } from '../hooks/useAgentRun';
-import { readSession, writeSession } from '../hooks/useSessionState';
+import { readSession, useKeptOnlyOnBack, writeSession } from '../hooks/useSessionState';
 import { SMART_BUILD_AGENTS } from '../utils/agents';
 import RouteReview, { type RouteDetails } from '../components/RouteReview';
 import RouteGeneratingOverlay from '../components/RouteGeneratingOverlay';
@@ -93,6 +93,7 @@ export default function RouteGenerator() {
   // returns to that region's places instead of step 1.
   const [searchParams, setSearchParams] = useSearchParams();
 
+  useKeptOnlyOnBack('routeGenerator.');
   const [snap] = useState(() => readSession<RouteSnapshot>(ROUTE_KEY));
   const [step, setStep] = useState<Step>(snap?.optimized.length ? 'route' : 'region');
   const { data: regions = [] } = useRegions();

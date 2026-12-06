@@ -11,7 +11,7 @@ import { SLOT_LABEL } from '../utils/planLabels';
 import AgentWorkflow from '../components/AgentWorkflow';
 import AgentPlanView, { type PlanEdits } from '../components/AgentPlanView';
 import { useAgentRun } from '../hooks/useAgentRun';
-import { useSessionState } from '../hooks/useSessionState';
+import { useKeptOnlyOnBack, useSessionState } from '../hooks/useSessionState';
 import { FREE_TEXT_AGENTS } from '../utils/agents';
 
 const EXAMPLES = [
@@ -38,6 +38,7 @@ export default function AgentPlanner() {
   const navigate = useNavigate();
   const { isLoggedIn, isLoading } = useAuth();
 
+  useKeptOnlyOnBack('agentPlanner.');
   // Kept for this tab: opening a place from the plan and pressing back brings the plan back.
   const [query, setQuery] = useSessionState('agentPlanner.query', '');
   const [running, setRunning] = useState(false);

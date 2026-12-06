@@ -4,7 +4,7 @@ import { api, streamGenerateRoute, toast, type AgentPlanStop, type AiGroupType, 
 import RouteGeneratingOverlay, { type GeneratingPhase } from '../components/RouteGeneratingOverlay';
 import AgentPlanView, { type PlanEdits } from '../components/AgentPlanView';
 import { useAgentRun } from '../hooks/useAgentRun';
-import { useSessionState } from '../hooks/useSessionState';
+import { useKeptOnlyOnBack, useSessionState } from '../hooks/useSessionState';
 import { editedConditions, routeToPlan } from '../utils/routePlan';
 import { FORM_AGENTS } from '../utils/agents';
 import { defaultTripSchedule, describeRouteError, isAbortError, saveDraft, takeDraft, type RouteErrorInfo } from '../utils/aiRoutePlanner';
@@ -69,6 +69,7 @@ export default function TripPlanner() {
   const [genError, setGenError] = useState<RouteErrorInfo | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const agents = useAgentRun(FORM_AGENTS);
+  useKeptOnlyOnBack('tripPlanner.');
   // The planned day, shown before saving (swap a stop, add one anyway, tweak). Kept for this tab, so
   // opening a place from it and pressing back brings it back, with the user's edits.
   const [result, setResult] = useSessionState<AiRoute | null>('tripPlanner.result', null);
