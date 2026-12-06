@@ -34,10 +34,15 @@ async function main() {
   // Loaded after dotenv: raw-client reads DATABASE_URL when imported, and static imports run first.
   const { rawDb } = await import("../src/lib/db/raw-client");
   const { allReferencedMediaUrls } = await import("../src/lib/location-images/location-media-service");
-  const { CLEANUP_PREFIXES, findOrphanObjects } = await import("../src/lib/storage/media-cleanup");
+  const { CLEANUP_PREFIXES, findOrphanObjects, isLocalDatabaseUrl } = await import("../src/lib/storage/media-cleanup");
   const { r2DeleteObjects, r2KeyFromUrl, r2ListObjects } = await import("../src/lib/storage/r2Client");
 
   const { apply, minAgeDays, rejectedDays } = parseArgs(process.argv.slice(2));
+  // The bucket is shared with production: "unused" must be judged by the production DB.
+  // R2_ENDPOINT (a local S3 server for tests) is the only case where a local DB is allowed.
+  if (apply && isLocalDatabaseUrl(process.env.DATABASE_URL) && !process.env.R2_ENDPOINT) {
+    throw new Error("refusing --apply: DATABASE_URL is a local database but R2 is the shared bucket");
+  }
   console.log(`mode: ${apply ? "APPLY" : "dry run"} · min age ${minAgeDays} days · rejected after ${rejectedDays} days`);
   console.log(`db host: ${new URL(process.env.DATABASE_URL ?? "postgres://unset").hostname}`);
 

@@ -205,11 +205,29 @@ export async function deleteStoredMediaFiles(urls: readonly (string | null | und
   await Promise.all(unique.map(u => deleteStoredMediaFile(u)));
 }
 
+/**
+ * Whether this environment may delete files from R2.
+ * The bucket is shared, but the "still referenced" check only sees this environment's DB:
+ * a dev backend on a local DB copy would delete files production still uses. So deletes are
+ * on by default only in production (NODE_ENV=production, as on Vercel).
+ * MEDIA_FILE_DELETES=on|off overrides the default.
+ */
+export function mediaFileDeletesEnabled(): boolean {
+  const flag = process.env.MEDIA_FILE_DELETES?.trim().toLowerCase();
+  if (flag === "on") return true;
+  if (flag === "off") return false;
+  return process.env.NODE_ENV === "production";
+}
+
 export async function deleteStoredMediaFile(url: string | null | undefined): Promise<void> {
   if (!url || url.startsWith("data:")) return;
 
   const key = r2KeyFromUrl(url);
   if (key) {
+    if (!mediaFileDeletesEnabled()) {
+      console.info("[media] file deletes are off in this environment, keeping R2 object", { key });
+      return;
+    }
     try {
       if (await isMediaUrlStillReferenced(url)) {
         console.info("[media] keeping R2 object still referenced elsewhere", { key });

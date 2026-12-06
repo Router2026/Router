@@ -28,6 +28,7 @@ import {
   deleteMedia,
   deleteStoredMediaFile,
   getMediaStorageBackend,
+  mediaFileDeletesEnabled,
   uploadToStorage,
 } from './location-media-service'
 
@@ -47,6 +48,8 @@ beforeEach(() => {
   savedEnv = { ...process.env }
   Object.assign(process.env, R2_ENV)
   delete process.env.MEDIA_STORAGE
+  // Tests run with NODE_ENV=test, where deletes are off by default; the delete tests need them on.
+  process.env.MEDIA_FILE_DELETES = 'on'
   vi.clearAllMocks()
   vi.spyOn(console, 'info').mockImplementation(() => {})
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -55,6 +58,35 @@ beforeEach(() => {
 afterEach(() => {
   process.env = savedEnv
   vi.restoreAllMocks()
+})
+
+describe('mediaFileDeletesEnabled', () => {
+  const setNodeEnv = (v: string) => { (process.env as Record<string, string>).NODE_ENV = v }
+
+  it('is on by default only in production', () => {
+    delete process.env.MEDIA_FILE_DELETES
+    setNodeEnv('production')
+    expect(mediaFileDeletesEnabled()).toBe(true)
+    setNodeEnv('development')
+    expect(mediaFileDeletesEnabled()).toBe(false)
+  })
+
+  it('follows MEDIA_FILE_DELETES when set', () => {
+    setNodeEnv('development')
+    process.env.MEDIA_FILE_DELETES = ' ON '
+    expect(mediaFileDeletesEnabled()).toBe(true)
+    setNodeEnv('production')
+    process.env.MEDIA_FILE_DELETES = 'off'
+    expect(mediaFileDeletesEnabled()).toBe(false)
+  })
+
+  it('keeps R2 files when deletes are off (a dev backend on a local DB copy)', async () => {
+    delete process.env.MEDIA_FILE_DELETES
+    setNodeEnv('development')
+    await deleteStoredMediaFile('https://media.example.com/locations/7/1-a.jpg')
+    expect(query).not.toHaveBeenCalled()
+    expect(del).not.toHaveBeenCalled()
+  })
 })
 
 describe('getMediaStorageBackend', () => {
