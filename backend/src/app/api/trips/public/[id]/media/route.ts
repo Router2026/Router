@@ -13,7 +13,6 @@ import {
   saveLocationMedia,
   getLocationMedia,
   approveMedia,
-  rejectMedia,
   deleteMedia,
   getMediaType,
   validateMediaSizeBytes,
@@ -208,7 +207,7 @@ export async function PATCH(req: NextRequest) {
       const media = await approveMedia(media_id, auth.id);
       return NextResponse.json(successResponse(media));
     } else {
-      await rejectMedia(media_id);
+      await deleteMedia(media_id, auth.id, true); // no hidden state since 0028: reject deletes
       return NextResponse.json(successResponse({ rejected: true }));
     }
   } catch (err: unknown) {

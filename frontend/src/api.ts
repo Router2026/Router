@@ -461,11 +461,6 @@ export interface CommunityPoiSubmission {
   submitter_username?: string;
 }
 
-export interface LocationImage {
-  id: number; user_id: number; location_id: number;
-  image_url: string; is_approved: boolean; created_at: string; username?: string;
-}
-
 /** Unified media item — images and videos */
 export interface LocationMedia {
   id: number;
@@ -484,10 +479,6 @@ export interface LocationMedia {
 
 export interface XpResult {
   new_xp: number; new_level: number; level_label: string; leveled_up: boolean;
-}
-
-export interface UploadImageResponse {
-  image: LocationImage; xp: XpResult; limit: number;
 }
 
 export interface UploadMediaResponse {
@@ -864,33 +855,7 @@ export const api = {
     deleteRating: async (locationId: string | number): Promise<RatingSummary> =>
       (await apiFetch<{ data: RatingSummary }>(`/locations/${locationId}/rating`, { method: 'DELETE' })).data,
 
-    // ── Legacy image endpoints (kept for backward compat) ───────
-    getImages: async (locationId: string | number): Promise<LocationImage[]> =>
-      (await apiFetch<{ data: LocationImage[] }>(`/locations/${locationId}/images`)).data,
-    uploadImage: async (locationId: string | number, imageUrl: string): Promise<UploadImageResponse> =>
-      (await apiFetch<{ data: UploadImageResponse }>(`/locations/${locationId}/images`, {
-        method: 'POST', body: JSON.stringify({ image_url: imageUrl }),
-      })).data,
-    uploadImageFile: async (locationId: string | number, file: File): Promise<UploadImageResponse> => {
-      // FIX: FormData instead of base64 JSON — same size limit issue.
-      const form = new FormData();
-      form.append('file', file);
-      return (await apiFetchForm<{ data: UploadImageResponse }>(`/locations/${locationId}/images`, form)).data;
-    },
-    approveImage: async (locationId: string | number, imageId: number): Promise<LocationImage> =>
-      (await apiFetch<{ data: LocationImage }>(`/locations/${locationId}/images/${imageId}`, {
-        method: 'PATCH', body: JSON.stringify({ action: 'approve' }),
-      })).data,
-    rejectImage: async (locationId: string | number, imageId: number): Promise<void> => {
-      await apiFetch(`/locations/${locationId}/images/${imageId}`, {
-        method: 'PATCH', body: JSON.stringify({ action: 'reject' }),
-      });
-    },
-    deleteImage: async (locationId: string | number, imageId: number): Promise<void> => {
-      await apiFetch(`/locations/${locationId}/images/${imageId}`, { method: 'DELETE' });
-    },
-
-    // ── New unified media endpoints (images + videos) ───────────
+    // ── Community media (images + videos), one table: location_media ──
     getMedia: async (locationId: string | number, approvedOnly = false): Promise<LocationMedia[]> =>
       (await apiFetch<{ data: LocationMedia[] }>(
         `/locations/${locationId}/media${approvedOnly ? '?approved=true' : ''}`
@@ -919,15 +884,6 @@ export const api = {
       (await apiFetch<{ data: UploadMediaResponse }>(`/locations/${locationId}/media`, {
         method: 'POST', body: JSON.stringify({ media_url: url, media_type: mediaType, caption }),
       })).data,
-    approveMedia: async (locationId: string | number, mediaId: number): Promise<LocationMedia> =>
-      (await apiFetch<{ data: LocationMedia }>(`/locations/${locationId}/media`, {
-        method: 'PATCH', body: JSON.stringify({ media_id: mediaId, action: 'approve' }),
-      })).data,
-    rejectMedia: async (locationId: string | number, mediaId: number): Promise<void> => {
-      await apiFetch(`/locations/${locationId}/media`, {
-        method: 'PATCH', body: JSON.stringify({ media_id: mediaId, action: 'reject' }),
-      });
-    },
     deleteMedia: async (locationId: string | number, mediaId: number): Promise<void> => {
       await apiFetch(`/locations/${locationId}/media`, {
         method: 'DELETE', body: JSON.stringify({ media_id: mediaId }),
@@ -1262,10 +1218,6 @@ export const api = {
       mapUser((await apiFetch<{ data: any }>(`/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify({ is_admin }) })).data),
     listRoutes: async (): Promise<Trip[]> => (await apiFetch<{ data: any[] }>('/routes')).data.map(mapTrip),
     deleteRoute: async (id: string): Promise<void> => { await apiFetch(`/routes/${id}`, { method: 'DELETE' }); },
-    approveImage: async (locationId: number, imageId: number): Promise<LocationImage> =>
-      api.locations.approveImage(locationId, imageId),
-    rejectImage: async (locationId: number, imageId: number): Promise<void> =>
-      api.locations.rejectImage(locationId, imageId),
     googleSyncStats: async (): Promise<GoogleSyncStatus> =>
       (await apiFetch<{ data: GoogleSyncStatus }>('/admin/locations/enrich')).data,
     /** One batch of the Google refresh; call again with afterId = nextAfterId until it is null. */

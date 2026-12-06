@@ -4,6 +4,7 @@
 
 import { rawDb } from "@/lib/db/raw-client";
 import { sendPushToUser } from "@/lib/notifications/push-service";
+import { splitSubmittedMedia } from "@/lib/community-poi/owner-photos";
 import { CommunityPoiRow, CommunityPoiStatus, CreateCommunityPoiInput } from "./types";
 
 /** XP reward awarded when a community POI is approved */
@@ -176,7 +177,7 @@ export async function approveCommunityPoi(
       submitterUsername = (userRows[0]?.username as string) ?? null;
     }
 
-    const photos: string[] = Array.isArray(poi.photos) ? poi.photos : [];
+    const { photos, videos } = splitSubmittedMedia(Array.isArray(poi.photos) ? poi.photos : []);
     const mainImage = photos.length > 0 ? photos[0] : null;
     // Use contributor-supplied photo_credit if provided; fall back to submitter username.
     // uploaded_by always records who submitted the community POI.
@@ -205,8 +206,11 @@ export async function approveCommunityPoi(
              longitude        = EXCLUDED.longitude,
              geom             = EXCLUDED.geom,
              region_id        = EXCLUDED.region_id,
-             images           = EXCLUDED.images,
-             main_image       = EXCLUDED.main_image,
+             -- Re-approval (e.g. after the owner moved the point) keeps the gallery as the
+             -- owner and admins left it; only an empty one takes the submitted photos.
+             images           = CASE WHEN jsonb_array_length(COALESCE(locations.images, '[]'::jsonb)) = 0
+                                     THEN EXCLUDED.images ELSE locations.images END,
+             main_image       = COALESCE(NULLIF(locations.main_image, ''), EXCLUDED.main_image),
              photo_credit     = EXCLUDED.photo_credit,
              uploaded_by      = EXCLUDED.uploaded_by,
              difficulty       = EXCLUDED.difficulty,
@@ -237,20 +241,17 @@ export async function approveCommunityPoi(
       ]
     );
 
-    // 4. Migrate any pending media from community_pois.photos into location_media.
-    //    Photos are stored as JSON strings of https:// Storage URLs on community_pois.photos.
-    //    We insert them into location_media so they appear in the approved POI's gallery.
-    const pendingPhotos: string[] = Array.isArray(poi.photos) ? poi.photos : [];
-    for (const photoUrl of pendingPhotos) {
-      if (!photoUrl?.startsWith("http")) continue;
+    // The submitted photos are the place's own photos (images / main_image above). They are not
+    // copied into location_media as well: that showed each one twice, once as a community photo.
+    // Videos cannot be a main image: they go to the community gallery, credited to the submitter.
+    for (const videoUrl of videos) {
       await client.query(
-        `INSERT INTO location_media
-           (user_id, location_id, media_type, media_url, is_approved, approved_at)
-         SELECT $1, loc.id, 'image', $2, TRUE, NOW()
-         FROM locations loc
-         WHERE loc.source = 'community' AND loc.source_id = $3
-         ON CONFLICT DO NOTHING`,
-        [poi.user_id, photoUrl, String(poi.id)]
+        `INSERT INTO location_media (user_id, location_id, media_type, media_url, is_approved, approved_at)
+         SELECT $1, loc.id, 'video', $2, TRUE, NOW()
+         FROM   locations loc
+         WHERE  loc.source = 'community' AND loc.source_id = $3
+           AND  NOT EXISTS (SELECT 1 FROM location_media m WHERE m.location_id = loc.id AND m.media_url = $2)`,
+        [poi.user_id, videoUrl, String(poi.id)]
       );
     }
 

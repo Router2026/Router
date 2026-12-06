@@ -24,7 +24,6 @@ import {
   type POI,
   type Review,
   type CommunityReport,
-  type LocationImage,
   type LocationMedia,
   type RatingSummary,
   type Region,
@@ -46,6 +45,7 @@ import XpToast from '../components/XpToast';
 import Spinner from '../components/Spinner';
 import ConfirmDelete from '../components/ConfirmDelete';
 import { formatReportAge, isRecentReport } from '../utils/reportAge';
+import { placeGalleryUrls } from '../utils/placeGallery';
 import POIDetailsEditAdmin from './POIDetailsEditAdmin';
 import OwnerPlaceEditModal from '../components/OwnerPlaceEditModal';
 
@@ -67,7 +67,6 @@ interface POIDetailData {
   poi: POI;
   reviews: Review[];
   reports: CommunityReport[];
-  galleryImages: LocationImage[];
   media: LocationMedia[];
   ratingSummary: RatingSummary | null;
   regions: Region[];
@@ -90,12 +89,11 @@ async function fetchPOIDetail(poiId: string, isAdmin: boolean): Promise<POIDetai
   //   = 2 sequential round-trips  ≈ 800–1 500 ms
   // Now:        Promise.all([poi, reviews, reports, images, media, rating, regions?])
   //   = 1 concurrent round-trip   ≈ 300–500 ms  (limited by the slowest single query)
-  const [poi, reviews, reports, galleryImages, media, ratingSummary, regions] =
+  const [poi, reviews, reports, media, ratingSummary, regions] =
     await Promise.all([
       api.locations.get(poiId),
       api.reviews.list(id),
       api.reports.list({ locationId: id }),
-      api.locations.getImages(id).catch(() => [] as LocationImage[]),
       api.locations.getMedia(id).catch(() => [] as LocationMedia[]),
       api.locations.getRating(id).catch(() => null),
       // Only fetch regions when the user is an admin — avoids an unnecessary
@@ -103,7 +101,7 @@ async function fetchPOIDetail(poiId: string, isAdmin: boolean): Promise<POIDetai
       isAdmin ? api.regions.list().catch(() => [] as Region[]) : Promise.resolve([] as Region[]),
     ]);
 
-  return { poi, reviews, reports, galleryImages, media, ratingSummary, regions };
+  return { poi, reviews, reports, media, ratingSummary, regions };
 }
 
 // ── OSRM routing helper ───────────────────────────────────────────────────────
@@ -162,21 +160,14 @@ function RouteLayer({
 // ── HeroImage ─────────────────────────────────────────────────────────────────
 
 function HeroImage({
-  poi, galleryImages, photoCredit,
+  poi, media, photoCredit,
 }: {
-  poi: POI; galleryImages: LocationImage[]; photoCredit?: string;
+  poi: POI; media: LocationMedia[]; photoCredit?: string;
 }) {
   const [imgIdx, setImgIdx] = useState(0);
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
 
-  const images = useMemo(() => {
-    const allUrls = galleryImages.map(i => i.image_url);
-    const main = poi.main_image || allUrls[0] || '';
-    const all = main
-      ? [main, ...poi.images.filter(i => i !== main), ...allUrls.filter(u => u !== main)]
-      : [...poi.images, ...allUrls];
-    return [...new Set(all)].filter(Boolean);
-  }, [poi.main_image, poi.images, galleryImages]);
+  const images = useMemo(() => placeGalleryUrls(poi, media), [poi, media]);
 
   useEffect(() => {
     if (!images[0]) return;
@@ -406,10 +397,12 @@ function StarRating({
 // ── MediaGallery ──────────────────────────────────────────────────────────────
 
 function MediaGallery({
-  locationId: _locationId, media, isAdmin, onApprove: _onApprove, onReject,
+  media, canDelete, onDelete,
 }: {
-  locationId: number; media: LocationMedia[];
-  isAdmin: boolean; onApprove: (id: number) => void; onReject: (id: number) => void;
+  media: LocationMedia[];
+  /** The uploader and admins may delete an item. */
+  canDelete: (item: LocationMedia) => boolean;
+  onDelete: (id: number) => Promise<void>;
 }) {
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const closeLightbox = () => setLightboxIdx(null);
@@ -468,12 +461,6 @@ function MediaGallery({
             <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'linear-gradient(transparent, rgba(0,0,0,0.7))', padding: '12px 4px 4px', fontSize: 9, color: 'rgba(255,255,255,0.9)', textAlign: 'center', fontWeight: 600 }}>
               {item.username || 'משתמש'}
             </div>
-            {isAdmin && (
-              <div style={{ display: 'flex', gap: 4, padding: '4px', background: 'rgba(0,0,0,0.5)' }}>
-                <button onClick={e => { e.stopPropagation(); onReject(item.id); }}
-                  style={{ flex: 1, padding: '3px', fontSize: 9, border: 'none', borderRadius: 5, background: '#f87171', color: '#fff', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontWeight: 700 }}>הסר</button>
-              </div>
-            )}
           </button>
         ))}
       </div>
@@ -503,6 +490,15 @@ function MediaGallery({
               <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>
                 <IconText icon={Camera} size={12} gap={4}>{media[lightboxIdx].username || 'משתמש'}</IconText> · {new Date(media[lightboxIdx].created_at).toLocaleDateString('he-IL')}
               </div>
+              {canDelete(media[lightboxIdx]) && (
+                <ConfirmDelete key={media[lightboxIdx].id}
+                  label={media[lightboxIdx].media_type === 'video' ? 'מחק סרטון' : 'מחק תמונה'}
+                  question={media[lightboxIdx].media_type === 'video' ? 'למחוק את הסרטון?' : 'למחוק את התמונה?'}
+                  triggerText={media[lightboxIdx].media_type === 'video' ? 'מחק סרטון' : 'מחק תמונה'}
+                  style={{ marginTop: 10, justifyContent: 'center' }}
+                  triggerStyle={{ color: '#fecaca', border: '1px solid rgba(254,202,202,0.5)' }}
+                  onConfirm={async () => { await onDelete(media[lightboxIdx].id); setLightboxIdx(null); }} />
+              )}
             </div>
             {/* RTL row: "previous" on the right pointing right, "next" on the left pointing left */}
             {media.length > 1 && (
@@ -704,7 +700,6 @@ export default function POIDetail() {
   const poi = data?.poi ?? null;
   const reviews = data?.reviews ?? [];
   const reports = data?.reports ?? [];
-  const galleryImages = data?.galleryImages ?? [];
   const media = data?.media ?? [];
   const ratingSummary = data?.ratingSummary ?? null;
   const regions = data?.regions ?? [];
@@ -745,35 +740,20 @@ export default function POIDetail() {
     }
   };
 
-  // ── Optimistic media updates (keep local state in sync without a re-fetch) ──
-
-  const handleApproveMedia = async (mediaId: number) => {
-    if (!poi) return;
-    await api.locations.approveMedia(poi.id, mediaId);
-    queryClient.setQueryData<POIDetailData>(poiDetailKeys.detail(poiId), old =>
-      old ? { ...old, media: old.media.map(m => m.id === mediaId ? { ...m, is_approved: true } : m) } : old
-    );
-  };
-  const handleRejectMedia = async (mediaId: number) => {
-    if (!poi) return;
-    await api.locations.rejectMedia(poi.id, mediaId);
-    queryClient.setQueryData<POIDetailData>(poiDetailKeys.detail(poiId), old =>
-      old ? { ...old, media: old.media.map(m => m.id === mediaId ? { ...m, is_approved: false } : m) } : old
-    );
-  };
-  const handleApproveImage = async (imageId: number) => {
-    if (!poi) return;
-    await api.locations.approveImage(poi.id, imageId);
-    queryClient.setQueryData<POIDetailData>(poiDetailKeys.detail(poiId), old =>
-      old ? { ...old, galleryImages: old.galleryImages.map(i => i.id === imageId ? { ...i, is_approved: true } : i) } : old
-    );
-  };
-  const handleRejectImage = async (imageId: number) => {
-    if (!poi) return;
-    await api.locations.rejectImage(poi.id, imageId);
-    queryClient.setQueryData<POIDetailData>(poiDetailKeys.detail(poiId), old =>
-      old ? { ...old, galleryImages: old.galleryImages.map(i => i.id === imageId ? { ...i, is_approved: false } : i) } : old
-    );
+  // ── Community media: delete (uploader or admin). The server also takes the photo off the
+  //    place (main image / gallery), so the place is re-read; cards and the map refresh too. ──
+  const handleDeleteMedia = async (mediaId: number) => {
+    try {
+      await api.locations.deleteMedia(poiIdNum, mediaId);
+      toast.success('נמחק');
+      queryClient.setQueryData<POIDetailData>(poiDetailKeys.detail(poiId), old =>
+        old ? { ...old, media: old.media.filter(m => m.id !== mediaId) } : old
+      );
+      queryClient.invalidateQueries({ queryKey: poiDetailKeys.detail(poiId) });
+      queryClient.invalidateQueries({ queryKey: ['locations'] });
+    } catch {
+      toast.error('המחיקה נכשלה. נסו שוב.');
+    }
   };
 
   const openGoogleMaps = () => {
@@ -805,19 +785,6 @@ export default function POIDetail() {
     );
   }
 
-  // Merge legacy location_images rows with the newer location_media rows so
-  // MediaGallery only needs to handle one unified list.
-  const legacyAsMedia: LocationMedia[] = galleryImages.map(img => ({
-    id: img.id, location_id: img.location_id, user_id: img.user_id,
-    media_type: 'image' as const, media_url: img.image_url,
-    thumbnail_url: null, caption: null, is_approved: img.is_approved,
-    created_at: img.created_at, username: img.username,
-  }));
-  const allMedia: LocationMedia[] = [
-    ...media,
-    ...legacyAsMedia.filter(l => !media.some(m => m.media_url === l.media_url)),
-  ];
-
   const diffColor = DIFF_COLORS[poi.difficulty] || '#16a34a';
 
   return (
@@ -843,6 +810,7 @@ export default function POIDetail() {
             queryClient.setQueryData<POIDetailData>(poiDetailKeys.detail(poiId), old =>
               old ? { ...old, poi: updated } : old
             );
+            queryClient.invalidateQueries({ queryKey: ['locations'] });
             setShowOwnerEdit(false);
             if (pendingReview) {
               setOwnerEditNotice('המיקום עודכן ונשלח לבדיקה. המקום ממשיך להיות מוצג.');
@@ -864,7 +832,7 @@ export default function POIDetail() {
             image fills edge-to-edge; the overlay buttons are pushed back down with
             calc(var(--safe-top) + 12px) padding applied to their container. */}
         <div style={{ position: 'relative', height: 'calc(350px + var(--safe-top))', width: '100%', marginTop: 'calc(-1 * var(--safe-top))' }}>
-          <HeroImage poi={poi} galleryImages={galleryImages} photoCredit={poi.photo_credit} />
+          <HeroImage poi={poi} media={media} photoCredit={poi.photo_credit} />
           <div style={{ maxWidth: 600, margin: '0 auto', height: '100%', position: 'relative' }}>
             <div style={{ position: 'absolute', top: 0, left: 0, right: 0, padding: 'calc(var(--safe-top) + 12px) 16px 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 12 }}>
               <div style={{ display: 'flex', gap: 10 }}>
@@ -965,9 +933,7 @@ export default function POIDetail() {
 
           <MiniMap poi={poi} />
           {!Number.isNaN(poiIdNum) && <NearbyPlaces locationId={poiIdNum} onPrefetch={prefetchPlace} />}
-          <MediaGallery locationId={poiIdNum} media={allMedia} isAdmin={isAdmin}
-            onApprove={id => { if (media.some(m => m.id === id)) handleApproveMedia(id); else handleApproveImage(id); }}
-            onReject={id => { if (media.some(m => m.id === id)) handleRejectMedia(id); else handleRejectImage(id); }} />
+          <MediaGallery media={media} canDelete={item => canDelete(item.user_id)} onDelete={handleDeleteMedia} />
 
           {isLoggedIn && !Number.isNaN(poiIdNum) && (
             <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'flex-start', direction: 'rtl' }}>
@@ -975,6 +941,8 @@ export default function POIDetail() {
                 queryClient.setQueryData<POIDetailData>(poiDetailKeys.detail(poiId), old =>
                   old ? { ...old, media: [newMedia, ...old.media] } : old
                 );
+                // A place without its own photo now shows this one on cards and the map.
+                queryClient.invalidateQueries({ queryKey: ['locations'] });
               }} />
             </div>
           )}

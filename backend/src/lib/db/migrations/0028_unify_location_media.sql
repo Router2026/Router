@@ -8,7 +8,8 @@
 --    and they still showed on the page; from now on removing deletes the row. Their storage
 --    files are not touched here (orphans are harmless; deleteStoredMediaFile handles new ones).
 -- 3. New uploads are visible right away: default is_approved to TRUE (the API already sets it).
--- 4. Index for "newest community photo of a place" (card image when a place has no main image).
+-- 4. Community media saved as 'image' with a video URL becomes 'video'.
+-- 5. Index for "newest community photo of a place" (card image when a place has no main image).
 --
 -- Apply manually (same as 0001–0027). Idempotent: a second run changes nothing.
 -- Rollback: rows copied in step 1 can be told apart only by matching URLs with location_images;
@@ -31,6 +32,10 @@ WHERE  li.is_approved = TRUE
 DELETE FROM router.location_media WHERE is_approved = FALSE;
 
 ALTER TABLE router.location_media ALTER COLUMN is_approved SET DEFAULT TRUE;
+
+-- Approving a new place copied its videos in as media_type 'image' (shown as broken photos).
+UPDATE router.location_media SET media_type = 'video'
+WHERE  media_type = 'image' AND media_url ~* '\.(mp4|webm|mov|avi|m4v)(\?|#|$)';
 
 CREATE INDEX IF NOT EXISTS idx_location_media_newest_image
   ON router.location_media (location_id, created_at DESC)

@@ -105,6 +105,9 @@ export interface OwnerPlaceEditModalProps {
   onSaved: (updatedPoi: POI, pendingReview: boolean) => void;
 }
 
+/** Same cap as the server (owner-photos.ts). Photos other users add are not counted. */
+const MAX_PLACE_PHOTOS = 10;
+
 export default function OwnerPlaceEditModal({ poi, communityPoiId, onClose, onSaved }: Readonly<OwnerPlaceEditModalProps>) {
   const [section, setSection] = useState<Section>('details');
 
@@ -141,7 +144,7 @@ export default function OwnerPlaceEditModal({ poi, communityPoiId, onClose, onSa
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     if (!files.length) return;
-    if (photos.length + files.length > 5) { setError('עד 5 תמונות בסך הכל'); return; }
+    if (photos.length + files.length > MAX_PLACE_PHOTOS) { setError(`עד ${MAX_PLACE_PHOTOS} תמונות בסך הכל`); return; }
     setUploadingPhoto(true); setError(null);
     try {
       const urls = await Promise.all(files.map(f => api.locations.uploadPendingMedia(f)));
@@ -329,13 +332,13 @@ export default function OwnerPlaceEditModal({ poi, communityPoiId, onClose, onSa
           {section === 'photos' && (
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-                <Label>תמונות ({photos.length}/5)</Label>
+                <Label>תמונות ({photos.length}/{MAX_PLACE_PHOTOS})</Label>
                 <button onClick={() => fileRef.current?.click()}
-                  disabled={uploadingPhoto || photos.length >= 5}
+                  disabled={uploadingPhoto || photos.length >= MAX_PLACE_PHOTOS}
                   style={{
                     padding: '7px 14px', border: 'none', borderRadius: 10,
-                    background: uploadingPhoto || photos.length >= 5 ? '#e2e8f0' : '#0d9e6e',
-                    color: uploadingPhoto || photos.length >= 5 ? '#94a3b8' : '#fff',
+                    background: uploadingPhoto || photos.length >= MAX_PLACE_PHOTOS ? '#e2e8f0' : '#0d9e6e',
+                    color: uploadingPhoto || photos.length >= MAX_PLACE_PHOTOS ? '#94a3b8' : '#fff',
                     fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif',
                   }}>
                   {uploadingPhoto ? 'מעלה...' : '+ הוסף תמונה'}

@@ -10,6 +10,7 @@ import {
 import { getUserFromRequest } from "@/lib/auth/tokens";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { rawDb } from "@/lib/db/raw-client";
+import { validateOwnerPhotos } from "@/lib/community-poi/owner-photos";
 import { supabase } from "@/lib/db/supabase";
 
 /** Resolve the DB user id from either a Supabase JWT or a legacy JWT */
@@ -64,6 +65,11 @@ export async function POST(req: NextRequest) {
         errorResponse("name, latitude, and longitude are required", "VALIDATION_ERROR"),
         { status: 400 }
       );
+    }
+
+    const photosError = validateOwnerPhotos(body.photos);
+    if (photosError) {
+      return NextResponse.json(errorResponse(photosError, "VALIDATION_ERROR"), { status: 400 });
     }
 
     const poi = await createCommunityPoi({
