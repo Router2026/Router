@@ -47,7 +47,7 @@ function stopsToPois(stops: AgentPlanStop[]): POI[] {
   return stops.map((s) => ({
     id: String(s.id), name: s.name, description: '', category: s.category, region: s.region ?? '',
     latitude: s.lat, longitude: s.lng, images: s.image ? [s.image] : [], main_image: s.image ?? '', thumbnail: s.image ?? '',
-    difficulty: s.difficulty ?? 'בינוני', has_water: s.hasWater, has_shade: s.hasShade, accessible: s.accessible,
+    difficulty: s.difficulty ?? '', has_water: s.hasWater, has_shade: s.hasShade, accessible: s.accessible,
     average_rating: 0, duration_minutes: s.visitMinutes,
   }));
 }

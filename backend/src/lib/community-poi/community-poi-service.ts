@@ -100,7 +100,7 @@ export async function createCommunityPoi(
       input.latitude,
       input.longitude,
       JSON.stringify(input.photos ?? []),
-      input.difficulty ?? 'בינוני',
+      input.difficulty || null,
       input.duration_minutes ?? null,
       input.has_water ?? false,
       input.has_shade ?? false,
@@ -234,7 +234,7 @@ export async function approveCommunityPoi(
         (poi as any).region_id ?? null,              // $11
         photoCredit,                                 // $12
         submitterUsername,                           // $13
-        (poi as any).difficulty ?? 'בינוני',         // $14
+        (poi as any).difficulty || null,         // $14
         (poi as any).duration_minutes ?? null,       // $15
         (poi as any).has_water ?? false,             // $16
         (poi as any).has_shade ?? false,             // $17

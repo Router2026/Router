@@ -65,7 +65,7 @@ function osmElementToRaw(element: OsmElement) {
     has_shade: false,
     images: tags.image ? [tags.image] : [],
     main_image: tags.image || null,
-    difficulty: tags["hiking:difficulty"] || "בינוני",
+    difficulty: tags["hiking:difficulty"] || null,
   };
 }
 

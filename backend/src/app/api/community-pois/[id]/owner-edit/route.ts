@@ -94,7 +94,7 @@ function buildLocationPatch(
   if (body.name !== undefined)             add("name", body.name);
   if (body.category !== undefined)         add("category", body.category);
   if (body.description !== undefined)      add("description", body.description ?? "");
-  if (body.difficulty !== undefined)       add("difficulty", body.difficulty ?? "בינוני");
+  if (body.difficulty !== undefined)       add("difficulty", body.difficulty || null);
   if (body.duration_minutes !== undefined) add("duration_minutes", body.duration_minutes == null ? null : Number.parseInt(body.duration_minutes));
   if (body.has_water !== undefined)        add("has_water", body.has_water ?? false);
   if (body.has_shade !== undefined)        add("has_shade", body.has_shade ?? false);

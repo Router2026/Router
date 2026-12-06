@@ -169,3 +169,75 @@ export async function getPhotoUrls(photos: readonly PlacePhotoRef[], max = 5): P
   }));
   return urls.filter(Boolean);
 }
+
+/** A place as the "add a place" form needs it: its name and where it is. */
+export interface PlaceBasics {
+  placeId: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  address: string | null;
+}
+
+const BASICS_FIELDS = ["id", "displayName", "location", "formattedAddress"];
+
+interface RawBasics {
+  id: string;
+  displayName?: { text?: string };
+  location?: { latitude: number; longitude: number };
+  formattedAddress?: string;
+}
+
+function toBasics(p: RawBasics | undefined): PlaceBasics | null {
+  const name = p?.displayName?.text?.trim();
+  if (!p || !name || !p.location) return null;
+  return {
+    placeId: p.id,
+    name,
+    latitude: p.location.latitude,
+    longitude: p.location.longitude,
+    address: p.formattedAddress ?? null,
+  };
+}
+
+/**
+ * Best Google match for a free-text query, in Hebrew. With `near`, results are biased to
+ * (not limited to) a circle around that point. Null when Google finds nothing.
+ */
+export async function findPlaceByText(
+  query: string,
+  near?: { latitude: number; longitude: number; radiusM?: number },
+): Promise<PlaceBasics | null> {
+  const res = await fetch(`${BASE}/places:searchText`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Goog-Api-Key": apiKey(),
+      "X-Goog-FieldMask": BASICS_FIELDS.map(f => `places.${f}`).join(","),
+    },
+    body: JSON.stringify({
+      textQuery: query,
+      maxResultCount: 1,
+      languageCode: "he",
+      regionCode: "IL",
+      ...(near && {
+        locationBias: {
+          circle: { center: { latitude: near.latitude, longitude: near.longitude }, radius: near.radiusM ?? 2000 },
+        },
+      }),
+    }),
+  });
+  if (!res.ok) throw new PlacesApiError(res.status, await readError(res));
+  const data = await res.json() as { places?: RawBasics[] };
+  return toBasics(data.places?.[0]);
+}
+
+/** Name and location of a known place id, in Hebrew. Null when Google no longer knows it. */
+export async function getPlaceBasics(placeId: string): Promise<PlaceBasics | null> {
+  const res = await fetch(`${BASE}/places/${encodeURIComponent(placeId)}?languageCode=he&regionCode=IL`, {
+    headers: { "X-Goog-Api-Key": apiKey(), "X-Goog-FieldMask": BASICS_FIELDS.join(",") },
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new PlacesApiError(res.status, await readError(res));
+  return toBasics(await res.json() as RawBasics);
+}

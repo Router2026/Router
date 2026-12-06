@@ -102,7 +102,8 @@ export const locations = pgTable("locations", {
   mainImage:       text("main_image"),
   source:          varchar("source", { length: 50 }).notNull().default("manual"),
   sourceId:        varchar("source_id", { length: 255 }),
-  difficulty:      varchar("difficulty", { length: 50 }).default("בינוני"),
+  // No default since migration 0030: NULL = not rated, never a made-up "בינוני"
+  difficulty:      varchar("difficulty", { length: 50 }),
   durationMinutes: integer("duration_minutes"),
   hasWater:        boolean("has_water").default(false),
   hasShade:        boolean("has_shade").default(false),
