@@ -14,6 +14,7 @@ import {
   r2PutObject,
 } from "@/lib/storage/r2Client";
 import { awardXp, XP_REWARDS, type XpResult } from "@/lib/xp/xp-service";
+import { cacheDeletePrefix } from "@/lib/cache/mem-cache";
 
 export const MAX_MEDIA_PER_USER_PER_LOCATION = 10;
 export const MAX_MEDIA_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB for video
@@ -256,6 +257,7 @@ export async function saveLocationMedia(
     );
   }
 
+  cacheDeletePrefix("locations:"); // card image may now be this photo
   const xpResult = await awardXp(userId, XP_REWARDS.PHOTO_UPLOAD);
   return { media: rows[0], xp: xpResult };
 }
@@ -324,6 +326,7 @@ export async function deleteMedia(mediaId: number, userId: number, isAdmin: bool
     isAdmin ? [mediaId] : [mediaId, userId]
   );
   if (!rows.length) throw Object.assign(new Error("Media not found or not authorized"), { code: "NOT_FOUND" });
+  cacheDeletePrefix("locations:"); // the place's main image / card image may have changed
 
   // The DB row is already gone; file cleanup must never fail the request.
   const { media_url, thumbnail_url } = rows[0];

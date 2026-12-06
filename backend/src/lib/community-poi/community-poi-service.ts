@@ -5,6 +5,7 @@
 import { rawDb } from "@/lib/db/raw-client";
 import { sendPushToUser } from "@/lib/notifications/push-service";
 import { splitSubmittedMedia } from "@/lib/community-poi/owner-photos";
+import { cacheDeletePrefix } from "@/lib/cache/mem-cache";
 import { CommunityPoiRow, CommunityPoiStatus, CreateCommunityPoiInput } from "./types";
 
 /** XP reward awarded when a community POI is approved */
@@ -256,6 +257,7 @@ export async function approveCommunityPoi(
     }
 
     await client.query("COMMIT");
+    cacheDeletePrefix("locations:"); // a new (or moved) place on the map and in lists
 
     // 4. XP + push notification (outside transaction — non-critical)
     if (poi.user_id) {

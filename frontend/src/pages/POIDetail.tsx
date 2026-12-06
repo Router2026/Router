@@ -12,7 +12,6 @@
 
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { MapContainer, Marker, useMap } from 'react-leaflet';
 import { BaseTileLayer } from '../utils/mapTiles';
@@ -30,7 +29,7 @@ import {
 } from '../api';
 import { useAuth } from '../context/AuthContext';
 import {
-  Accessibility, Camera, Droplets, Leaf, Lock, LogIn, Map as MapIcon, MapPin, Mountain, Play, TriangleAlert,
+  Accessibility, Droplets, Leaf, Lock, LogIn, Map as MapIcon, MapPin, Mountain, Play, TriangleAlert,
   UserRound,
 } from 'lucide-react';
 import IconText from '../components/IconText';
@@ -46,6 +45,7 @@ import Spinner from '../components/Spinner';
 import ConfirmDelete from '../components/ConfirmDelete';
 import { formatReportAge, isRecentReport } from '../utils/reportAge';
 import { galleryPhotoCredit, placeGalleryUrls } from '../utils/placeGallery';
+import MediaLightbox, { type LightboxItem } from '../components/MediaLightbox';
 import POIDetailsEditAdmin from './POIDetailsEditAdmin';
 import OwnerPlaceEditModal from '../components/OwnerPlaceEditModal';
 
@@ -189,6 +189,11 @@ function HeroImage({
   // RTL: "next" sits on the left and a swipe to the right brings it in. Both ends wrap.
   const go = (step: 1 | -1) => setImgIdx(() => (idx + step + count) % count);
   const touchX = useRef<number | null>(null);
+  const [viewerOpen, setViewerOpen] = useState(false);
+  const viewerItems = useMemo<LightboxItem[]>(() => shown.map(url => {
+    const upload = media.find(m => m.media_url === url);
+    return { key: url, url, type: 'image', caption: upload?.caption, credit: galleryPhotoCredit(url, poi, media), date: upload?.created_at };
+  }), [shown, poi, media]);
 
   const arrowStyle: React.CSSProperties = {
     position: 'absolute', top: 'calc(var(--safe-top) + 120px)', width: 36, height: 36, borderRadius: '50%',
@@ -222,6 +227,14 @@ function HeroImage({
         </div>
       )}
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.65) 100%)' }} />
+      {currentSrc && (
+        <button type="button" onClick={() => setViewerOpen(true)} aria-label="הגדלת התמונה"
+          style={{ position: 'absolute', inset: 0, zIndex: 10, background: 'transparent', border: 'none', padding: 0, cursor: 'zoom-in' }} />
+      )}
+      {viewerOpen && viewerItems.length > 0 && (
+        <MediaLightbox items={viewerItems} index={idx} alt={poi.name}
+          onIndexChange={setImgIdx} onClose={() => setViewerOpen(false)} />
+      )}
       {currentCredit && (
         <div style={{ position: 'absolute', bottom: 22, left: 16, background: 'rgba(255,255,255,0.92)', borderRadius: 5, padding: '3px 9px', fontSize: 11, fontWeight: 600, color: '#374151', fontFamily: 'Heebo, sans-serif', direction: 'rtl', pointerEvents: 'none', boxShadow: '0 1px 4px rgba(0,0,0,0.2)', zIndex: 13, lineHeight: 1.4 }}>
           צילום: {currentCredit}
@@ -407,29 +420,10 @@ function MediaGallery({
   onDelete: (id: number) => Promise<void>;
 }) {
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
-  const closeLightbox = () => setLightboxIdx(null);
-  // Both ends wrap, like the hero carousel.
-  const prevItem = useCallback(() => setLightboxIdx(i => i !== null ? (i - 1 + media.length) % media.length : null), [media.length]);
-  const nextItem = useCallback(() => setLightboxIdx(i => i !== null ? (i + 1) % media.length : null), [media.length]);
-  const swipeX = useRef<number | null>(null);
-  const lightboxOpen = lightboxIdx !== null;
-
-  // Keyboard: RTL, so ← is "next" and → is "previous"; Esc closes.
-  useEffect(() => {
-    if (!lightboxOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLightboxIdx(null);
-      else if (e.key === 'ArrowLeft') nextItem();
-      else if (e.key === 'ArrowRight') prevItem();
-    };
-    globalThis.addEventListener('keydown', onKey);
-    return () => globalThis.removeEventListener('keydown', onKey);
-  }, [lightboxOpen, nextItem, prevItem]);
-
-  const navBtn: React.CSSProperties = {
-    background: 'rgba(255,255,255,0.18)', border: 'none', color: '#fff', borderRadius: '50%', width: 44, height: 44,
-    cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-  };
+  const items = useMemo<LightboxItem[]>(() => media.map(m => ({
+    key: m.id, url: m.media_url, type: m.media_type, caption: m.caption,
+    credit: m.username || 'משתמש מהקהילה', date: m.created_at,
+  })), [media]);
 
   if (!media.length) return null;
 
@@ -466,57 +460,20 @@ function MediaGallery({
           </button>
         ))}
       </div>
-      {/* Portal to <body>: inside the page the floating bucket button showed on top of the viewer */}
-      {lightboxIdx !== null && createPortal(
-        <div style={{ position: 'fixed', inset: 0, zIndex: 9500, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-          onTouchStart={e => { swipeX.current = e.touches[0].clientX; }}
-          onTouchEnd={e => {
-            if (swipeX.current === null || media.length < 2) return;
-            const dx = e.changedTouches[0].clientX - swipeX.current;
-            swipeX.current = null;
-            if (Math.abs(dx) > 40) { if (dx > 0) nextItem(); else prevItem(); }
-          }}>
-          <button type="button" aria-label="סגור" onClick={closeLightbox} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.92)', border: 'none', cursor: 'default', padding: 0 }} />
-          <div style={{ position: 'relative', maxWidth: '92vw', maxHeight: '92vh', display: 'flex', flexDirection: 'column', alignItems: 'center', zIndex: 1 }}>
-            <button onClick={closeLightbox} style={{ position: 'absolute', top: -40, right: 0, background: 'none', border: 'none', color: '#fff', fontSize: 28, cursor: 'pointer', zIndex: 1 }}>✕</button>
-            {media[lightboxIdx].media_type === 'video' ? (
-              <video src={media[lightboxIdx].media_url} controls autoPlay style={{ maxWidth: '90vw', maxHeight: '75vh', borderRadius: 12 }} playsInline>
-                <track kind="captions" />
-              </video>
-            ) : (
-              <img src={media[lightboxIdx].media_url} alt={media[lightboxIdx].caption || ''}
-                style={{ maxWidth: '90vw', maxHeight: '75vh', borderRadius: 12, objectFit: 'contain' }} />
-            )}
-            <div style={{ marginTop: 12, textAlign: 'center', color: '#fff', direction: 'rtl' }}>
-              {media[lightboxIdx].caption && <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>{media[lightboxIdx].caption}</div>}
-              <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>
-                <IconText icon={Camera} size={12} gap={4}>{media[lightboxIdx].username || 'משתמש'}</IconText> · {new Date(media[lightboxIdx].created_at).toLocaleDateString('he-IL')}
-              </div>
-              {canDelete(media[lightboxIdx]) && (
-                <ConfirmDelete key={media[lightboxIdx].id}
-                  label={media[lightboxIdx].media_type === 'video' ? 'מחק סרטון' : 'מחק תמונה'}
-                  question={media[lightboxIdx].media_type === 'video' ? 'למחוק את הסרטון?' : 'למחוק את התמונה?'}
-                  triggerText={media[lightboxIdx].media_type === 'video' ? 'מחק סרטון' : 'מחק תמונה'}
-                  style={{ marginTop: 10, justifyContent: 'center' }}
-                  triggerStyle={{ color: '#fecaca', border: '1px solid rgba(254,202,202,0.5)' }}
-                  onConfirm={async () => { await onDelete(media[lightboxIdx].id); setLightboxIdx(null); }} />
-              )}
-            </div>
-            {/* RTL row: "previous" on the right pointing right, "next" on the left pointing left */}
-            {media.length > 1 && (
-              <div style={{ display: 'flex', gap: 16, marginTop: 16, direction: 'rtl' }}>
-                <button onClick={prevItem} aria-label="הקודם" style={navBtn}>
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6" /></svg>
-                </button>
-                <span style={{ color: 'rgba(255,255,255,0.7)', fontSize: 13, alignSelf: 'center', direction: 'ltr' }}>{lightboxIdx + 1} / {media.length}</span>
-                <button onClick={nextItem} aria-label="הבא" style={navBtn}>
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6" /></svg>
-                </button>
-              </div>
-            )}
-          </div>
-        </div>,
-        document.body,
+      {lightboxIdx !== null && (
+        <MediaLightbox items={items} index={Math.min(lightboxIdx, items.length - 1)}
+          onIndexChange={setLightboxIdx} onClose={() => setLightboxIdx(null)}
+          renderActions={view => {
+            const m = media.find(x => x.id === view.key);
+            if (!m || !canDelete(m)) return null;
+            const what = m.media_type === 'video' ? 'סרטון' : 'תמונה';
+            return (
+              <ConfirmDelete key={m.id} label={`מחק ${what}`} question={`למחוק את ה${what}?`} triggerText={`מחק ${what}`}
+                style={{ marginTop: 10, justifyContent: 'center' }}
+                triggerStyle={{ color: '#fecaca', border: '1px solid rgba(254,202,202,0.5)' }}
+                onConfirm={async () => { await onDelete(m.id); setLightboxIdx(null); }} />
+            );
+          }} />
       )}
     </div>
   );

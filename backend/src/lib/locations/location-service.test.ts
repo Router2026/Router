@@ -7,6 +7,7 @@ vi.mock('@/lib/db/raw-client', () => ({
 vi.mock('@/lib/cache/mem-cache', () => ({
   cacheGet: vi.fn().mockReturnValue(null),
   cacheSet: vi.fn(),
+  cacheDeletePrefix: vi.fn(),
 }))
 vi.mock('@/lib/location-images/location-media-service', () => ({
   deleteStoredMediaFile: vi.fn().mockResolvedValue(undefined),
@@ -14,7 +15,7 @@ vi.mock('@/lib/location-images/location-media-service', () => ({
 }))
 
 import { rawDb } from '@/lib/db/raw-client'
-import { cacheGet, cacheSet } from '@/lib/cache/mem-cache'
+import { cacheGet, cacheSet, cacheDeletePrefix } from '@/lib/cache/mem-cache'
 import { deleteStoredMediaFile, deleteStoredMediaFiles } from '@/lib/location-images/location-media-service'
 import {
   getLocations, getLocationById, getLocationsInBounds, upsertLocation,
@@ -89,10 +90,13 @@ describe('getLocationById', () => {
     expect(result).toBeNull()
   })
 
-  it('returns cached result without hitting DB', async () => {
+  it('always reads the DB, never a cached copy (edits must show at once)', async () => {
     mockCacheGet.mockReturnValue(sampleRow)
-    await getLocationById(1)
-    expect(mockDb.query).not.toHaveBeenCalled()
+    mockDb.query.mockResolvedValue({ rows: [{ ...sampleRow, name: 'Fresh' }] })
+    const result = await getLocationById(1)
+    expect(mockDb.query).toHaveBeenCalled()
+    expect(result!.name).toBe('Fresh')
+    mockCacheGet.mockReturnValue(null)
   })
 })
 
@@ -220,18 +224,18 @@ describe('getNearbyLocations', () => {
     mockDb.query
       .mockResolvedValueOnce({ rows: [sampleRow] }) // getLocationById
       .mockResolvedValueOnce({ rows: [{ ...sampleRow, id: 2, distance_meters: '800' }] })
-    mockCacheGet.mockReturnValueOnce(null).mockReturnValueOnce(null)
+    mockCacheGet.mockReturnValueOnce(null)
     const result = await getNearbyLocations(1)
     expect(result).toHaveLength(1)
     expect(result[0].distance_meters).toBe(800)
   })
 
   it('returns cached nearby result', async () => {
-    mockDb.query.mockResolvedValueOnce({ rows: [sampleRow] }) // getLocationById
     const cached = [{ ...sampleRow, distance_meters: 500 }]
-    mockCacheGet.mockReturnValueOnce(null).mockReturnValueOnce(cached)
+    mockCacheGet.mockReturnValueOnce(cached)
     const result = await getNearbyLocations(1)
     expect(result).toBe(cached)
+    expect(mockDb.query).not.toHaveBeenCalled()
   })
 })
 
@@ -448,6 +452,7 @@ describe('place images', () => {
     }] })
     const result = await updateLocation(1, { main_image: 'https://m/b.jpg', images: ['https://m/b.jpg'] })
     expect(mockDb.query.mock.calls.at(-1)![0]).toContain('WITH old AS')
+    expect(cacheDeletePrefix).toHaveBeenCalledWith('locations:')
     expect(del).toHaveBeenCalledTimes(1)
     expect(del).toHaveBeenCalledWith('https://m/a.jpg')
     expect(result.main_image).toBe('https://m/b.jpg')

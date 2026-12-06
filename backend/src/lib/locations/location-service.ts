@@ -4,7 +4,15 @@
 // getLocationById() still fetches all columns — used only by POIDetail.
 
 import { rawDb } from "@/lib/db/raw-client";
-import { cacheGet, cacheSet } from "@/lib/cache/mem-cache";
+import { cacheDeletePrefix, cacheGet, cacheSet } from "@/lib/cache/mem-cache";
+
+/**
+ * After any write to a place: drop this instance's cached lists (cards, map, nearby). Other
+ * serverless instances keep theirs until the TTL ends; the place page itself is never cached.
+ */
+export function forgetCachedLocations(): void {
+  cacheDeletePrefix("locations:");
+}
 import { deleteStoredMediaFile, deleteStoredMediaFiles } from "@/lib/location-images/location-media-service";
 
 const MAP_CACHE_TTL = Number.parseInt(process.env.MAP_CACHE_TTL || "30");
@@ -439,11 +447,12 @@ export async function getLocationMeta(): Promise<LocationMeta> {
 
 // ── getLocationById (POIDetail — full row) ────────────────────────────────────
 
+/**
+ * Always read from the DB. It used to be cached in memory for LIST_CACHE_TTL: after an admin
+ * removed a photo, the page and the editor read the old row back (and on Vercel each instance
+ * has its own memory, so clearing it on one did not reach the others).
+ */
 export async function getLocationById(id: number): Promise<Location | null> {
-  const cacheKey = `locations:id:${id}`;
-  const cached = cacheGet<Location>(cacheKey);
-  if (cached) return cached;
-
   const { rows } = await rawDb.query(
     `SELECT l.*, r.name AS region_name, r.slug AS region_slug
      FROM locations l
@@ -452,9 +461,7 @@ export async function getLocationById(id: number): Promise<Location | null> {
     [id]
   );
   if (!rows.length) return null;
-  const result = rowToLocation(rows[0]);
-  cacheSet(cacheKey, result, LIST_CACHE_TTL);
-  return result;
+  return rowToLocation(rows[0]);
 }
 
 // ── getNearbyLocations (PostGIS ST_DWithin) ───────────────────────────────────
@@ -464,12 +471,12 @@ export async function getNearbyLocations(
   limit: number = 6,
   radiusMeters: number = 25000
 ): Promise<NearbyLocation[]> {
-  const ref = await getLocationById(locationId);
-  if (!ref) throw Object.assign(new Error("Location not found"), { code: "NOT_FOUND" });
-
   const cacheKey = `locations:nearby:${locationId}:${limit}:${radiusMeters}`;
   const cached = cacheGet<NearbyLocation[]>(cacheKey);
   if (cached) return cached;
+
+  const ref = await getLocationById(locationId);
+  if (!ref) throw Object.assign(new Error("Location not found"), { code: "NOT_FOUND" });
 
   const { rows } = await rawDb.query(
     `SELECT
@@ -758,6 +765,7 @@ export async function updateLocation(id: number, input: UpdateLocationInput): Pr
   );
 
   if (!rows.length) throw Object.assign(new Error("Location not found"), { code: "NOT_FOUND" });
+  forgetCachedLocations();
   const row = rows[0];
   const removed = removedImageUrls(row.old_main_image, row.old_images, row.main_image, row.images);
   // Storage cleanup never throws, and skips a file another row (e.g. a community photo) still uses.
@@ -800,6 +808,7 @@ export async function deleteLocation(id: number): Promise<boolean> {
     [id]
   );
   if (!rows.length) return false;
+  forgetCachedLocations();
   const r = rows[0];
   const cpPhotos = Array.isArray(r.cp_photos) ? (r.cp_photos as unknown[]).filter((u): u is string => typeof u === "string") : [];
   // Never throws; skips files another row still uses.

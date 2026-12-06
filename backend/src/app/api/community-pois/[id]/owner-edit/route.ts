@@ -28,7 +28,7 @@ import { rawDb } from "@/lib/db/raw-client";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { getCommunityPoi } from "@/lib/community-poi/community-poi-service";
 import { AuthUser, resolvePoiAuthUser } from "@/lib/auth/resolve-user";
-import { removedImageUrls } from "@/lib/locations/location-service";
+import { forgetCachedLocations, removedImageUrls } from "@/lib/locations/location-service";
 import { deleteStoredMediaFile } from "@/lib/location-images/location-media-service";
 import { validateOwnerPhotos } from "@/lib/community-poi/owner-photos";
 
@@ -224,6 +224,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
       client.release();
     }
 
+    forgetCachedLocations();
     // Photos the owner took off the place: remove their files (never throws; keeps files still in use).
     await Promise.all(removedPhotos.map(url => deleteStoredMediaFile(url)));
 
