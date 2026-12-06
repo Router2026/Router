@@ -45,7 +45,7 @@ import XpToast from '../components/XpToast';
 import Spinner from '../components/Spinner';
 import ConfirmDelete from '../components/ConfirmDelete';
 import { formatReportAge, isRecentReport } from '../utils/reportAge';
-import { placeGalleryUrls } from '../utils/placeGallery';
+import { galleryPhotoCredit, placeGalleryUrls } from '../utils/placeGallery';
 import POIDetailsEditAdmin from './POIDetailsEditAdmin';
 import OwnerPlaceEditModal from '../components/OwnerPlaceEditModal';
 
@@ -160,9 +160,9 @@ function RouteLayer({
 // ── HeroImage ─────────────────────────────────────────────────────────────────
 
 function HeroImage({
-  poi, media, photoCredit,
+  poi, media,
 }: {
-  poi: POI; media: LocationMedia[]; photoCredit?: string;
+  poi: POI; media: LocationMedia[];
 }) {
   const [imgIdx, setImgIdx] = useState(0);
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
@@ -184,6 +184,8 @@ function HeroImage({
   const idx = count ? Math.min(imgIdx, count - 1) : 0;
   const currentSrc = shown[idx] ?? null;
   const nextSrc = count > 1 ? shown[(idx + 1) % count] : null;
+  // The place's credit on its main photo; the uploader's name on a community photo.
+  const currentCredit = galleryPhotoCredit(currentSrc, poi, media);
   // RTL: "next" sits on the left and a swipe to the right brings it in. Both ends wrap.
   const go = (step: 1 | -1) => setImgIdx(() => (idx + step + count) % count);
   const touchX = useRef<number | null>(null);
@@ -220,9 +222,9 @@ function HeroImage({
         </div>
       )}
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.65) 100%)' }} />
-      {photoCredit && currentSrc === images[0] && (
+      {currentCredit && (
         <div style={{ position: 'absolute', bottom: 22, left: 16, background: 'rgba(255,255,255,0.92)', borderRadius: 5, padding: '3px 9px', fontSize: 11, fontWeight: 600, color: '#374151', fontFamily: 'Heebo, sans-serif', direction: 'rtl', pointerEvents: 'none', boxShadow: '0 1px 4px rgba(0,0,0,0.2)', zIndex: 13, lineHeight: 1.4 }}>
-          צילום: {photoCredit}
+          צילום: {currentCredit}
         </div>
       )}
       {count > 1 && (
@@ -839,7 +841,7 @@ export default function POIDetail() {
             image fills edge-to-edge; the overlay buttons are pushed back down with
             calc(var(--safe-top) + 12px) padding applied to their container. */}
         <div style={{ position: 'relative', height: 'calc(350px + var(--safe-top))', width: '100%', marginTop: 'calc(-1 * var(--safe-top))' }}>
-          <HeroImage poi={poi} media={media} photoCredit={poi.photo_credit} />
+          <HeroImage poi={poi} media={media} />
           <div style={{ maxWidth: 600, margin: '0 auto', height: '100%', position: 'relative' }}>
             <div style={{ position: 'absolute', top: 0, left: 0, right: 0, padding: 'calc(var(--safe-top) + 12px) 16px 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 12 }}>
               <div style={{ display: 'flex', gap: 10 }}>

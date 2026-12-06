@@ -150,24 +150,44 @@ export async function uploadToStorage(
 }
 
 /**
- * True if any row still points at this URL. An uploaded file can be reused
- * elsewhere (e.g. an admin promotes a user photo to locations.main_image), and
- * deleting the object would break that image.
+ * Every column that can hold the URL of an uploaded file. A file is deleted only when none of
+ * these points at it (an admin may make a user photo the main image, a trip may reuse a photo).
+ * Add a column here whenever a new place starts storing uploaded URLs.
  */
+export const MEDIA_URL_COLUMNS: readonly { table: string; column: string; json?: boolean }[] = [
+  { table: "router.location_media", column: "media_url" },
+  { table: "router.location_media", column: "thumbnail_url" },
+  { table: "router.locations", column: "main_image" },
+  { table: "router.locations", column: "images", json: true },
+  { table: "router.community_pois", column: "photos", json: true },
+  { table: "router.routes", column: "image_url" },
+  { table: "router.routes", column: "video_url" },
+  { table: "router.location_images", column: "image_url" },
+  { table: "router.route_images", column: "image_url" },
+  { table: "router.route_community_media", column: "url" },
+  { table: "public.route_community_media", column: "url" },
+  { table: "public.users", column: "avatar_url" },
+  { table: "public.users", column: "cover_image" },
+];
+
+/** True if any row still points at this URL (see MEDIA_URL_COLUMNS). */
 async function isMediaUrlStillReferenced(url: string): Promise<boolean> {
+  const checks = MEDIA_URL_COLUMNS.map(({ table, column, json }) =>
+    `EXISTS (SELECT 1 FROM ${table} WHERE ${json ? `${column} ? $1` : `${column} = $1`})`);
   const { rows } = await rawDb.query<{ referenced: boolean }>(
-    `SELECT (
-          EXISTS (SELECT 1 FROM location_media        WHERE media_url = $1 OR thumbnail_url = $1)
-       OR EXISTS (SELECT 1 FROM locations             WHERE main_image = $1 OR images ? $1)
-       OR EXISTS (SELECT 1 FROM community_pois        WHERE photos ? $1)
-       OR EXISTS (SELECT 1 FROM routes                WHERE image_url = $1 OR video_url = $1)
-       OR EXISTS (SELECT 1 FROM location_images       WHERE image_url = $1)
-       OR EXISTS (SELECT 1 FROM route_images          WHERE image_url = $1)
-       OR EXISTS (SELECT 1 FROM route_community_media WHERE url = $1)
-     ) AS referenced`,
+    `SELECT (${checks.join("\n       OR ")}) AS referenced`,
     [url]
   );
   return rows[0]?.referenced ?? true;
+}
+
+/** Every URL any row points at (for the storage sweep in scripts/cleanup-media.ts). */
+export async function allReferencedMediaUrls(): Promise<Set<string>> {
+  const parts = MEDIA_URL_COLUMNS.map(({ table, column, json }) => json
+    ? `SELECT jsonb_array_elements_text(${column}) FROM ${table} WHERE jsonb_typeof(${column}) = 'array'`
+    : `SELECT ${column} FROM ${table} WHERE ${column} IS NOT NULL`);
+  const { rows } = await rawDb.query<{ url: string }>(`SELECT DISTINCT u AS url FROM (${parts.join("\n UNION ALL ")}) AS t(u)`);
+  return new Set(rows.map(r => r.url));
 }
 
 /**
@@ -178,6 +198,12 @@ async function isMediaUrlStillReferenced(url: string): Promise<boolean> {
  * after the R2 migration is verified. data: URIs and external links have
  * nothing to delete.
  */
+/** deleteStoredMediaFile for a list (duplicates and empty values skipped). Never throws. */
+export async function deleteStoredMediaFiles(urls: readonly (string | null | undefined)[]): Promise<void> {
+  const unique = [...new Set(urls.filter((u): u is string => !!u))];
+  await Promise.all(unique.map(u => deleteStoredMediaFile(u)));
+}
+
 export async function deleteStoredMediaFile(url: string | null | undefined): Promise<void> {
   if (!url || url.startsWith("data:")) return;
 

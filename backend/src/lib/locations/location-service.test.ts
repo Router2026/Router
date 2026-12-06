@@ -10,11 +10,12 @@ vi.mock('@/lib/cache/mem-cache', () => ({
 }))
 vi.mock('@/lib/location-images/location-media-service', () => ({
   deleteStoredMediaFile: vi.fn().mockResolvedValue(undefined),
+  deleteStoredMediaFiles: vi.fn().mockResolvedValue(undefined),
 }))
 
 import { rawDb } from '@/lib/db/raw-client'
 import { cacheGet, cacheSet } from '@/lib/cache/mem-cache'
-import { deleteStoredMediaFile } from '@/lib/location-images/location-media-service'
+import { deleteStoredMediaFile, deleteStoredMediaFiles } from '@/lib/location-images/location-media-service'
 import {
   getLocations, getLocationById, getLocationsInBounds, upsertLocation,
   getFilteredCount, getLocationMeta, getNearbyLocations, getFeaturedLocations,
@@ -394,6 +395,20 @@ describe('deleteLocation', () => {
     mockDb.query.mockResolvedValue({ rows: [] })
     const result = await deleteLocation(999)
     expect(result).toBe(false)
+  })
+
+  it('deletes the files of the place, its community media and its submission', async () => {
+    const del = deleteStoredMediaFiles as ReturnType<typeof vi.fn>
+    del.mockClear()
+    mockDb.query.mockResolvedValue({ rows: [{
+      main_image: 'https://m/a.jpg', images: ['https://m/a.jpg', 'https://m/b.jpg'],
+      media: ['https://m/c.jpg'], cp_photos: ['https://m/a.jpg', 'https://m/d.jpg'],
+    }] })
+    await deleteLocation(5)
+    const sql = mockDb.query.mock.calls.at(-1)![0] as string
+    expect(sql).toContain('DELETE FROM locations')
+    expect(sql).toContain("UPDATE community_pois c SET photos = '[]'::jsonb")
+    expect(del).toHaveBeenCalledWith(['https://m/a.jpg', 'https://m/a.jpg', 'https://m/b.jpg', 'https://m/c.jpg', 'https://m/a.jpg', 'https://m/d.jpg'])
   })
 })
 

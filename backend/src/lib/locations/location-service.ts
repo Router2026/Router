@@ -5,7 +5,7 @@
 
 import { rawDb } from "@/lib/db/raw-client";
 import { cacheGet, cacheSet } from "@/lib/cache/mem-cache";
-import { deleteStoredMediaFile } from "@/lib/location-images/location-media-service";
+import { deleteStoredMediaFile, deleteStoredMediaFiles } from "@/lib/location-images/location-media-service";
 
 const MAP_CACHE_TTL = Number.parseInt(process.env.MAP_CACHE_TTL || "30");
 const LIST_CACHE_TTL = Number.parseInt(process.env.LIST_CACHE_TTL || "300");
@@ -776,10 +776,33 @@ export function removedImageUrls(oldMain: unknown, oldImages: unknown, newMain: 
   return [...new Set(imageList(oldMain, oldImages))].filter(u => !kept.has(u));
 }
 
+/**
+ * Delete a place and its files: its own photos, its community media (rows go by cascade) and,
+ * for a community place, the photos of the submission (cleared there, so nothing keeps them).
+ * `m` and `old_cp` read the rows as they were before this statement.
+ */
 export async function deleteLocation(id: number): Promise<boolean> {
-  const { rows } = await rawDb.query(
-    `DELETE FROM locations WHERE id = $1 RETURNING id`,
+  const { rows } = await rawDb.query<{ main_image: string | null; images: unknown; media: string[]; cp_photos: unknown }>(
+    `WITH m AS (
+       SELECT media_url, thumbnail_url FROM location_media WHERE location_id = $1
+     ), d AS (
+       DELETE FROM locations WHERE id = $1 RETURNING id, source, source_id, main_image, images
+     ), old_cp AS (
+       SELECT c.id, c.photos FROM community_pois c JOIN d ON d.source = 'community' AND c.id::text = d.source_id
+     ), cp AS (
+       UPDATE community_pois c SET photos = '[]'::jsonb, updated_at = NOW()
+       FROM old_cp WHERE c.id = old_cp.id
+     )
+     SELECT d.main_image, d.images,
+            ARRAY(SELECT u FROM (SELECT media_url FROM m UNION ALL SELECT thumbnail_url FROM m) s(u) WHERE u IS NOT NULL) AS media,
+            (SELECT photos FROM old_cp) AS cp_photos
+     FROM d`,
     [id]
   );
-  return rows.length > 0;
+  if (!rows.length) return false;
+  const r = rows[0];
+  const cpPhotos = Array.isArray(r.cp_photos) ? (r.cp_photos as unknown[]).filter((u): u is string => typeof u === "string") : [];
+  // Never throws; skips files another row still uses.
+  await deleteStoredMediaFiles([...imageList(r.main_image, r.images), ...(r.media ?? []), ...cpPhotos]);
+  return true;
 }
