@@ -276,6 +276,8 @@ export interface RouteConditions {
   safety: string;
 }
 
+export interface AccountUiState { tour_done_at?: string; install_dismissed_at?: string }
+
 export interface Trip {
   id: string; name: string; description?: string; region?: string;
   /** How the agents built the day (null for hand-built routes). */
@@ -1221,6 +1223,10 @@ export const api = {
     updateMe: async (data: Partial<Pick<UserProfile, 'username' | 'full_name' | 'bio' | 'avatar_url' | 'cover_image' | 'favorite_regions' | 'instagram' | 'website'>>): Promise<UserProfile> =>
       mapUser((await apiFetch<{ data: any }>('/users/me', { method: 'PATCH', body: JSON.stringify(data) })).data),
     deleteMe: async (): Promise<void> => { await apiFetch('/users/me', { method: 'DELETE' }); },
+    /** One-time screens this account already saw (onboarding tour, install prompt). */
+    uiState: async (): Promise<AccountUiState> => (await apiFetch<{ data: AccountUiState }>('/users/me/ui-state')).data,
+    updateUiState: async (patch: Partial<Record<keyof AccountUiState, string | null>>): Promise<AccountUiState> =>
+      (await apiFetch<{ data: AccountUiState }>('/users/me/ui-state', { method: 'PATCH', body: JSON.stringify(patch) })).data,
     leaderboard: async (): Promise<UserProfile[]> => (await apiFetch<{ data: any[] }>('/users/leaderboard')).data.map(mapUser),
     stats: async (): Promise<AppStats> => (await apiFetch<{ data: AppStats }>('/users/stats')).data,
     getFavorites: async (): Promise<FavoriteLocation[]> =>

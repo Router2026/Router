@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, lazy, Suspense } from 'react';
+import React, { useEffect, useLayoutEffect, useState, lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useNavigationType } from 'react-router-dom';
 
 // We manage scroll restoration manually so Chrome doesn't override it on back navigation.
@@ -78,6 +78,7 @@ import GuestBanner from './components/GuestBanner';
 import OnboardingTour, { useShouldShowTour } from './components/OnboardingTour';
 import InstallPrompt from './components/InstallPrompt';
 import { setAuthToken } from './api';
+import { syncAccountUiState } from './utils/uiState';
 import './index.css';
 
 function TokenSync() {
@@ -119,14 +120,24 @@ function RequireAuth({ children, allowGuest = false }: Readonly<{ children: Reac
 /** Inner app rendered inside Router so GuestBanner can use useNavigate */
 function AppRoutes() {
   const { user, isGuest } = useAuth();
-  const { show: showTour, markDone } = useShouldShowTour();
+  const accountId = user && !isGuest ? String(user.id) : null;
+  // Which one-time screens this account already saw (tour, install prompt); guests: device only.
+  const [uiStateFor, setUiStateFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!accountId) return;
+    let live = true;
+    syncAccountUiState().catch(() => { /* fall back to this device's answers */ }).finally(() => { if (live) setUiStateFor(accountId); });
+    return () => { live = false; };
+  }, [accountId]);
+  const uiReady = !accountId || uiStateFor === accountId;
+  const { show: showTour, markDone } = useShouldShowTour(uiReady);
 
   return (
     <>
       <ScrollToTop />
       <TokenSync />
       <GuestBanner />
-      <InstallPrompt />
+      <InstallPrompt ready={uiReady} blocked={showTour} />
       {(!!user || isGuest) && showTour && <OnboardingTour onComplete={markDone} />}
 
       <Suspense fallback={<PageLoader />}>

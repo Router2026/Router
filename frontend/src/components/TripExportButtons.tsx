@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import type { Trip } from '../api';
 import { defaultTripDate, downloadFile, safeFileName, tripToGpx, tripToIcs } from '../utils/tripExport';
+import DateField from './DateField';
 
 const btn: React.CSSProperties = {
   flex: 1, minHeight: 44, padding: '10px 12px', borderRadius: 14, border: '2px solid #e2e8f0', background: '#fff',
@@ -39,8 +40,8 @@ export default function TripExportButtons({ trip }: Readonly<{ trip: Trip }>) {
       {pickingDate && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, background: '#f8fafc', borderRadius: 14, padding: '10px 12px', direction: 'rtl' }}>
           <label htmlFor="trip-ics-date" style={{ fontSize: 13, fontWeight: 700, color: '#334155', whiteSpace: 'nowrap' }}>באיזה יום?</label>
-          <input id="trip-ics-date" type="date" value={date} onChange={e => setDate(e.target.value)}
-            style={{ flex: 1, minHeight: 40, borderRadius: 10, border: '1px solid #e2e8f0', padding: '0 8px', fontFamily: 'Heebo, sans-serif' }} />
+          <DateField id="trip-ics-date" value={date} onChange={setDate}
+            style={{ flex: 1, minHeight: 40, borderRadius: 10, border: '1px solid #e2e8f0', padding: '0 8px', fontFamily: 'Heebo, sans-serif', boxSizing: 'border-box' }} />
           <button type="button" onClick={exportIcs} disabled={!date}
             style={{ ...btn, flex: 'none', background: '#0d9e6e', borderColor: '#0d9e6e', color: '#fff' }}>הורדה</button>
         </div>

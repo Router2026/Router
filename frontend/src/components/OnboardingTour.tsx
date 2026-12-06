@@ -19,9 +19,9 @@ import {
   Navigation, Plus, Route, Search, Sparkles, Star, Sunset, ThumbsUp, Users, WifiOff, X,
   type LucideIcon,
 } from 'lucide-react';
+import { rememberTourDone, tourDoneHere, TOUR_KEY } from '../utils/uiState';
 
-// Bumped when the tour's content changes, so everyone sees the new one once.
-const TOUR_KEY = 'router_onboarding_done_v5';
+// TOUR_KEY (utils/uiState.ts) is bumped when the tour's content changes, so everyone sees the new one once.
 const OPEN_EVENT = 'router:open-tour';
 
 const GREEN = '#0d9e6e';
@@ -616,8 +616,8 @@ export default function OnboardingTour({ onComplete }: Readonly<{ onComplete?: (
   useEffect(() => { cardRef.current?.focus(); }, [index]);
 
   const finish = useCallback(() => {
-    localStorage.setItem(TOUR_KEY, 'true');
-    onComplete?.();
+    if (onComplete) onComplete();
+    else rememberTourDone();
   }, [onComplete]);
   const next = useCallback(() => { if (isLast) finish(); else setIndex(i => i + 1); }, [isLast, finish]);
   const prev = useCallback(() => setIndex(i => Math.max(0, i - 1)), []);
@@ -761,19 +761,25 @@ export function openOnboardingTour() {
   globalThis.dispatchEvent(new Event(OPEN_EVENT));
 }
 
+/**
+ * `ready`: the account's answer is known (or there is no account). Until then the tour stays
+ * hidden, so a signed-in user who finished it on another device never sees it flash.
+ */
 // eslint-disable-next-line react-refresh/only-export-components
-export function useShouldShowTour() {
+export function useShouldShowTour(ready = true) {
   const [show, setShow] = useState(false);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (!localStorage.getItem(TOUR_KEY)) setShow(true);
+    if (ready && !tourDoneHere()) setShow(true);
+  }, [ready]);
+  useEffect(() => {
     const open = () => setShow(true);
     globalThis.addEventListener(OPEN_EVENT, open);
     return () => globalThis.removeEventListener(OPEN_EVENT, open);
   }, []);
   return {
     show,
-    markDone: () => { localStorage.setItem(TOUR_KEY, 'true'); setShow(false); },
+    markDone: () => { rememberTourDone(); setShow(false); },
     resetTour: () => { localStorage.removeItem(TOUR_KEY); setShow(true); },
   };
 }

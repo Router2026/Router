@@ -15,7 +15,12 @@ export default function Login() {
   const justVerified = searchParams.get('verified') === 'true';
   const justReset = searchParams.get('reset') === 'true';
   const { login, loginAsGuest } = useAuth();
-  const from = (location.state as { from?: { pathname?: string } })?.from?.pathname || '/';
+  const navState = location.state as { from?: { pathname?: string; search?: string }; reason?: string } | null;
+  // Path only for the guest check; path + query to return to the exact page (e.g. /TripDetail?id=5).
+  const fromPath = navState?.from?.pathname || '/';
+  const from = fromPath + (navState?.from?.search ?? '');
+  /** Why the user landed here: given by the caller, or generic when a members-only page sent them. */
+  const loginReason = navState?.reason ?? (fromPath !== '/' && !GUEST_PATHS.has(fromPath) ? 'כדי להמשיך לדף הזה צריך להתחבר. אחרי ההתחברות נחזיר אותך אליו.' : null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
@@ -74,7 +79,7 @@ export default function Login() {
     loginAsGuest();
     // Only go back where a guest may be: sending them to a members-only page (e.g. Profile)
     // bounced them straight back here, which looked like the guest button did nothing.
-    navigate(GUEST_PATHS.has(from) ? from : '/', { replace: true });
+    navigate(GUEST_PATHS.has(fromPath) ? from : '/', { replace: true });
   };
 
   const handleResendVerification = async () => {
@@ -115,6 +120,12 @@ export default function Login() {
             </output>
           )}
 
+          {loginReason && !justVerified && !justReset && (
+            <output style={{ background: '#f0fdf4', border: '1px solid #a7f3d0', borderRadius: 12, padding: '10px 14px', marginBottom: 16, color: '#065f46', fontWeight: 600, fontSize: 14, textAlign: 'right', display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }}><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
+              <span>{loginReason}</span>
+            </output>
+          )}
           <h1 style={{ fontSize: 18, fontWeight: 800, color: '#1a2e2a', textAlign: 'right', marginBottom: 22, marginTop: 0 }}>כניסה לחשבון</h1>
 
           {/* Google Login */}

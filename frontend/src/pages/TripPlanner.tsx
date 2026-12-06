@@ -11,6 +11,8 @@ import {
   Mountain, PenLine, Search, Sparkles, TriangleAlert, User, Users, Waves, Wine, type LucideIcon,
 } from 'lucide-react';
 import IconText from '../components/IconText';
+import DateField from '../components/DateField';
+import TimeField from '../components/TimeField';
 import { REGION_ICONS } from '../utils/regionIcons';
 
 /** Today in Israel, "YYYY-MM-DD": the earliest trip date the form accepts. */
@@ -410,11 +412,11 @@ export default function TripPlanner() {
               <label htmlFor="tp-date" style={{ fontSize: 14, fontWeight: 800, color: '#475569', display: 'block', marginBottom: 8, textAlign: 'right' }}>
                 תאריך הטיול (אופציונלי)
               </label>
-              <input id="tp-date" type="date" value={date} min={todayIso()} onChange={e => setDate(e.target.value)}
-                aria-describedby="tp-date-hint" style={{
+              <DateField id="tp-date" value={date} min={todayIso()} onChange={setDate} placeholder="היום"
+                ariaDescribedBy="tp-date-hint" style={{
                 width: '100%', padding: '14px 16px', border: '2px solid #e2e8f0', boxSizing: 'border-box',
                 borderRadius: 14, fontSize: 15, marginBottom: 6, fontFamily: 'Heebo, sans-serif',
-                textAlign: 'right', outline: 'none', background: '#f8fafc', color: '#334155'
+                background: '#f8fafc', color: '#334155'
               }} />
               <div id="tp-date-hint" style={{ fontSize: 12, color: '#64748b', marginBottom: 24, textAlign: 'right' }}>
                 לפי התאריך נבדוק את התחזית ונתאים את המסלול למזג האוויר. בלי תאריך נתכנן להיום, מהשעה שבחרת או מעכשיו אם היא כבר עברה.
@@ -424,25 +426,19 @@ export default function TripPlanner() {
                 שעות הטיול
               </div>
               <div style={{ display: 'flex', gap: 12, marginBottom: 24, alignItems: 'center' }}>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 12, color: '#94a3b8', fontWeight: 600, textAlign: 'center', marginBottom: 4 }}>סיום</div>
-                  <input type="time" value={endTime} onChange={e => setEndTime(e.target.value)} style={{
-                    width: '100%', padding: '12px', border: '2px solid #e2e8f0',
-                    borderRadius: 12, fontSize: 16, fontFamily: 'Heebo, sans-serif',
-                    textAlign: 'center', outline: 'none', background: '#f8fafc', color: '#334155',
-                    cursor: 'pointer',
-                  }} />
-                </div>
-                <div style={{ color: '#94a3b8', fontWeight: 800, paddingTop: 20 }}>—</div>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 12, color: '#94a3b8', fontWeight: 600, textAlign: 'center', marginBottom: 4 }}>התחלה</div>
-                  <input type="time" value={startTime} onChange={e => setStartTime(e.target.value)} style={{
-                    width: '100%', padding: '12px', border: '2px solid #e2e8f0',
-                    borderRadius: 12, fontSize: 16, fontFamily: 'Heebo, sans-serif',
-                    textAlign: 'center', outline: 'none', background: '#f8fafc', color: '#334155',
-                    cursor: 'pointer',
-                  }} />
-                </div>
+                {/* RTL row: start on the right, end on the left */}
+                {([['התחלה', 'tp-start', startTime, setStartTime], ['סיום', 'tp-end', endTime, setEndTime]] as const).map(([label, idPrefix, value, set], i) => (
+                  <React.Fragment key={idPrefix}>
+                    {i === 1 && <div aria-hidden="true" style={{ color: '#94a3b8', fontWeight: 800, paddingTop: 20 }}>—</div>}
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: 12, color: '#94a3b8', fontWeight: 600, textAlign: 'center', marginBottom: 4 }}>{label}</div>
+                      <TimeField label={`שעת ${label}`} idPrefix={idPrefix} value={value} onChange={set} style={{
+                        padding: '10px 12px', border: '2px solid #e2e8f0', borderRadius: 12,
+                        background: '#f8fafc', color: '#334155',
+                      }} />
+                    </div>
+                  </React.Fragment>
+                ))}
               </div>
 
               {/* Location status */}
