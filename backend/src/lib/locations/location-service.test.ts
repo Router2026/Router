@@ -8,14 +8,18 @@ vi.mock('@/lib/cache/mem-cache', () => ({
   cacheGet: vi.fn().mockReturnValue(null),
   cacheSet: vi.fn(),
 }))
+vi.mock('@/lib/location-images/location-media-service', () => ({
+  deleteStoredMediaFile: vi.fn().mockResolvedValue(undefined),
+}))
 
 import { rawDb } from '@/lib/db/raw-client'
 import { cacheGet, cacheSet } from '@/lib/cache/mem-cache'
+import { deleteStoredMediaFile } from '@/lib/location-images/location-media-service'
 import {
   getLocations, getLocationById, getLocationsInBounds, upsertLocation,
   getFilteredCount, getLocationMeta, getNearbyLocations, getFeaturedLocations,
   getNearbyUserLocations, getLocationClusters, getTotalCount,
-  updateLocation, deleteLocation,
+  updateLocation, deleteLocation, removedImageUrls, LIST_COLUMNS,
 } from './location-service'
 
 const mockDb = rawDb as unknown as { query: ReturnType<typeof vi.fn> }
@@ -410,5 +414,32 @@ describe('rowToLocation image/main_image branches', () => {
     mockDb.query.mockResolvedValue({ rows: [{ ...sampleRow, images: '[]', main_image: null }] })
     const result = await getLocationById(1)
     expect(result!.main_image).toBe('')
+  })
+})
+
+describe('place images', () => {
+  it('removedImageUrls lists only the URLs the place no longer uses', () => {
+    expect(removedImageUrls('a', ['a', 'b', 'c'], 'b', ['b'])).toEqual(['a', 'c'])
+    expect(removedImageUrls('a', '["a","b"]', 'b', '["a","b"]')).toEqual([])
+    expect(removedImageUrls(null, [], '', [])).toEqual([])
+  })
+
+  it('updateLocation cleans up the files of images taken off the place', async () => {
+    const del = deleteStoredMediaFile as ReturnType<typeof vi.fn>
+    del.mockClear()
+    mockDb.query.mockResolvedValue({ rows: [{
+      ...sampleRow, main_image: 'https://m/b.jpg', images: ['https://m/b.jpg'],
+      old_main_image: 'https://m/a.jpg', old_images: ['https://m/a.jpg', 'https://m/b.jpg'],
+    }] })
+    const result = await updateLocation(1, { main_image: 'https://m/b.jpg', images: ['https://m/b.jpg'] })
+    expect(mockDb.query.mock.calls.at(-1)![0]).toContain('WITH old AS')
+    expect(del).toHaveBeenCalledTimes(1)
+    expect(del).toHaveBeenCalledWith('https://m/a.jpg')
+    expect(result.main_image).toBe('https://m/b.jpg')
+  })
+
+  it('list cards fall back to the newest community photo, without the place photo credit', () => {
+    expect(LIST_COLUMNS).toContain('FROM location_media m')
+    expect(LIST_COLUMNS).toMatch(/CASE WHEN .* IS NULL THEN NULL ELSE l.photo_credit END AS photo_credit/)
   })
 })

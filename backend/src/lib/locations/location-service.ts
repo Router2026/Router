@@ -5,6 +5,7 @@
 
 import { rawDb } from "@/lib/db/raw-client";
 import { cacheGet, cacheSet } from "@/lib/cache/mem-cache";
+import { deleteStoredMediaFile } from "@/lib/location-images/location-media-service";
 
 const MAP_CACHE_TTL = Number.parseInt(process.env.MAP_CACHE_TTL || "30");
 const LIST_CACHE_TTL = Number.parseInt(process.env.LIST_CACHE_TTL || "300");
@@ -209,19 +210,29 @@ export const RATING_SORT_SQL = `(CASE WHEN ${GOOGLE_VOTES} + ${USER_VOTES} = 0 T
     (COALESCE(l.google_rating, 0) * ${GOOGLE_VOTES} + COALESCE(l.user_rating_avg, 0) * ${USER_VOTES}
      + ${RATING_PRIOR} * ${RATING_PRIOR_VOTES}) / (${GOOGLE_VOTES} + ${USER_VOTES} + ${RATING_PRIOR_VOTES}) END)`;
 
+// Card image: the place's own main image, else its first gallery image, else the newest
+// community photo (a place with no picture of its own but with user photos used to show
+// the category placeholder). photo_credit belongs to the place's own image only.
+const OWN_IMAGE_SQL = `COALESCE(NULLIF(l.main_image, ''), NULLIF(l.images ->> 0, ''))`;
+export const CARD_IMAGE_SQL = `COALESCE(${OWN_IMAGE_SQL}, (
+    SELECT m.media_url FROM location_media m
+    WHERE  m.location_id = l.id AND m.media_type = 'image' AND m.is_approved
+    ORDER  BY m.created_at DESC LIMIT 1))`;
+
 // ── Slim column list for list/explore/map queries ─────────────────────────────
 // Excludes: description (~300 chars avg), images[] (JSON array), source,
 // source_id, created_at, updated_at — none are rendered in card/marker UI.
 export const LIST_COLUMNS = `
   l.id, l.name, l.category,
   l.latitude, l.longitude,
-  l.main_image,
+  ${CARD_IMAGE_SQL} AS main_image,
   l.difficulty, l.duration_minutes,
   l.has_water, l.water_seasonal, l.has_shade, l.accessible, l.is_featured,
   l.average_rating,
   l.google_rating, l.google_rating_count, l.google_maps_uri,
   l.user_rating_avg, l.user_rating_count,
-  l.photo_credit, l.uploaded_by,
+  CASE WHEN ${OWN_IMAGE_SQL} IS NULL THEN NULL ELSE l.photo_credit END AS photo_credit,
+  l.uploaded_by,
   l.region_id,
   r.name AS region_name
 `;
@@ -734,16 +745,35 @@ export async function updateLocation(id: number, input: UpdateLocationInput): Pr
   }
 
   params.push(id);
+  // `old` reads the row as it was before this UPDATE (same statement snapshot).
   const { rows } = await rawDb.query(
-    `UPDATE locations
+    `WITH old AS (SELECT main_image, images FROM locations WHERE id = $${params.length})
+     UPDATE locations
      SET    ${fields.join(", ")}, updated_at = NOW()
      WHERE  id = $${params.length}
-     RETURNING *, (SELECT name FROM regions WHERE id = region_id) AS region_name`,
+     RETURNING *, (SELECT name FROM regions WHERE id = region_id) AS region_name,
+               (SELECT main_image FROM old) AS old_main_image,
+               (SELECT images FROM old) AS old_images`,
     params
   );
 
   if (!rows.length) throw Object.assign(new Error("Location not found"), { code: "NOT_FOUND" });
-  return rowToLocation(rows[0]);
+  const row = rows[0];
+  const removed = removedImageUrls(row.old_main_image, row.old_images, row.main_image, row.images);
+  // Storage cleanup never throws, and skips a file another row (e.g. a community photo) still uses.
+  await Promise.all(removed.map(url => deleteStoredMediaFile(url)));
+  return rowToLocation(row);
+}
+
+function imageList(main: unknown, images: unknown): string[] {
+  const list = typeof images === "string" ? JSON.parse(images) : images;
+  return [main, ...(Array.isArray(list) ? list : [])].filter((u): u is string => typeof u === "string" && u !== "");
+}
+
+/** URLs the place used before an edit and no longer uses (main image or gallery). */
+export function removedImageUrls(oldMain: unknown, oldImages: unknown, newMain: unknown, newImages: unknown): string[] {
+  const kept = new Set(imageList(newMain, newImages));
+  return [...new Set(imageList(oldMain, oldImages))].filter(u => !kept.has(u));
 }
 
 export async function deleteLocation(id: number): Promise<boolean> {

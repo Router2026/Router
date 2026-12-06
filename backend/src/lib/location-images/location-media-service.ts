@@ -270,20 +270,31 @@ export async function approveMedia(mediaId: number, adminId: number): Promise<Lo
   return rows[0];
 }
 
-export async function rejectMedia(mediaId: number): Promise<void> {
-  await rawDb.query(
-    `UPDATE location_media
-     SET is_approved = FALSE, approved_by = NULL, approved_at = NULL
-     WHERE id = $1`,
-    [mediaId]
-  );
-}
-
+/**
+ * Delete a community media item (the uploader or an admin).
+ * In the same statement, the URL is also taken off the place itself: an admin may have
+ * made the photo the main image or put it in the place gallery, and a deleted photo must
+ * not stay on the page. When it was the main image, the next gallery image takes its place
+ * (or none, and cards fall back to the newest community photo).
+ */
 export async function deleteMedia(mediaId: number, userId: number, isAdmin: boolean): Promise<void> {
   const { rows } = await rawDb.query<Pick<LocationMedia, "media_url" | "thumbnail_url">>(
-    `DELETE FROM location_media
-     WHERE id = $1 ${isAdmin ? "" : "AND user_id = $2"}
-     RETURNING media_url, thumbnail_url`,
+    `WITH d AS (
+       DELETE FROM location_media
+       WHERE id = $1 ${isAdmin ? "" : "AND user_id = $2"}
+       RETURNING location_id, media_url, thumbnail_url
+     ), place AS (
+       UPDATE locations l
+       SET    images     = l.images - d.media_url,
+              main_image = CASE WHEN l.main_image = d.media_url
+                                THEN (l.images - d.media_url) ->> 0
+                                ELSE l.main_image END,
+              updated_at = NOW()
+       FROM   d
+       WHERE  l.id = d.location_id
+         AND  (l.main_image = d.media_url OR l.images ? d.media_url)
+     )
+     SELECT media_url, thumbnail_url FROM d`,
     isAdmin ? [mediaId] : [mediaId, userId]
   );
   if (!rows.length) throw Object.assign(new Error("Media not found or not authorized"), { code: "NOT_FOUND" });
