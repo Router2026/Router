@@ -3,8 +3,8 @@
 // which only the admin endpoint sends.
 
 import type { ConditionCode } from "./conditions-agent";
-import type { PipelineResult } from "./pipeline";
-import type { DayPlan, DropReason, Slot } from "./planner-agent";
+import type { PipelineAlternative, PipelineResult } from "./pipeline";
+import { visitMinutes, type DayPlan, type DropReason, type Slot } from "./planner-agent";
 import type { TripSummary } from "./summary-agent";
 import { stopReasons } from "./reasons";
 
@@ -50,6 +50,35 @@ export interface ClientPlan {
   /** Places left out and why — shown to the user so nothing disappears silently. */
   dropped: { id: number; name: string; reason: DropReason }[];
   rejected: { id: number; name: string; codes: string[] }[];
+  /** Places to swap in or add: approved but not picked ("spare"), left out of the day ("dropped"),
+   *  or ruled out by the weather ("rejected"). */
+  alternatives: ClientAlternative[];
+}
+
+export interface ClientAlternative {
+  id: number;
+  name: string;
+  category: string;
+  region: string | null;
+  lat: number;
+  lng: number;
+  image: string | null;
+  difficulty: string | null;
+  hasWater: boolean;
+  hasShade: boolean;
+  accessible: boolean;
+  visitMinutes: number;
+  kind: PipelineAlternative["kind"];
+  /** Weather codes, or the drop reason for "dropped". */
+  codes: string[];
+}
+
+export function toClientAlternatives(alts: PipelineAlternative[]): ClientAlternative[] {
+  return alts.map(({ place: p, kind, codes }) => ({
+    id: p.id, name: p.name, category: p.category, region: p.regionName, lat: p.lat, lng: p.lng, image: p.mainImage,
+    difficulty: p.difficulty, hasWater: p.hasWater, hasShade: p.hasShade, accessible: p.accessible,
+    visitMinutes: visitMinutes(p), kind, codes,
+  }));
 }
 
 export function toClientStops(plan: DayPlan, summary: TripSummary): ClientStop[] {
@@ -79,7 +108,7 @@ export function toClientStops(plan: DayPlan, summary: TripSummary): ClientStop[]
   }));
 }
 
-export function toClientPlan(r: Pick<PipelineResult, "plan" | "summary" | "conditions" | "intent">): ClientPlan {
+export function toClientPlan(r: Pick<PipelineResult, "plan" | "summary" | "conditions" | "intent"> & Partial<Pick<PipelineResult, "alternatives">>): ClientPlan {
   return {
     title: r.summary.title,
     overview: r.summary.overview,
@@ -96,6 +125,7 @@ export function toClientPlan(r: Pick<PipelineResult, "plan" | "summary" | "condi
     stops: toClientStops(r.plan, r.summary),
     dropped: r.plan.dropped.map((d) => ({ id: d.place.id, name: d.place.name, reason: d.reason })),
     rejected: r.conditions.rejected,
+    alternatives: toClientAlternatives(r.alternatives ?? []),
   };
 }
 

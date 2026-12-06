@@ -11,17 +11,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { getUserFromRequest } from "@/lib/auth/tokens";
 import { rawDb } from "@/lib/db/raw-client";
-import { planRoute, NoCandidatesError } from "@/lib/ai-route/generate";
-import { fetchCandidatesWithFallback } from "@/lib/ai-route/candidates";
-import { parseRouteRequest, toApiRoute, type ApiRoute, type ParsedRouteRequest } from "@/lib/ai-route/http";
+import { NoCandidatesError } from "@/lib/ai-route/generate";
+import { planBasicRoute } from "@/lib/ai-route/backup";
+import { parseRouteRequest, type ApiRoute, type ParsedRouteRequest } from "@/lib/ai-route/http";
 import { ndjsonResponse, wantsNdjson, type StreamSend } from "@/lib/api/ndjson";
 import type { StepListener } from "@/lib/trip-agents/progress";
 import { consumeRouteQuota, refundRouteQuota } from "@/lib/ai-route/rate-limit";
 import { consumeDailyAiBudget } from "@/lib/ai-route/daily-budget";
 import { AgentsTimeoutError, planWithAgents, routePlanner } from "@/lib/trip-agents/wizard-planner";
-import { checkCandidatesWeather, fallbackRouteConditions, preferDryOnRain, WeatherBlockedError, type WeatherCheck } from "@/lib/trip-agents/fallback-weather";
-import { resolveTripDay, stopsForWindow, tripDate } from "@/lib/trip-agents/wizard";
-import { israelToday } from "@/lib/trip-agents/llm";
+import { WeatherBlockedError } from "@/lib/trip-agents/fallback-weather";
+import { resolveTripDay } from "@/lib/trip-agents/wizard";
 
 // The agents take ~25-30 s (capped at 45 s); the backup ~1-3 s. Vercel Hobby allows up to 60 s.
 export const maxDuration = 60;
@@ -144,44 +143,7 @@ async function planForUser(
     send?.({ type: "step", step: "fallback", phase: "start", detail: "הסוכנים לא סיימו בזמן — עובר לתכנון מהיר" });
   }
 
-  // Same weather rules as agent 3, before the planner picks stops: places the weather rules out
-  // on the trip day never reach the plan.
-  const date = tripDate(input.date);
-  let weather: WeatherCheck | null = null;
-  const route = await planRoute(
-    {
-      regionId: region.id,
-      prefs: {
-        regionName: region.name,
-        groupType: input.groupType,
-        styles: input.styles,
-        dayStart: input.dayStart,
-        dayEnd: input.dayEnd,
-        start: input.start,
-        maxStops: input.maxStops,
-      },
-      seed: crypto.randomUUID(),
-    },
-    {
-      fetchCandidates: async (q) => {
-        const found = await fetchCandidatesWithFallback(q);
-        const checked = await checkCandidatesWeather(found.candidates, date, { today: israelToday(new Date()).date });
-        if (found.candidates.length && !checked.kept.length) throw new WeatherBlockedError(date);
-        weather = preferDryOnRain(checked, stopsForWindow(input.dayStart, input.dayEnd, input.maxStops));
-        return { ...found, candidates: weather.kept };
-      },
-    },
-  );
-  send?.({ type: "step", step: "fallback", phase: "done", detail: `${route.stops.length} עצירות` });
-
-  // Structured log for monitoring AI quality (no PII beyond the numeric user id).
-  console.info("[ai-route] planned", JSON.stringify({
-    userId, regionId: region.id, planner: "basic", stops: route.stops.length,
-    weatherRejected: (weather as WeatherCheck | null)?.rejected.length ?? 0, ...route.diagnostics,
-  }));
-  const apiRoute = toApiRoute(route, input, region);
-  const checked = weather as WeatherCheck | null; // set inside fetchCandidates
-  return checked ? { ...apiRoute, conditions: fallbackRouteConditions(checked, apiRoute.stops) } : apiRoute;
+  return planBasicRoute(input, region, userId, send);
 }
 
 export { OPTIONS } from "@/lib/api/cors";
