@@ -7,7 +7,7 @@ import { useAgentRun } from '../hooks/useAgentRun';
 import { FORM_AGENTS } from '../utils/agents';
 import { defaultTripSchedule, describeRouteError, isAbortError, saveDraft, takeDraft, type RouteErrorInfo } from '../utils/aiRoutePlanner';
 import {
-  Baby, Camera, Droplets, FerrisWheel, Footprints, Gem, Heart, House, KeyRound, Landmark, MapPin,
+  Baby, Droplets, FerrisWheel, Footprints, Gem, Heart, House, KeyRound, Landmark, MapPin,
   Mountain, PenLine, Search, Sparkles, TriangleAlert, User, Users, Waves, Wine, type LucideIcon,
 } from 'lucide-react';
 import IconText from '../components/IconText';
@@ -29,8 +29,9 @@ const GROUP_TYPES = [
 const STYLES: { id: string; name: string; icon: LucideIcon }[] = [
   { id: 'history', name: 'היסטוריה ותרבות', icon: Landmark },
   { id: 'water',   name: 'מים ומעיינות',    icon: Droplets },
-  { id: 'photo',   name: 'צילום ונוף',      icon: Camera },
-  { id: 'nature',  name: 'נופים ומצפים',    icon: Mountain },
+  // One chip for both: "צילום ונוף" and "נופים ומצפים" looked the same to users. It sends both
+  // styles (photo → lookouts/geology, nature → reserves/forests/springs), see requestStyles.
+  { id: 'nature',  name: 'נוף, מצפים וצילום', icon: Mountain },
   { id: 'hiking',  name: 'טיולים ומסלולים', icon: Footprints },
   { id: 'beach',   name: 'חופים וים',       icon: Waves },
   { id: 'geology', name: 'גיאולוגיה',       icon: Gem },
@@ -38,6 +39,9 @@ const STYLES: { id: string; name: string; icon: LucideIcon }[] = [
   { id: 'village', name: 'כפרים ומסורת',    icon: House },
   { id: 'family_activities', name: 'פעילויות לילדים', icon: FerrisWheel },
 ];
+
+/** Styles as the server knows them: the merged landscape chip stands for nature + photo. */
+const requestStyles = (chosen: string[]) => [...new Set(chosen.flatMap(s => (s === 'nature' || s === 'photo' ? ['nature', 'photo'] : [s])))];
 
 const STOP_COUNTS = ['3', '5', '7'];
 const STEPS = ['אזור', 'הרכב', 'סגנון', 'פרטים'];
@@ -70,7 +74,7 @@ export default function TripPlanner() {
     setStep(draft.step);
     setRegion(draft.region);
     setGroupType(draft.groupType);
-    setStyles(draft.styles);
+    setStyles([...new Set(draft.styles.map(s => (s === 'photo' ? 'nature' : s)))]);
     setStartTime(draft.startTime);
     setEndTime(draft.endTime);
     setStops(draft.stops);
@@ -153,7 +157,7 @@ export default function TripPlanner() {
       const route = await streamGenerateRoute({
         region: selectedRegionName,
         groupType: groupType as AiGroupType,
-        styles,
+        styles: requestStyles(styles),
         startTime,
         endTime,
         maxStops: Number.parseInt(stops, 10) || undefined,

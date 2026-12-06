@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, type POI, geocodeCity, haversineDistance, type GeocodedCity } from '../api';
-import RouterLogo from '../assets/logo.jpeg';
 import { useTripBucket } from '../context/TripBucketContext';
 import { useFavorites } from '../context/FavoritesContext';
 import { useAuth } from '../context/AuthContext';
@@ -12,6 +11,7 @@ import AssistantLauncher from '../components/assistant/AssistantLauncher';
 import { useGuestLock } from '../components/LockedFeature';
 import { mapRawToPoi } from '../utils/poiMapper';
 import Glyph from '../components/Glyph';
+import { categoryPlaceholder, fallbackToCategory } from '../utils/imageUtils';
 
 // ── Persistence ──────────────────────────────────────────────────────────────
 
@@ -151,12 +151,14 @@ async function executeFetch(params: FetchPageParams): Promise<FetchPageResult | 
 // relevance-ranked page — there is no offset pagination for relevance results.
 
 const SEMANTIC_LIMIT = 50;
+/** Relevance results shown at first; the rest behind "הצג עוד". */
+const SEMANTIC_PAGE = 20;
 
 export interface SemanticMeta {
   query: string;
   searchedAs: string;
   translated: boolean;
-  mode: 'hybrid' | 'fts';
+  mode: 'name' | 'hybrid' | 'fts';
 }
 
 function buildSemanticQuery(opts: FetchQueryOptions): URLSearchParams {
@@ -364,9 +366,9 @@ const POICard = React.memo(function POICard({ poi, onDelete, onBeforeNavigate }:
     <button type="button" onClick={() => { onBeforeNavigate?.(); navigate(`/POIDetail?id=${poi.id}`); }}
       style={{ background: '#fff', borderRadius: 16, overflow: 'hidden', boxShadow: '0 2px 16px rgba(0,0,0,0.07)', cursor: 'pointer', transition: 'transform 0.15s ease', border: 'none', padding: 0, textAlign: 'right', display: 'block', width: '100%' }}>
       <div style={{ position: 'relative', height: 160 }}>
-        <img src={poi.thumbnail || poi.main_image || RouterLogo} alt={poi.name}
+        <img src={poi.thumbnail || poi.main_image || categoryPlaceholder(poi.category)} alt={poi.name}
           loading="lazy" decoding="async"
-          onError={e => { e.currentTarget.src = RouterLogo; e.currentTarget.onerror = null; }}
+          onError={fallbackToCategory(poi.category)}
           style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
 
         {poi.photo_credit && (
@@ -798,6 +800,13 @@ export default function Explore() {
       .sort((a, b) => (a.distance_meters ?? 0) - (b.distance_meters ?? 0));
   }, [pois, cityResult, debouncedSearch]);
 
+  // Relevance results: the best 20 first, the rest on request.
+  const [semanticShown, setSemanticShown] = useState(SEMANTIC_PAGE);
+  useEffect(() => { setSemanticShown(SEMANTIC_PAGE); }, [debouncedSearch]);
+  const isRelevanceList = !!semanticMeta && !!debouncedSearch.trim() && !cityResult;
+  const visiblePois = isRelevanceList ? displayedPois.slice(0, semanticShown) : displayedPois;
+  const hiddenCount = displayedPois.length - visiblePois.length;
+
   // ── GPS proximity toggle ──────────────────────────────────────────────────
   const handleProximityToggle = useCallback(async () => {
     if (sortByProximity) {
@@ -942,14 +951,20 @@ export default function Explore() {
 
       {/* Grid */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16, padding: '0 16px 24px' }}>
-        {displayedPois.map((poi, index) => {
-          const isLast = index === displayedPois.length - 1;
+        {visiblePois.map((poi, index) => {
+          const isLast = index === visiblePois.length - 1;
           return (
             <div key={poi.id} ref={isLast ? lastPoiRef : null}>
               <POICard poi={poi} onDelete={handleDeletePoi} onBeforeNavigate={handleBeforePoiNavigate} />
             </div>
           );
         })}
+        {hiddenCount > 0 && (
+          <button type="button" onClick={() => setSemanticShown(n => n + SEMANTIC_PAGE)}
+            style={{ gridColumn: '1 / -1', justifySelf: 'center', background: '#fff', border: '1.5px solid #0d9e6e', color: '#0d9e6e', borderRadius: 12, padding: '10px 22px', fontWeight: 700, fontSize: 14, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
+            הצג עוד ({hiddenCount})
+          </button>
+        )}
         {!loading && displayedPois.length === 0 && (
           <div style={{ textAlign: 'center', padding: '60px 20px', color: '#94a3b8', gridColumn: '1 / -1' }}>
             <div style={{ fontSize: 40, marginBottom: 12 }}><Glyph e="🔍" /></div>

@@ -15,7 +15,8 @@ import RouteReview, { type RouteDetails } from '../components/RouteReview';
 import RouteGeneratingOverlay from '../components/RouteGeneratingOverlay';
 import RegionStep from '../components/route-builder/RegionStep';
 import PlacesStep, { SMART_BUILD_MAX } from '../components/route-builder/PlacesStep';
-import { buildSchedule, haversineKm as haversineLatLng, type PlanMeta } from '../utils/routeSchedule';
+import { buildSchedule, haversineKm as haversineLatLng, routeDistanceKm, type PlanMeta } from '../utils/routeSchedule';
+import { defaultTripSchedule } from '../utils/aiRoutePlanner';
 import type { LatLng } from '../utils/types';
 import { Check, ChevronRight, Route, X } from 'lucide-react';
 
@@ -33,12 +34,6 @@ interface SmartBuildResult {
 
 function haversineKm(a: { latitude: number; longitude: number }, b: { latitude: number; longitude: number }): number {
   return haversineLatLng({ lat: a.latitude, lng: a.longitude }, { lat: b.latitude, lng: b.longitude });
-}
-
-function totalDistance(stops: POI[]): number {
-  let d = 0;
-  for (let i = 0; i < stops.length - 1; i++) d += haversineKm(stops[i], stops[i + 1]);
-  return d;
 }
 
 function optimizeRoute(pois: POI[], startPoint?: LatLng | null): POI[] {
@@ -303,10 +298,14 @@ export default function RouteGenerator() {
     }
   }, [selectedPois, startPoint, selectedRegion?.name, building, agents]);
 
-  const schedule = useMemo(() => buildSchedule(optimized, plan, startPoint), [optimized, plan, startPoint]);
+  // Hand-built routes start at a time that hasn't passed (09:00 in the morning, else the next
+  // quarter hour); the user can change it on the review step.
+  const [dayStart, setDayStart] = useState(() => defaultTripSchedule().startTime);
+  const schedule = useMemo(() => buildSchedule(optimized, plan, startPoint, dayStart), [optimized, plan, startPoint, dayStart]);
+  // Includes the leg from the start point, like the drive minutes; null when a stop has no coordinates.
   const dist = useMemo(
-    () => (schedule.planned && planDistanceKm !== null ? planDistanceKm : totalDistance(optimized)),
-    [schedule.planned, planDistanceKm, optimized],
+    () => (schedule.planned && planDistanceKm !== null ? planDistanceKm : routeDistanceKm(optimized, startPoint)),
+    [schedule.planned, planDistanceKm, optimized, startPoint],
   );
   const regionName = selectedRegion?.name || optimized[0]?.region || '';
 
@@ -327,7 +326,7 @@ export default function RouteGenerator() {
       why: schedule.planned ? (plan?.why || null) : null,
       region: regionName || undefined,
       total_duration_hours: Math.round((minutes / 60) * 10) / 10,
-      total_distance_km: Math.round(dist * 10) / 10,
+      total_distance_km: dist === null ? undefined : Math.round(dist * 10) / 10,
       difficulty: details.tripDifficulty,
       group_type: details.tripType,
       style: details.tripStyle,
@@ -486,6 +485,7 @@ export default function RouteGenerator() {
             warnings={warnings}
             safetyFooter={safetyFooter}
             distanceKm={dist}
+            startTimeEdit={schedule.planned ? undefined : { value: dayStart, onChange: setDayStart }}
             routeName={routeName}
             onRouteName={setRouteName}
             details={details}

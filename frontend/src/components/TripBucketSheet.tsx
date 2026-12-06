@@ -12,7 +12,7 @@ import { parseCoordinates } from '../utils/geocode';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useTripBucket } from '../context/TripBucketContext';
-import RouterLogo from '../assets/logo.jpeg';
+import { categoryPlaceholder, fallbackToCategory } from '../utils/imageUtils';
 import type { BucketItem, GeoState, UserLocation, BuildMode } from '../utils/types';
 import { streamSmartBuild, type AgentStepEvent } from '../api';
 import { useAgentRun } from '../hooks/useAgentRun';
@@ -157,9 +157,9 @@ function BucketListItem({
           {index + 1}
         </div>
         <img
-          src={poi.main_image ?? RouterLogo}
+          src={poi.main_image || categoryPlaceholder(poi.category)}
           alt={poi.name}
-          onError={e => { e.currentTarget.src = RouterLogo; e.currentTarget.onerror = null; }}
+          onError={fallbackToCategory(poi.category)}
           style={{ width: 44, height: 44, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }}
         />
         <div style={{ flex: 1, minWidth: 0, textAlign: 'right' }}>

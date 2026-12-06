@@ -117,3 +117,45 @@ export function resolveMainImage(source: ImageSource): string {
   // No image available
   return '';
 }
+// ── Category placeholder ──────────────────────────────────────────────────────
+
+/** Colours per DB category, for places without a photo. */
+const CATEGORY_TINT: Record<string, [string, string]> = {
+  'מעיין': ['#0284c7', '#7dd3fc'], 'מים': ['#0284c7', '#7dd3fc'], 'נחל': ['#0891b2', '#67e8f9'],
+  'חוף': ['#0ea5e9', '#bae6fd'], 'מצפה': ['#d97706', '#fcd34d'], 'נוף': ['#d97706', '#fcd34d'],
+  'אתר היסטורי': ['#7c3aed', '#c4b5fd'], 'היסטוריה': ['#7c3aed', '#c4b5fd'], 'גיאולוגיה': ['#b45309', '#fdba74'],
+  'יער': ['#15803d', '#86efac'], 'שמורת טבע': ['#16a34a', '#86efac'], 'טבע': ['#16a34a', '#86efac'],
+  'מסלול': ['#0d9e6e', '#6ee7b7'],
+};
+const DEFAULT_TINT: [string, string] = ['#0d9e6e', '#a7f3d0'];
+const placeholderCache = new Map<string, string>();
+
+/**
+ * Image for a place without a usable photo: a gradient in the category's colours with a landscape
+ * line drawing and the category name. A data URI, so it never fails to load (safe in onError).
+ */
+export function categoryPlaceholder(category?: string | null): string {
+  const key = category ?? '';
+  const hit = placeholderCache.get(key);
+  if (hit) return hit;
+  const [dark, light] = CATEGORY_TINT[key] ?? DEFAULT_TINT;
+  const label = key.replace(/[<>&"']/g, '');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice">`
+    + `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${light}"/><stop offset="1" stop-color="${dark}"/></linearGradient></defs>`
+    + `<rect width="400" height="300" fill="url(#g)"/>`
+    + `<g fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">`
+    + `<path d="M120 190l50-60 35 40 25-28 50 48"/><circle cx="250" cy="105" r="14"/></g>`
+    + (label ? `<text x="200" y="240" text-anchor="middle" font-family="Heebo,Arial,sans-serif" font-size="26" font-weight="700" fill="#fff" fill-opacity=".9">${label}</text>` : '')
+    + `</svg>`;
+  const uri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  placeholderCache.set(key, uri);
+  return uri;
+}
+
+/** onError handler: swap a broken photo for the category placeholder, once. */
+export function fallbackToCategory(category?: string | null) {
+  return (e: { currentTarget: HTMLImageElement }) => {
+    e.currentTarget.onerror = null;
+    e.currentTarget.src = categoryPlaceholder(category);
+  };
+}

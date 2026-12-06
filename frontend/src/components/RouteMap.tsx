@@ -6,7 +6,8 @@
  */
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { MapContainer, Marker, Polyline, Popup, Tooltip, useMap } from 'react-leaflet';
+import { MapContainer, Marker, Polyline, Popup, Tooltip, useMap, useMapEvents } from 'react-leaflet';
+import { labelDirections } from '../utils/mapLabels';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { BaseTileLayer } from '../utils/mapTiles';
@@ -62,6 +63,13 @@ function FitToRoute({ points }: Readonly<{ points: [number, number][] }>) {
   return null;
 }
 
+/** Reports the zoom level, so labels can be re-placed when it changes. */
+function ZoomWatcher({ onZoom }: Readonly<{ onZoom: (z: number) => void }>) {
+  const map = useMapEvents({ zoomend: () => onZoom(map.getZoom()) });
+  useEffect(() => { onZoom(map.getZoom()); }, [map, onZoom]);
+  return null;
+}
+
 const FLY_SECONDS = 0.6;
 
 function FlyToActive({ stop, focusSeq, markers, withPopup }: Readonly<{
@@ -104,6 +112,13 @@ export default function RouteMap({
   const line = valid.map(s => [s.lat, s.lng] as [number, number]);
   const points: [number, number][] = start ? [[start.lat, start.lng], ...line] : line;
   const active = valid.find(s => s.id === activeId);
+  // Close stops would print their names on top of each other: give each label a free side at the
+  // current zoom, or show it on hover only when none is free.
+  const [zoom, setZoom] = useState(11);
+  const directions = useMemo(
+    () => labelDirections(valid.map(s => ({ lat: s.lat, lng: s.lng, label: `${s.time ? `${s.time} · ` : ''}${s.name}` })), zoom),
+    [valid, zoom],
+  );
 
   if (points.length === 0) {
     return (
@@ -142,7 +157,12 @@ export default function RouteMap({
             eventHandlers={{ click: () => onSelect?.(s.id) }}
             ref={m => { if (m) markers.set(s.id, m); else markers.delete(s.id); }}
           >
-            <Tooltip direction="bottom" permanent={showLabels} className="route-map-label">
+            <Tooltip
+              key={`${directions[i] ?? 'hover'}`}
+              direction={directions[i] ?? 'bottom'}
+              permanent={showLabels && directions[i] !== null}
+              className="route-map-label"
+            >
               {s.time ? `${s.time} · ` : ''}{s.name}
             </Tooltip>
             {renderPopup && (
@@ -153,6 +173,7 @@ export default function RouteMap({
           </Marker>
         ))}
         <FitToRoute points={points} />
+        <ZoomWatcher onZoom={setZoom} />
         <FlyToActive stop={active} focusSeq={focusSeq} markers={markers} withPopup={!!renderPopup} />
       </MapContainer>
     </div>

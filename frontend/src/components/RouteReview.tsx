@@ -5,6 +5,7 @@
 
 import { useState } from 'react';
 import RouteMap from './RouteMap';
+import TimeField from './TimeField';
 import { googleMapsRouteUrl, type Schedule } from '../utils/routeSchedule';
 import { Car, Compass, Lightbulb, MapPin, Pencil, X } from 'lucide-react';
 
@@ -33,7 +34,7 @@ function Chip({ active, color = C.accent, onClick, children }: Readonly<{ active
 export default function RouteReview({
   schedule, start, overview, why, warnings, safetyFooter, distanceKm,
   routeName, onRouteName, details, onDetails, onRemove, onEdit,
-  saving, onSave, onPublish,
+  saving, onSave, onPublish, startTimeEdit,
 }: Readonly<{
   schedule: Schedule;
   start: { lat: number; lng: number } | null;
@@ -41,7 +42,10 @@ export default function RouteReview({
   why: string | null;
   warnings: string[];
   safetyFooter: string | null;
-  distanceKm: number;
+  /** null when a stop has no coordinates. */
+  distanceKm: number | null;
+  /** Hand-built routes: when the user leaves (the first arrival adds the drive from the start). */
+  startTimeEdit?: { value: string; onChange: (hhmm: string) => void };
   routeName: string;
   onRouteName: (v: string) => void;
   details: RouteDetails;
@@ -80,8 +84,8 @@ export default function RouteReview({
           {[
             [String(stops.length), 'עצירות'],
             [`${schedule.startTime}–${schedule.endTime}`, 'שעות'],
-            [`${schedule.driveMinutes}`, "דק' נסיעה"],
-            [distanceKm.toFixed(1), 'ק"מ'],
+            [schedule.driveMinutes === null ? 'לא זמין' : `${schedule.driveMinutes}`, "דק' נסיעה"],
+            [distanceKm === null ? 'לא זמין' : distanceKm.toFixed(1), 'ק"מ'],
           ].map(([v, l]) => (
             <div key={l}>
               <bdi dir="ltr" style={{ display: 'block', fontSize: 16, fontWeight: 800, color: C.accent, fontVariantNumeric: 'tabular-nums' }}>{v}</bdi>
@@ -89,6 +93,18 @@ export default function RouteReview({
             </div>
           ))}
         </div>
+        {startTimeEdit && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 12, fontSize: 13, color: C.muted }}>
+            <span>שעת יציאה</span>
+            <TimeField label="שעת יציאה" idPrefix="route-start" value={startTimeEdit.value} onChange={startTimeEdit.onChange}
+              style={{ border: `1px solid ${C.line}`, borderRadius: 10, padding: '4px 8px', color: C.ink, background: '#fff' }} />
+          </div>
+        )}
+        {(schedule.driveMinutes === null || distanceKm === null) && (
+          <div style={{ fontSize: 12, color: C.faint, textAlign: 'center', marginTop: 8 }}>
+            לחלק מהעצירות אין מיקום מדויק, אז אי אפשר לחשב את זמן הנסיעה והמרחק.
+          </div>
+        )}
       </div>
 
       {/* Why */}

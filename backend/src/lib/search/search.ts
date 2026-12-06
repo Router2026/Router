@@ -10,7 +10,7 @@ import {
 } from "@/lib/embeddings";
 import { rowToLocationSlim, type LocationWithDistance } from "@/lib/locations/location-service";
 import { normalizeName } from "@/lib/ai-route/text";
-import { buildHybridSql, type AttributeMode } from "./hybrid";
+import { buildHybridSql, buildNameSql, NAME_TIER, significantNameWords, type AttributeMode } from "./hybrid";
 import { detectAttributes, type AttributeKey } from "./attributes";
 import { detectRegions } from "./regions";
 import { GroqQueryTranslator, needsTranslation, type QueryTranslator } from "./translate";
@@ -50,8 +50,11 @@ export interface SearchOutput {
     boostedRegions: string[];
     /** Structured attributes detected in the query (accessible, shade, water, challenging). */
     attributes: AttributeKey[];
-    /** "hybrid" = full-text + semantic; "fts" = semantic unavailable, full-text only. */
-    mode: "hybrid" | "fts";
+    /**
+     * "name" = the query names places (matched by name only, no embedding call);
+     * "hybrid" = full-text + semantic; "fts" = semantic unavailable, full-text only.
+     */
+    mode: "name" | "hybrid" | "fts";
   };
 }
 
@@ -117,10 +120,23 @@ export async function searchLocations(input: SearchInput, deps: SearchDeps = get
     }
   }
 
-  // 2. Embed the query; on failure fall back to full-text only.
+  // 2. Name search first. When the query names places ("עין גדי"), those are the answer:
+  //    semantic neighbours ("עין משמר", "עין נמר") would only bury them, and skipping the
+  //    embedding call makes these searches fast.
+  const named = await searchByName(searchedAs, boostedRegions, input, limit, deps);
+  if (named) {
+    const output: SearchOutput = {
+      results: toResults(named, limit),
+      meta: { query, searchedAs, translated, boostedRegions, attributes: [], mode: "name" },
+    };
+    deps.cache.set(resultKey, output, RESULT_CACHE_TTL_S);
+    return output;
+  }
+
+  // 3. Embed the query; on failure fall back to full-text only.
   const vector = await embedQuery(searchedAs, deps);
 
-  // 3. Fused retrieval.
+  // 4. Fused retrieval.
   const attributes = detectAttributes(query, translated ? searchedAs : null);
   const { sql, params } = buildHybridSql({
     ftsText: searchedAs,
@@ -139,23 +155,7 @@ export async function searchLocations(input: SearchInput, deps: SearchDeps = get
   });
   const { rows } = await deps.db.query<Record<string, unknown>>(sql, params);
 
-  // The ETL imports some places from several sources; keep the best-scored copy (rows are sorted).
-  const seen = new Set<string>();
-  const unique = rows.filter((row) => {
-    const key = normalizeName(String(row.name ?? ""));
-    if (!key || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  }).slice(0, limit);
-
-  const results = unique.map((row) => {
-    const item = rowToLocationSlim(row) as SearchResultItem;
-    if (row.distance_meters !== null && row.distance_meters !== undefined) {
-      item.distance_meters = Number(row.distance_meters);
-    }
-    item.score = Number(row.score);
-    return item;
-  });
+  const results = toResults(rows, limit);
 
   const output: SearchOutput = {
     results,
@@ -164,6 +164,63 @@ export async function searchLocations(input: SearchInput, deps: SearchDeps = get
   // Don't cache degraded results — the next request should retry the semantic path.
   if (vector) deps.cache.set(resultKey, output, RESULT_CACHE_TTL_S);
   return output;
+}
+
+/** Up to this many significant words, one whole-word name hit is enough to treat the query as a name. */
+const SHORT_NAME_QUERY_WORDS = 2;
+
+/**
+ * Rows when the query names places, else null (→ semantic search). A strong hit (exact, prefix or
+ * the whole phrase) always counts; whole-word hits only for short queries, so a sentence like
+ * "מקום לטבול עם ילדים" is not reduced to places whose name contains "ילדים".
+ */
+async function searchByName(
+  text: string,
+  boostRegionSlugs: string[],
+  input: SearchInput,
+  limit: number,
+  deps: SearchDeps,
+): Promise<Record<string, unknown>[] | null> {
+  const { sql, params } = buildNameSql({
+    ftsText: text,
+    boostRegionSlugs,
+    regions: input.regions,
+    categories: input.categories,
+    difficulties: input.difficulties,
+    requiredAttributes: input.requiredAttributes,
+    near: input.near,
+    verifiedCoordsOnly: input.verifiedCoordsOnly,
+    limit: limit + DEDUPE_HEADROOM,
+  });
+  const { rows } = await deps.db.query<Record<string, unknown>>(sql, params);
+  if (!rows.length) return null;
+  const best = Math.max(...rows.map((r) => Number(r.name_tier) || 0));
+  if (best < NAME_TIER.word) return null;
+  if (best >= NAME_TIER.phrase) return rows;
+  // "מפל בגולן": the word hit is the region ("שביל ישראל גולן"), not the place the user wants.
+  if (boostRegionSlugs.length) return null;
+  return significantNameWords(text).length <= SHORT_NAME_QUERY_WORDS ? rows : null;
+}
+
+/** The ETL imports some places from several sources; keep the best-scored copy (rows are sorted). */
+function toResults(rows: Record<string, unknown>[], limit: number): SearchResultItem[] {
+  const seen = new Set<string>();
+  return rows
+    .filter((row) => {
+      const key = normalizeName(String(row.name ?? ""));
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, limit)
+    .map((row) => {
+      const item = rowToLocationSlim(row) as SearchResultItem;
+      if (row.distance_meters !== null && row.distance_meters !== undefined) {
+        item.distance_meters = Number(row.distance_meters);
+      }
+      item.score = Number(row.score);
+      return item;
+    });
 }
 
 async function embedQuery(text: string, deps: SearchDeps): Promise<string | null> {
