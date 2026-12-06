@@ -10,6 +10,7 @@ import { api, streamSmartBuild, toast, type POI, type Region } from '../api';
 import { useRegions } from '../hooks/useLocations';
 import { useTripBucket } from '../context/TripBucketContext';
 import { useAgentRun } from '../hooks/useAgentRun';
+import { readSession, useKeptOnlyOnBack, writeSession } from '../hooks/useSessionState';
 import { SMART_BUILD_AGENTS } from '../utils/agents';
 import RouteReview, { type RouteDetails } from '../components/RouteReview';
 import RouteGeneratingOverlay from '../components/RouteGeneratingOverlay';
@@ -74,6 +75,16 @@ function toMinutesSafe(t: string): number {
 
 type Step = 'region' | 'pois' | 'route';
 
+/**
+ * The route step, kept for this tab: opening a stop's place page and pressing back returns to the
+ * same route (order, plan, name, details, start). Cleared once it's saved or published.
+ */
+const ROUTE_KEY = 'routeGenerator.route';
+interface RouteSnapshot {
+  optimized: POI[]; plan: PlanMeta | null; planDistanceKm: number | null; warnings: string[]; safetyFooter: string | null;
+  routeName: string; details: RouteDetails; startPoint: LatLng | null; startLabel: string; dayStart: string; region: Region | null;
+}
+
 export default function RouteGenerator() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -82,15 +93,17 @@ export default function RouteGenerator() {
   // returns to that region's places instead of step 1.
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [step, setStep] = useState<Step>('region');
+  useKeptOnlyOnBack('routeGenerator.');
+  const [snap] = useState(() => readSession<RouteSnapshot>(ROUTE_KEY));
+  const [step, setStep] = useState<Step>(snap?.optimized.length ? 'route' : 'region');
   const { data: regions = [] } = useRegions();
-  const [selectedRegion, setSelectedRegion] = useState<Region | null>(null);
+  const [selectedRegion, setSelectedRegion] = useState<Region | null>(snap?.region ?? null);
   const [pois, setPois] = useState<POI[]>([]);
   // Picks live in the shared trip bucket: places added in Explore / the map show up here, and back.
   const { items: bucketItems, addPoi, removePoi, hasPoi, clearBucket } = useTripBucket();
   const selectedPois = useMemo(() => bucketItems.map(i => i.poi), [bucketItems]);
-  const [optimized, setOptimized] = useState<POI[]>([]);
-  const [routeName, setRouteName] = useState('');
+  const [optimized, setOptimized] = useState<POI[]>(snap?.optimized ?? []);
+  const [routeName, setRouteName] = useState(snap?.routeName ?? '');
   const [loadingPois, setLoadingPois] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showPublishModal, setShowPublishModal] = useState(false);
@@ -100,15 +113,15 @@ export default function RouteGenerator() {
   const [publishing, setPublishing] = useState(false);
 
   // Stored as Hebrew labels, same as the AI planner saves them.
-  const [details, setDetails] = useState<RouteDetails>({ tripType: 'משפחה', tripStyle: 'טבע', tripDifficulty: 'בינוני' });
+  const [details, setDetails] = useState<RouteDetails>(snap?.details ?? { tripType: 'משפחה', tripStyle: 'טבע', tripDifficulty: 'בינוני' });
   // The trip agents' plan when the route came from Smart Build / the free-text planner.
-  const [plan, setPlan] = useState<PlanMeta | null>(null);
-  const [planDistanceKm, setPlanDistanceKm] = useState<number | null>(null);
-  const [warnings, setWarnings] = useState<string[]>([]);
-  const [safetyFooter, setSafetyFooter] = useState<string | null>(null);
+  const [plan, setPlan] = useState<PlanMeta | null>(snap?.plan ?? null);
+  const [planDistanceKm, setPlanDistanceKm] = useState<number | null>(snap?.planDistanceKm ?? null);
+  const [warnings, setWarnings] = useState<string[]>(snap?.warnings ?? []);
+  const [safetyFooter, setSafetyFooter] = useState<string | null>(snap?.safetyFooter ?? null);
 
-  const [startPoint, setStartPoint] = useState<LatLng | null>(null);
-  const [startLabel, setStartLabel] = useState('המיקום שלכם');
+  const [startPoint, setStartPoint] = useState<LatLng | null>(snap?.startPoint ?? null);
+  const [startLabel, setStartLabel] = useState(snap?.startLabel ?? 'המיקום שלכם');
   const [geoLoading, setGeoLoading] = useState(false);
   const [geoError, setGeoError] = useState('');
   const [loadingRegionId, setLoadingRegionId] = useState<number | null>(null);
@@ -300,7 +313,23 @@ export default function RouteGenerator() {
 
   // Hand-built routes start at a time that hasn't passed (09:00 in the morning, else the next
   // quarter hour); the user can change it on the review step.
-  const [dayStart, setDayStart] = useState(() => defaultTripSchedule().startTime);
+  const [dayStart, setDayStart] = useState(() => snap?.dayStart ?? defaultTripSchedule().startTime);
+
+  // Keep the route step for this tab (see ROUTE_KEY); `done` once it's saved or published.
+  const doneRef = useRef(false);
+  useEffect(() => {
+    const keep = !doneRef.current && step === 'route' && optimized.length > 0;
+    writeSession(ROUTE_KEY, keep ? {
+      optimized, plan, planDistanceKm, warnings, safetyFooter, routeName, details, startPoint, startLabel, dayStart, region: selectedRegion,
+    } satisfies RouteSnapshot : null);
+  }, [step, optimized, plan, planDistanceKm, warnings, safetyFooter, routeName, details, startPoint, startLabel, dayStart, selectedRegion]);
+  const finishRoute = () => { doneRef.current = true; writeSession(ROUTE_KEY, null); };
+
+  /** "Edit the places": back to the region's places (loaded again after the route came back). */
+  const editPlaces = () => {
+    if (!selectedRegion) return;
+    if (pois.length) setStep('pois'); else void selectRegion(selectedRegion);
+  };
   const schedule = useMemo(() => buildSchedule(optimized, plan, startPoint, dayStart), [optimized, plan, startPoint, dayStart]);
   // Includes the leg from the start point, like the drive minutes; null when a stop has no coordinates.
   const dist = useMemo(
@@ -348,6 +377,7 @@ export default function RouteGenerator() {
     try {
       const saved = await api.trips.create(buildRoutePayload());
       if (selectedRegion) clearBucket(); // built here from the bucket: the picks are a saved route now
+      finishRoute();
       navigate(`/TripDetail?id=${saved.id}`);
     } catch (e) {
       console.error('Saving the route failed:', e);
@@ -380,6 +410,7 @@ export default function RouteGenerator() {
       queryClient.invalidateQueries({ queryKey: ['publicTrips'] });
       if (selectedRegion) clearBucket();
       setShowPublishModal(false);
+      finishRoute();
       // The builder is done: swap it for the community list in history, then open the
       // new route. "Back" from the route now lands on the community, not the builder.
       navigate('/trips', { replace: true });
@@ -400,7 +431,7 @@ export default function RouteGenerator() {
         <div style={{ maxWidth: 600, margin: '0 auto', padding: '14px 16px 12px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <button type="button" aria-label="חזרה"
-              onClick={() => { if (step === 'pois') backToRegions(); else if (step === 'route' && selectedRegion) setStep('pois'); else navigate(-1); }}
+              onClick={() => { if (step === 'pois') backToRegions(); else if (step === 'route' && selectedRegion) editPlaces(); else navigate(-1); }}
               style={{ background: '#f1f5f9', border: 'none', cursor: 'pointer', width: 36, height: 36, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               <ChevronRight size={20} color="#1a2e2a" aria-hidden="true" />
             </button>
@@ -491,7 +522,8 @@ export default function RouteGenerator() {
             details={details}
             onDetails={setDetails}
             onRemove={!schedule.planned && optimized.length > 2 ? removeStop : undefined}
-            onEdit={selectedRegion ? () => setStep('pois') : undefined}
+            onEdit={selectedRegion ? editPlaces : undefined}
+            onOpenPlace={id => navigate(`/POIDetail?id=${id}`)}
             saving={saving}
             onSave={handleSave}
             onPublish={() => setShowPublishModal(true)}

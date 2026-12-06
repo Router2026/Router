@@ -6,6 +6,13 @@ import { makeCandidate } from "./test-fixtures";
 describe("parseRouteRequest", () => {
   const base = { region: "גולן", groupType: "family" };
 
+  it("accepts a known tweak with the previous plan's middle, and rejects others", () => {
+    const res = parseRouteRequest({ ...base, tweak: "less_driving", near: { lat: 33, lng: 35.7 } });
+    expect(res).toMatchObject({ ok: true, value: { tweak: "less_driving", near: { lat: 33, lng: 35.7 } } });
+    expect(parseRouteRequest({ ...base, tweak: "cheaper" }).ok).toBe(false);
+    expect(parseRouteRequest(base)).toMatchObject({ ok: true, value: expect.not.objectContaining({ tweak: expect.anything() }) });
+  });
+
   it("applies defaults and filters unknown styles", () => {
     const res = parseRouteRequest({ ...base, styles: ["water", "bogus", "water"] });
     expect(res).toEqual({

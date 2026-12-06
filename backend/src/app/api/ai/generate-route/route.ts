@@ -11,17 +11,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { getUserFromRequest } from "@/lib/auth/tokens";
 import { rawDb } from "@/lib/db/raw-client";
-import { planRoute, NoCandidatesError } from "@/lib/ai-route/generate";
-import { fetchCandidatesWithFallback } from "@/lib/ai-route/candidates";
-import { parseRouteRequest, toApiRoute, type ApiRoute, type ParsedRouteRequest } from "@/lib/ai-route/http";
+import { NoCandidatesError } from "@/lib/ai-route/generate";
+import { planBasicRoute } from "@/lib/ai-route/backup";
+import { parseRouteRequest, type ApiRoute, type ParsedRouteRequest } from "@/lib/ai-route/http";
 import { ndjsonResponse, wantsNdjson, type StreamSend } from "@/lib/api/ndjson";
 import type { StepListener } from "@/lib/trip-agents/progress";
-import { consumeRouteQuota } from "@/lib/ai-route/rate-limit";
+import { consumeRouteQuota, refundRouteQuota } from "@/lib/ai-route/rate-limit";
 import { consumeDailyAiBudget } from "@/lib/ai-route/daily-budget";
 import { AgentsTimeoutError, planWithAgents, routePlanner } from "@/lib/trip-agents/wizard-planner";
-import { checkCandidatesWeather, fallbackRouteConditions, preferDryOnRain, WeatherBlockedError, type WeatherCheck } from "@/lib/trip-agents/fallback-weather";
-import { resolveTripDay, stopsForWindow, tripDate } from "@/lib/trip-agents/wizard";
-import { israelToday } from "@/lib/trip-agents/llm";
+import { WeatherBlockedError } from "@/lib/trip-agents/fallback-weather";
+import { resolveTripDay } from "@/lib/trip-agents/wizard";
 
 // The agents take ~25-30 s (capped at 45 s); the backup ~1-3 s. Vercel Hobby allows up to 60 s.
 export const maxDuration = 60;
@@ -44,6 +43,8 @@ export async function POST(req: NextRequest) {
   const input: ParsedRouteRequest = { ...parsed.value, date: day.date, dayStart: day.dayStart, dayEnd: day.dayEnd };
   const withDay = (route: ApiRoute): ApiRoute => ({ ...route, trip_date: day.date, notice: day.notice });
 
+  /** Set once the plan is counted, so a failed plan can be given back. */
+  let charged = false;
   try {
     const { rows: regionRows } = await rawDb.query<{ id: number; name: string; slug: string }>(
       `SELECT id, name, slug FROM regions WHERE name = $1 OR slug = $1 LIMIT 1`,
@@ -52,16 +53,17 @@ export async function POST(req: NextRequest) {
     const region = regionRows[0];
     if (!region) return fail(400, "UNKNOWN_REGION", "האזור שנבחר לא נמצא");
 
-    // Counted only after the request is valid, so typos do not burn quota.
-    const quota = await consumeRouteQuota(user.id);
-    const rateHeaders = {
+    // Counted only after the request is valid, so typos do not burn quota. Admins tune the
+    // planner and aren't capped.
+    const quota = user.is_admin ? null : await consumeRouteQuota(user.id);
+    const rateHeaders: Record<string, string> = quota ? {
       "X-RateLimit-Limit": String(quota.limit),
       "X-RateLimit-Remaining": String(quota.remaining),
       "X-RateLimit-Reset": String(Math.floor(quota.resetAt.getTime() / 1000)),
-    };
-    if (!quota.allowed) {
+    } : {};
+    if (quota && !quota.allowed) {
       const retryAfter = Math.max(1, Math.ceil((quota.resetAt.getTime() - Date.now()) / 1000));
-      return fail(429, "RATE_LIMITED", "הגעת למספר המסלולים המרבי לשעה. נסו שוב מאוחר יותר", {
+      return fail(429, "DAILY_QUOTA", `ניצלת את ${quota.limit} התכנונים של היום. אפשר לתכנן שוב מחר`, {
         ...rateHeaders,
         "Retry-After": String(retryAfter),
       });
@@ -78,6 +80,8 @@ export async function POST(req: NextRequest) {
           const route = await planForUser(input, region, user.id, useModels, send);
           send({ type: "result", data: withDay(route) });
         } catch (err) {
+          // No route came out of it: give the plan back.
+          if (quota) await refundRouteQuota(user.id);
           if (err instanceof NoCandidatesError) {
             send({ type: "error", code: "NO_LOCATIONS", message: "לא נמצאו מקומות באזור שנבחר" });
             return;
@@ -92,9 +96,11 @@ export async function POST(req: NextRequest) {
       }, rateHeaders);
     }
 
+    charged = quota !== null;
     const route = await planForUser(input, region, user.id, useModels);
     return NextResponse.json(successResponse(withDay(route)), { status: 200, headers: rateHeaders });
   } catch (err) {
+    if (charged) await refundRouteQuota(user.id);
     if (err instanceof NoCandidatesError) {
       return fail(404, "NO_LOCATIONS", "לא נמצאו מקומות באזור שנבחר");
     }
@@ -137,44 +143,7 @@ async function planForUser(
     send?.({ type: "step", step: "fallback", phase: "start", detail: "הסוכנים לא סיימו בזמן — עובר לתכנון מהיר" });
   }
 
-  // Same weather rules as agent 3, before the planner picks stops: places the weather rules out
-  // on the trip day never reach the plan.
-  const date = tripDate(input.date);
-  let weather: WeatherCheck | null = null;
-  const route = await planRoute(
-    {
-      regionId: region.id,
-      prefs: {
-        regionName: region.name,
-        groupType: input.groupType,
-        styles: input.styles,
-        dayStart: input.dayStart,
-        dayEnd: input.dayEnd,
-        start: input.start,
-        maxStops: input.maxStops,
-      },
-      seed: crypto.randomUUID(),
-    },
-    {
-      fetchCandidates: async (q) => {
-        const found = await fetchCandidatesWithFallback(q);
-        const checked = await checkCandidatesWeather(found.candidates, date, { today: israelToday(new Date()).date });
-        if (found.candidates.length && !checked.kept.length) throw new WeatherBlockedError(date);
-        weather = preferDryOnRain(checked, stopsForWindow(input.dayStart, input.dayEnd, input.maxStops));
-        return { ...found, candidates: weather.kept };
-      },
-    },
-  );
-  send?.({ type: "step", step: "fallback", phase: "done", detail: `${route.stops.length} עצירות` });
-
-  // Structured log for monitoring AI quality (no PII beyond the numeric user id).
-  console.info("[ai-route] planned", JSON.stringify({
-    userId, regionId: region.id, planner: "basic", stops: route.stops.length,
-    weatherRejected: (weather as WeatherCheck | null)?.rejected.length ?? 0, ...route.diagnostics,
-  }));
-  const apiRoute = toApiRoute(route, input, region);
-  const checked = weather as WeatherCheck | null; // set inside fetchCandidates
-  return checked ? { ...apiRoute, conditions: fallbackRouteConditions(checked, apiRoute.stops) } : apiRoute;
+  return planBasicRoute(input, region, userId, send);
 }
 
 export { OPTIONS } from "@/lib/api/cors";

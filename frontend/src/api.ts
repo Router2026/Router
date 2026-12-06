@@ -371,6 +371,10 @@ export interface AiRouteRequest {
   userLocation?: { lat: number; lng: number } | null;
   /** Trip day "YYYY-MM-DD"; the weather is checked for it (today when missing). */
   date?: string | null;
+  /** "Tweak the plan": the same answers again with one change (counts as a plan). */
+  tweak?: PlanTweak;
+  /** The previous day's middle, for the "less_driving" tweak. */
+  near?: { lat: number; lng: number } | null;
 }
 
 export interface AiRouteStop {
@@ -414,6 +418,8 @@ export interface AiRoute {
   /** Set when the server moved the start (already passed) or the day (too late today). */
   notice?: string | null;
   stops: AiRouteStop[];
+  /** The trip agents' full day plan, for the result page (agents only; missing on the backup). */
+  plan?: AgentPlan;
 }
 
 export interface Review {
@@ -707,7 +713,24 @@ export interface AgentPlan {
   stops: AgentPlanStop[];
   dropped: { id: number; name: string; reason: string }[];
   rejected: { id: number; name: string; codes: string[] }[];
+  /** Places to swap in or add anyway (backend lib/trip-agents/client.ts). */
+  alternatives?: AgentAlternative[];
+  /** "backup": the agents couldn't run, so the non-AI planner built the day. */
+  source?: 'backup';
 }
+
+export interface AgentAlternative {
+  id: number; name: string; category: string; region: string | null;
+  lat: number; lng: number; image: string | null; difficulty: string | null;
+  hasWater: boolean; hasShade: boolean; accessible: boolean; visitMinutes: number;
+  /** spare: approved but not picked; dropped: didn't fit the day; rejected: ruled out by the weather. */
+  kind: 'spare' | 'dropped' | 'rejected';
+  /** Weather codes, or the drop reason for "dropped". */
+  codes: string[];
+}
+
+/** "Tweak the plan" buttons (backend lib/trip-agents/tweaks.ts). */
+export type PlanTweak = 'less_driving' | 'easier' | 'more_water' | 'shorter';
 
 /** One line of an agents progress stream. `detail` (on 'done') says what the agent found. */
 export type AgentStepEvent = { type: 'step'; step: AgentStep; phase: 'start' | 'done'; detail?: string };
@@ -770,8 +793,11 @@ export function streamGenerateRoute(body: AiRouteRequest, onStep: (e: AgentStepE
 }
 
 /** POST /api/ai/trip-agents — free text → plan, with live agent progress. Resolves with the final line. */
-export function streamTripAgents(query: string, onEvent: (e: AgentEvent) => void, signal?: AbortSignal): Promise<AgentEvent> {
-  return postNdjson('/ai/trip-agents', { query }, onEvent, signal);
+export function streamTripAgents(
+  query: string, onEvent: (e: AgentEvent) => void, signal?: AbortSignal,
+  tweak?: { tweak: PlanTweak; near?: { lat: number; lng: number } | null },
+): Promise<AgentEvent> {
+  return postNdjson('/ai/trip-agents', { query, ...tweak }, onEvent, signal);
 }
 
 /** POST /api/trip-bucket/smart-build with live agent progress. */

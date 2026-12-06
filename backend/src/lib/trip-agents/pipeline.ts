@@ -6,7 +6,8 @@
 // intent/search/planning surface as errors (the route handler returns 5xx / falls back).
 
 import type Anthropic from "@anthropic-ai/sdk";
-import { runConditionsAgent, type ConditionsReport, type WeatherFetcher } from "./conditions-agent";
+import { runConditionsAgent, type AssessedPlace, type ConditionsReport, type WeatherFetcher } from "./conditions-agent";
+import type { PoiCandidate } from "./types";
 import { runIntentAgent, type TripIntent } from "./intent-agent";
 import { emptyUsage, israelToday, tripAgentsModel, type AgentUsage } from "./llm";
 import { runPlannerAgent, type DayPlan, type PlannerDeps } from "./planner-agent";
@@ -26,12 +27,43 @@ export interface PipelineResult {
   conditions: Pick<ConditionsReport, "date" | "forecastAvailable" | "sunrise" | "sunset"> & {
     rejected: { id: number; name: string; codes: string[] }[];
   };
+  /** Places that could stand in for a stop: approved but not picked, left out of the day, or ruled
+   *  out by the weather. For "swap this stop" and "add it anyway" on the result. */
+  alternatives: PipelineAlternative[];
   meta: {
     model: string;
     usage: AgentUsage;
     timingsMs: Partial<Record<AgentStep, number>>;
     searchUsedFallback: boolean;
   };
+}
+
+export interface PipelineAlternative {
+  place: PoiCandidate;
+  kind: "spare" | "dropped" | "rejected";
+  /** Weather codes (spare: warnings, rejected: why), or the drop reason. */
+  codes: string[];
+}
+
+/** Most alternatives sent to the client: enough to choose from, small enough to send. */
+const MAX_ALTERNATIVES = 12;
+
+export function collectAlternatives(plan: DayPlan, conditions: Pick<ConditionsReport, "approved" | "approvedSpares" | "rejected">): PipelineAlternative[] {
+  const used = new Set(plan.stops.map((s) => s.place.id));
+  const seen = new Set<number>();
+  const out: PipelineAlternative[] = [];
+  const add = (a: PipelineAlternative) => {
+    if (used.has(a.place.id) || seen.has(a.place.id)) return;
+    seen.add(a.place.id);
+    out.push(a);
+  };
+  const codes = (p: AssessedPlace) => p.notes.map((n) => n.code);
+  for (const d of plan.dropped) add({ place: d.place, kind: "dropped", codes: [d.reason] });
+  for (const p of [...conditions.approved, ...conditions.approvedSpares]) add({ place: p.place, kind: "spare", codes: codes(p).filter((c) => c !== "no_forecast") });
+  for (const p of conditions.rejected) add({ place: p.place, kind: "rejected", codes: codes(p) });
+  // Spares first (they fit), then what didn't fit the day, then what the weather ruled out.
+  const order = { spare: 0, dropped: 1, rejected: 2 } as const;
+  return out.sort((a, b) => order[a.kind] - order[b.kind]).slice(0, MAX_ALTERNATIVES);
 }
 
 export interface PipelineDeps extends Pick<SearchAgentDeps, "postgis" | "semantic"> {
@@ -42,6 +74,8 @@ export interface PipelineDeps extends Pick<SearchAgentDeps, "postgis" | "semanti
   planner?: PlannerDeps;
   /** Progress callback, e.g. to stream "agent 3 is checking the weather" to the UI. */
   onStep?: StepListener;
+  /** Adjusts agent 1's reading before the search (e.g. a "tweak the plan" button). */
+  refineIntent?: (intent: TripIntent) => TripIntent;
 }
 
 /** Free-text request: agent 1 parses it, then agents 2–6. */
@@ -79,7 +113,8 @@ async function runPipeline(query: string, givenIntent: TripIntent | null, deps: 
     }
   }
 
-  const intent = givenIntent ?? (await step("intent", () => runIntentAgent(query, { ...llm, now: deps.now }), intentDetail));
+  const parsed = givenIntent ?? (await step("intent", () => runIntentAgent(query, { ...llm, now: deps.now }), intentDetail));
+  const intent = deps.refineIntent ? deps.refineIntent(parsed) : parsed;
   const search = await step("search", () =>
     runSearchAgent(intent, { ...llm, postgis: deps.postgis, semantic: deps.semantic }), searchDetail);
   const conditions = await step("conditions", () =>
@@ -128,6 +163,7 @@ async function runPipeline(query: string, givenIntent: TripIntent | null, deps: 
       sunset: conditions.sunset,
       rejected: conditions.rejected.map((r) => ({ id: r.place.id, name: r.place.name, codes: r.notes.map((n) => n.code) })),
     },
+    alternatives: collectAlternatives(plan, conditions),
     meta: { model, usage, timingsMs: timings, searchUsedFallback: search.usedFallback },
   };
 }

@@ -31,9 +31,10 @@ export async function planWithAgents(
   budgetMs: number = AGENTS_BUDGET_MS,
   onStep?: StepListener,
 ): Promise<ApiRoute | null> {
-  const [{ runTripPipelineFromIntent }, { wizardIntent, wizardRequestText, agentsToApiRoute }] = await Promise.all([
+  const [{ runTripPipelineFromIntent }, { wizardIntent, wizardRequestText, agentsToApiRoute }, { applyTweak }] = await Promise.all([
     import("@/lib/trip-agents/pipeline"),
     import("@/lib/trip-agents/wizard"),
+    import("@/lib/trip-agents/tweaks"),
   ]);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let timedOut = false;
@@ -44,7 +45,11 @@ export async function planWithAgents(
   const listener: StepListener | undefined = onStep && ((step, phase, detail) => { if (!timedOut) onStep(step, phase, detail); });
   try {
     const result = await Promise.race([
-      runTripPipelineFromIntent(wizardIntent(input, region.slug), wizardRequestText(input, region.name), { onStep: listener }),
+      runTripPipelineFromIntent(
+        applyTweak(wizardIntent(input, region.slug), input.tweak, input.near),
+        wizardRequestText(input, region.name),
+        { onStep: listener },
+      ),
       timeout,
     ]);
     if (result.plan.stops.length < 2) return null;

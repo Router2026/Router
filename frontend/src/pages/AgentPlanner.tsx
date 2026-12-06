@@ -6,12 +6,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { streamTripAgents, ApiError, type AgentEvent, type AgentPlan, type AgentPlanStop, type POI } from '../api';
+import { streamTripAgents, ApiError, type AgentEvent, type AgentPlan, type AgentPlanStop, type PlanTweak, type POI } from '../api';
+import { SLOT_LABEL } from '../utils/planLabels';
 import AgentWorkflow from '../components/AgentWorkflow';
+import AgentPlanView, { type PlanEdits } from '../components/AgentPlanView';
 import { useAgentRun } from '../hooks/useAgentRun';
+import { useKeptOnlyOnBack, useSessionState } from '../hooks/useSessionState';
 import { FREE_TEXT_AGENTS } from '../utils/agents';
-import RouteMap from '../components/RouteMap';
-import Glyph from '../components/Glyph';
 
 const EXAMPLES = [
   'בא לי מסלול מים בצפון',
@@ -20,27 +21,8 @@ const EXAMPLES = [
   'יום בגליל המערבי עם תצפית לשקיעה',
 ];
 
-const SLOT_LABEL: Record<AgentPlanStop['slot'], string> = { morning: 'בוקר', midday: 'צהריים', afternoon: 'אחר הצהריים', sunset: 'שקיעה' };
-
-const CONDITION_LABEL: Record<string, string> = {
-  flash_flood_risk: 'סכנת שיטפונות', heavy_rain_streams: 'גשם כבד', rain: 'צפוי גשם',
-  extreme_heat_hard_hike: 'חום כבד', extreme_heat_exposed: 'חום כבד בלי צל', heat: 'יום חם',
-  strong_wind: 'רוח חזקה', no_forecast: 'אין עדיין תחזית',
-};
-
-const DROP_LABEL: Record<string, string> = {
-  no_daylight: 'לא נשאר אור יום', day_full: 'לא נכנס עד החשכה', too_many_stops: 'יותר מדי עצירות',
-  second_hard_hike: 'מסלול מאתגר שני', hiking_limit: 'יותר מדי שעות הליכה',
-  too_far: 'רחוק מדי מהעצירה הקודמת', past_end_time: 'לא נכנס עד שעת הסיום',
-};
-
-const C = { ink: '#0f172a', muted: '#64748b', line: '#e2e8f0', accent: '#0d9e6e', accentSoft: '#f0fdf8', warn: '#b45309', warnSoft: '#fffbeb', danger: '#b91c1c' };
+const C = { ink: '#0f172a', muted: '#64748b', line: '#e2e8f0', accent: '#0d9e6e', accentSoft: '#f0fdf8', danger: '#b91c1c' };
 const card: React.CSSProperties = { background: '#fff', borderRadius: 18, boxShadow: '0 4px 20px rgba(15,23,42,0.06)', padding: '18px 18px', direction: 'rtl' };
-
-function formatDate(iso: string): string {
-  const d = new Date(`${iso}T12:00:00`);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' });
-}
 
 /** Minimal POI objects for RouteGenerator (it reads id, name, coordinates, category, image). */
 function stopsToPois(stops: AgentPlanStop[]): POI[] {
@@ -56,13 +38,17 @@ export default function AgentPlanner() {
   const navigate = useNavigate();
   const { isLoggedIn, isLoading } = useAuth();
 
-  const [query, setQuery] = useState('');
+  useKeptOnlyOnBack('agentPlanner.');
+  // Kept for this tab: opening a place from the plan and pressing back brings the plan back.
+  const [query, setQuery] = useSessionState('agentPlanner.query', '');
   const [running, setRunning] = useState(false);
   const agents = useAgentRun(FREE_TEXT_AGENTS);
-  const [plan, setPlan] = useState<AgentPlan | null>(null);
-  const [debug, setDebug] = useState<Record<string, unknown> | null>(null);
+  const [plan, setPlan] = useSessionState<AgentPlan | null>('agentPlanner.plan', null);
+  const [debug, setDebug] = useSessionState<Record<string, unknown> | null>('agentPlanner.debug', null);
   const [error, setError] = useState<string | null>(null);
-  const [activeStop, setActiveStop] = useState<number | null>(null);
+  // The user's edits to the plan (swapped / added stops); null = the agents' plan as is.
+  const [edited, setEdited] = useSessionState<AgentPlanStop[] | null>('agentPlanner.edited', null);
+  const [tweakRunning, setTweakRunning] = useState<PlanTweak | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const resultRef = useRef<HTMLDivElement | null>(null);
 
@@ -76,28 +62,32 @@ export default function AgentPlanner() {
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  async function run() {
+  async function run(tweak?: PlanTweak, near: { lat: number; lng: number } | null = null) {
     const q = query.trim();
     if (q.length < 3 || running) return;
+    setTweakRunning(tweak ?? null);
+    setEdited(null);
     abortRef.current?.abort();
     const ac = new AbortController();
     abortRef.current = ac;
-    setRunning(true); setPlan(null); setDebug(null); setError(null); setActiveStop(null);
+    setRunning(true); setPlan(null); setDebug(null); setError(null);
     agents.reset();
     try {
       const last = await streamTripAgents(q, (ev: AgentEvent) => {
         if (ev.type === 'step') agents.onStep(ev);
-      }, ac.signal);
+      }, ac.signal, tweak ? { tweak, near } : undefined);
       if (last.type === 'result') { setPlan(last.data.plan); setDebug(last.data.debug ?? null); }
       else if (last.type === 'error') setError(last.message);
     } catch (e) {
       if ((e as Error).name === 'AbortError') return;
-      if (e instanceof ApiError && e.status === 429) setError(`יותר מדי בקשות. נסו שוב בעוד ${e.retryAfterSec ?? 60} שניות.`);
+      if (e instanceof ApiError && e.code === 'DAILY_QUOTA') setError(e.message);
+      else if (e instanceof ApiError && e.status === 429) setError(`יותר מדי בקשות. נסו שוב בעוד ${e.retryAfterSec ?? 60} שניות.`);
       else if (e instanceof ApiError && e.status === 401) setError('צריך להתחבר כדי לתכנן מסלול.');
       else setError('לא הצלחנו להתחבר לשרת. בדקו את החיבור ונסו שוב.');
     } finally {
       agents.stop();
       setRunning(false);
+      setTweakRunning(null);
     }
   }
 
@@ -107,35 +97,32 @@ export default function AgentPlanner() {
     setError('הבקשה בוטלה.');
   }
 
-  function openOnMap(openPublish = false) {
+  function openOnMap({ stops, warnings, driveMinutes, distanceKm }: PlanEdits, openPublish = false) {
     if (!plan) return;
     // Same hand-off as Smart Build: the stops plus the agents' plan (times, reasons, tips) for saving.
     // openPublish: the builder opens its publish dialog straight away.
     navigate('/RouteGenerator', {
       state: {
-        bucketPois: stopsToPois(plan.stops),
+        bucketPois: stopsToPois(stops),
         alreadyOrdered: true,
         openPublish,
         routeMeta: {
           mode: 'agents',
-          total_distance_km: plan.totalDistanceKm,
+          total_distance_km: distanceKm,
           smart_plan: {
             route_title: plan.title,
             route_description: [plan.overview, plan.why].filter(Boolean).join(' '),
             overview: plan.overview,
             why: plan.why,
             sunset: plan.sunset,
-            total_drive_minutes: plan.totalDriveMinutes,
-            stops: plan.stops.map((s) => ({
+            total_drive_minutes: driveMinutes,
+            stops: stops.map((s) => ({
               location_id: String(s.id), poi_name: s.name, arrival_time: s.arrival, departure_time: s.departure,
               duration_minutes: s.visitMinutes, smart_insight: s.tip ?? '', visit_type: SLOT_LABEL[s.slot], reason: s.reason,
               drive_minutes_from_prev: s.driveMinutesFromPrev, distance_from_prev_km: s.distanceFromPrevKm,
             })),
           },
-          warnings: [
-            ...plan.rejected.map((r) => `${r.name} לא נכלל: ${r.codes.map((c) => CONDITION_LABEL[c] ?? c).join(', ')}`),
-            ...plan.dropped.map((d) => `${d.name} לא נכנס ליום: ${DROP_LABEL[d.reason] ?? d.reason}`),
-          ],
+          warnings,
           safety_footer: plan.safetyFooter,
         },
       },
@@ -196,85 +183,19 @@ export default function AgentPlanner() {
 
         {plan && (
           <>
-            <div ref={resultRef} style={card}>
-              <div style={{ fontSize: 12, color: C.muted }}>{formatDate(plan.date)} · <bdi dir="ltr">{plan.startTime}–{plan.endTime}</bdi> · שקיעה <bdi dir="ltr">{plan.sunset}</bdi></div>
-              <h2 style={{ fontSize: 21, fontWeight: 800, color: C.ink, margin: '6px 0 8px' }}>{plan.title}</h2>
-              <p style={{ fontSize: 15, color: '#334155', lineHeight: 1.7, margin: 0 }}>{plan.overview}</p>
-              {plan.why && (
-                <div style={{ marginTop: 10, background: C.accentSoft, borderRadius: 12, padding: '10px 12px', fontSize: 14, color: '#065f46', lineHeight: 1.7 }}>
-                  <strong>למה בניתי ככה: </strong>{plan.why}
+            <AgentPlanView plan={plan} edited={edited} onEdited={setEdited} running={running} tweakRunning={tweakRunning}
+              onTweak={(tweak, near) => void run(tweak, near)} resultRef={resultRef}>
+              {(edits) => (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  <button type="button" onClick={() => openOnMap(edits)}
+                    style={{ flex: 1, background: C.accent, color: '#fff', border: 'none', borderRadius: 12, padding: '12px 16px', fontSize: 15, fontWeight: 800, cursor: 'pointer' }}>פתח במפה ושמור</button>
+                  <button type="button" onClick={() => openOnMap(edits, true)}
+                    style={{ background: '#faf5ff', color: '#7c3aed', border: '2px solid #7c3aed', borderRadius: 12, padding: '12px 16px', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>פרסם לכולם</button>
+                  <button type="button" onClick={() => { setPlan(null); setDebug(null); setEdited(null); setQuery(''); }}
+                    style={{ background: '#fff', color: C.ink, border: `1px solid ${C.line}`, borderRadius: 12, padding: '12px 16px', fontSize: 14, cursor: 'pointer' }}>תכנון חדש</button>
                 </div>
               )}
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginTop: 12, fontSize: 13, color: C.muted }}>
-                <span>{plan.stops.length} עצירות</span>
-                <span>{plan.totalDriveMinutes} דק׳ נסיעה</span>
-                <span>{plan.totalDistanceKm} ק״מ</span>
-              </div>
-            </div>
-
-            {(plan.conditionsNote || !plan.forecastAvailable || plan.rejected.length > 0 || plan.dropped.length > 0) && (
-              <div style={{ ...card, background: C.warnSoft, color: C.warn, fontSize: 14, display: 'grid', gap: 6 }}>
-                {plan.conditionsNote && <div>{plan.conditionsNote}</div>}
-                {!plan.forecastAvailable && <div>אין עדיין תחזית לתאריך הזה. כדאי לבדוק שוב קרוב ליום הטיול.</div>}
-                {plan.rejected.map((r) => (
-                  <div key={`r${r.id}`}>{r.name} לא נכלל: {r.codes.map((c) => CONDITION_LABEL[c] ?? c).join(', ')}</div>
-                ))}
-                {plan.dropped.map((d) => (
-                  <div key={`d${d.id}`}>{d.name} לא נכנס ליום: {DROP_LABEL[d.reason] ?? d.reason}</div>
-                ))}
-              </div>
-            )}
-
-            <RouteMap
-              height={300}
-              activeId={activeStop}
-              onSelect={(id) => setActiveStop(Number(id))}
-              stops={plan.stops.map((s) => ({ id: s.id, name: s.name, lat: s.lat, lng: s.lng, image: s.image, time: s.arrival }))}
-            />
-
-            <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 10 }}>
-              {plan.stops.map((s, i) => (
-                <li key={s.id} onClick={() => setActiveStop(s.id)} style={{ ...card, display: 'grid', gap: 6, cursor: 'pointer', outline: activeStop === s.id ? `2px solid ${C.accent}` : 'none' }}>
-                  {i > 0 && s.driveMinutesFromPrev > 0 && (
-                    <div style={{ fontSize: 12, color: C.muted }}><Glyph e="🚗" /> {s.driveMinutesFromPrev} דק׳ נסיעה ({s.distanceFromPrevKm} ק״מ){s.waitMinutes > 0 ? ` · המתנה ${s.waitMinutes} דק׳ לשקיעה` : ''}</div>
-                  )}
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
-                    <bdi dir="ltr" style={{ unicodeBidi: 'isolate', fontVariantNumeric: 'tabular-nums', fontWeight: 800, color: C.accent, fontSize: 15, minWidth: 92 }}>{s.arrival}–{s.departure}</bdi>
-                    <button type="button" onClick={() => navigate(`/POIDetail?id=${s.id}`)}
-                      style={{ background: 'none', border: 'none', padding: 0, fontSize: 16, fontWeight: 800, color: C.ink, cursor: 'pointer', textAlign: 'right' }}>{s.name}</button>
-                  </div>
-                  <div style={{ fontSize: 12, color: C.muted, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                    <span>{s.category}</span>
-                    {s.region && <span>· {s.region}</span>}
-                    <span>· {SLOT_LABEL[s.slot]}</span>
-                    {s.difficulty === 'מאתגר' && <span>· מאתגר</span>}
-                    {s.hasWater && s.category !== 'מים' && <span>· מים</span>}
-                    {s.hasShade && <span>· צל</span>}
-                    {s.accessible && <span>· נגיש</span>}
-                  </div>
-                  {s.reason && <div style={{ fontSize: 13, color: '#065f46', background: C.accentSoft, borderRadius: 10, padding: '6px 10px', lineHeight: 1.5 }}><Glyph e="🧭" /> {s.reason}</div>}
-                  {s.tip && <div style={{ fontSize: 14, color: '#334155', lineHeight: 1.6 }}><Glyph e="💡" /> {s.tip}</div>}
-                  {s.conditions.length > 0 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      {s.conditions.map((c) => (
-                        <span key={c} style={{ background: C.warnSoft, color: C.warn, borderRadius: 999, padding: '2px 8px', fontSize: 11, fontWeight: 700 }}>{CONDITION_LABEL[c] ?? c}</span>
-                      ))}
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ol>
-
-            <div style={{ ...card, fontSize: 13, color: C.muted, lineHeight: 1.6 }}>{plan.safetyFooter}</div>
-
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              <button type="button" onClick={() => openOnMap()}
-                style={{ flex: 1, background: C.accent, color: '#fff', border: 'none', borderRadius: 12, padding: '12px 16px', fontSize: 15, fontWeight: 800, cursor: 'pointer' }}>פתח במפה ושמור</button>
-              <button type="button" onClick={() => openOnMap(true)}
-                style={{ background: '#faf5ff', color: '#7c3aed', border: '2px solid #7c3aed', borderRadius: 12, padding: '12px 16px', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>פרסם לכולם</button>
-              <button type="button" onClick={() => { setPlan(null); setDebug(null); setQuery(''); }}
-                style={{ background: '#fff', color: C.ink, border: `1px solid ${C.line}`, borderRadius: 12, padding: '12px 16px', fontSize: 14, cursor: 'pointer' }}>תכנון חדש</button>
-            </div>
+            </AgentPlanView>
 
             {debug && (
               <details style={{ ...card, fontSize: 12, color: C.muted }}>
@@ -288,3 +209,4 @@ export default function AgentPlanner() {
     </div>
   );
 }
+

@@ -7,7 +7,7 @@ import { useState } from 'react';
 import RouteMap from './RouteMap';
 import TimeField from './TimeField';
 import { googleMapsRouteUrl, type Schedule } from '../utils/routeSchedule';
-import { Car, Compass, Lightbulb, MapPin, Pencil, X } from 'lucide-react';
+import { Car, ChevronLeft, Compass, Lightbulb, MapPin, Pencil, X } from 'lucide-react';
 
 export const TRIP_TYPES = [['יחיד', 'יחיד'], ['זוג', 'זוג'], ['משפחה', 'משפחה'], ['חברים', 'חברים']] as const;
 export const TRIP_STYLES = ['טבע', 'היסטוריה', 'מים', 'נוף', 'מסלולים', 'חופים', 'גיאולוגיה', 'יין ואוכל'] as const;
@@ -33,7 +33,7 @@ function Chip({ active, color = C.accent, onClick, children }: Readonly<{ active
 
 export default function RouteReview({
   schedule, start, overview, why, warnings, safetyFooter, distanceKm,
-  routeName, onRouteName, details, onDetails, onRemove, onEdit,
+  routeName, onRouteName, details, onDetails, onRemove, onEdit, onOpenPlace,
   saving, onSave, onPublish, startTimeEdit,
 }: Readonly<{
   schedule: Schedule;
@@ -53,6 +53,8 @@ export default function RouteReview({
   /** Only for hand-built routes: agent-planned times would no longer hold. */
   onRemove?: (poiId: string) => void;
   onEdit?: () => void;
+  /** Opens a stop's place page (coming back returns to this route). */
+  onOpenPlace?: (poiId: string) => void;
   saving: boolean;
   onSave: () => void;
   onPublish: () => void;
@@ -165,6 +167,12 @@ export default function RouteReview({
                     </div>
                     {s.reason && <div style={{ marginTop: 6, fontSize: 12.5, color: C.deep, background: C.soft, borderRadius: 10, padding: '5px 9px', lineHeight: 1.5, display: 'flex', gap: 6 }}><Compass size={14} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" /><span>{s.reason}</span></div>}
                     {s.tip && <div style={{ marginTop: 5, fontSize: 12.5, color: '#92400e', background: '#fffbeb', borderRadius: 10, padding: '5px 9px', lineHeight: 1.5, display: 'flex', gap: 6 }}><Lightbulb size={14} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" /><span>{s.tip}</span></div>}
+                    {onOpenPlace && (
+                      <button type="button" aria-label={`פרטים על ${s.poi.name}`} onClick={e => { e.stopPropagation(); onOpenPlace(s.poi.id); }}
+                        style={{ marginTop: 6, display: 'inline-flex', alignItems: 'center', gap: 2, background: 'none', border: 'none', padding: 0, color: C.accent, fontSize: 12, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
+                        פרטים על המקום <ChevronLeft size={14} aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
                   {onRemove && (
                     <button type="button" aria-label={`הסר את ${s.poi.name}`} onClick={e => { e.stopPropagation(); onRemove(s.poi.id); }}

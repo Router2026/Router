@@ -94,7 +94,7 @@ Copy `backend/.env.example` to `backend/.env` and fill in the values:
 | `GROQ_API_KEY` | Groq API key for the AI route planner (optional: without it a deterministic planner is used) |
 | `GROQ_MODEL` | Groq model (default: `llama-3.3-70b-versatile`) |
 | `GROQ_RESPONSE_MODE` | `auto` (default), `json_object`, `json_schema` or `json_schema_strict` |
-| `AI_ROUTE_HOURLY_LIMIT` | Max AI routes per user per hour (default: `10`) |
+| `AI_ROUTE_DAILY_LIMIT` | Max AI plans per user per Israel day, form and free text together (default: `3`) |
 | `ANTHROPIC_API_KEY` | Used by Trip Bucket "smart build" |
 | `SUPABASE_URL` | From Supabase → Project Settings → API |
 | `SUPABASE_KEY` | Supabase anon/public key |

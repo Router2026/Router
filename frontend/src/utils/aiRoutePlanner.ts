@@ -30,6 +30,9 @@ export function describeRouteError(err: unknown): RouteErrorInfo {
     if (err.status === 401) {
       return { kind: 'auth', message: 'פג תוקף ההתחברות. יש להתחבר מחדש כדי לתכנן מסלול', canRetry: false };
     }
+    if (err.code === 'DAILY_QUOTA') {
+      return { kind: 'rate_limit', message: err.message || 'ניצלת את התכנונים של היום. אפשר לתכנן שוב מחר', canRetry: false };
+    }
     if (err.status === 429) {
       const wait = err.retryAfterSec ? ` בעוד ${minutesText(err.retryAfterSec)}` : ' מאוחר יותר';
       return { kind: 'rate_limit', message: `הגעת למכסת המסלולים לשעה. אפשר לנסות שוב${wait}`, canRetry: false };

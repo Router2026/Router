@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 
 vi.mock("@/lib/auth/tokens", () => ({ getUserFromRequest: vi.fn() }));
 vi.mock("@/lib/db/raw-client", () => ({ rawDb: { query: vi.fn() } }));
-vi.mock("@/lib/ai-route/rate-limit", () => ({ consumeRouteQuota: vi.fn() }));
+vi.mock("@/lib/ai-route/rate-limit", () => ({ consumeRouteQuota: vi.fn(), refundRouteQuota: vi.fn() }));
 vi.mock("@/lib/ai-route/daily-budget", () => ({ consumeDailyAiBudget: vi.fn() }));
 // The planner switch: the backup planner by default in these tests; the agent tests below opt in.
 vi.mock("@/lib/trip-agents/wizard-planner", () => ({
@@ -24,7 +24,7 @@ vi.mock("@/lib/trip-agents/fallback-weather", async (orig) => ({
 import { POST } from "./route";
 import { getUserFromRequest } from "@/lib/auth/tokens";
 import { rawDb } from "@/lib/db/raw-client";
-import { consumeRouteQuota } from "@/lib/ai-route/rate-limit";
+import { consumeRouteQuota, refundRouteQuota } from "@/lib/ai-route/rate-limit";
 import { consumeDailyAiBudget } from "@/lib/ai-route/daily-budget";
 import { planRoute, NoCandidatesError, type PlannedRoute } from "@/lib/ai-route/generate";
 import { makeCandidate } from "@/lib/ai-route/test-fixtures";
@@ -115,13 +115,22 @@ describe("POST /api/ai/generate-route", () => {
     expect(res.status).toBe(429);
     expect(Number(res.headers.get("Retry-After"))).toBeGreaterThan(0);
     expect(mockPlan).not.toHaveBeenCalled();
+    expect(refundRouteQuota).not.toHaveBeenCalled();
+  });
+
+  it("does not count admins against the daily quota", async () => {
+    mockUser.mockResolvedValue({ id: 1, email: "admin@x.y", is_admin: true });
+    mockPlan.mockRejectedValue(new NoCandidatesError());
+    await POST(request(validBody));
+    expect(mockQuota).not.toHaveBeenCalled();
+    expect(refundRouteQuota).not.toHaveBeenCalled();
   });
 
   it("returns 404 when the region has no locations", async () => {
     mockPlan.mockRejectedValue(new NoCandidatesError());
     const res = await POST(request(validBody));
     expect(res.status).toBe(404);
-    expect((await res.json()).error.code).toBe("NO_LOCATIONS");
+    expect((await res.json()).error.code).toBe("NO_LOCATIONS");    expect(refundRouteQuota).toHaveBeenCalledWith(5);
   });
 
   it("hides internal error details from the client", async () => {

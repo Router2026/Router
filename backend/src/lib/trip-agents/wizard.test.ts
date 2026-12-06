@@ -105,12 +105,15 @@ describe('agentsToApiRoute', () => {
   it('keeps the route planner response shape, with agent-5 tips as smart_insight', async () => {
     const plan = await runPlannerAgent({ intent: { start_time: '09:00', max_stops: 3 }, places: [poi(1), poi(2)].map(ok), sunset: '16:40' }, flat())
     const conditions = { date: '2026-11-26', forecastAvailable: true, sunrise: null, sunset: null, rejected: [] }
-    const r = agentsToApiRoute({ plan, conditions, summary: { title: 'יום', overview: 'תכננתי לך יום', whyThisRoute: '', tips: { 1: 'טיפ' }, conditionsNote: null, safetyFooter: 'f' } } as any, REQ, { id: 3, name: 'גולן' })
+    const r = agentsToApiRoute({ plan, conditions, summary: { title: 'יום', overview: 'תכננתי לך יום', whyThisRoute: '', tips: { 1: 'טיפ' }, conditionsNote: null, safetyFooter: 'f' }, intent: { date: '2026-11-26' } } as any, REQ, { id: 3, name: 'גולן' })
     expect(r.conditions).toEqual({ date: '2026-11-26', forecast_available: true, note: null, warnings: [], safety: 'f' })
     expect(r).toMatchObject({ name: 'יום', description: 'תכננתי לך יום', region_id: 3, source: 'ai', start_time: '09:00', group_type: 'family' })
     expect(r.stops[0]).toMatchObject({ order_index: 0, main_image: 'img.jpg' })
     expect(r.stops.find((s) => s.location_id === 1)!.smart_insight).toBe('טיפ')
     expect(r.stops.find((s) => s.location_id === 2)!.smart_insight).toBe('')
+    // The full plan too, for the form's result page (swap, add anyway, tweaks).
+    expect(r.plan).toMatchObject({ title: 'יום', date: '2026-11-26', safetyFooter: 'f', alternatives: [] })
+    expect(r.plan!.stops.map((s) => s.id)).toEqual(r.stops.map((s) => s.location_id))
   })
 })
 
