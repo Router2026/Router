@@ -821,6 +821,11 @@ export const api = {
       return (await apiFetch<{ data: any[] }>(`/locations?${qs}`)).data.map(mapLocation);
     },
     get: async (id: string): Promise<POI> => mapLocation((await apiFetch<{ data: any }>(`/locations/${id}`)).data),
+    /** Full place plus the DB fields the admin editor shows (source, dates). */
+    getForEdit: async (id: string): Promise<POI & { source?: string; source_id?: string; created_at?: string; updated_at?: string }> => {
+      const r = (await apiFetch<{ data: any }>(`/locations/${id}`)).data;
+      return { ...mapLocation(r), source: r.source, source_id: r.source_id, created_at: r.created_at, updated_at: r.updated_at };
+    },
     update: async (id: string | number, data: Partial<POI> & { images?: string[] }): Promise<POI> =>
       mapLocation((await apiFetch<{ data: any }>(`/locations/${id}`, {
         method: 'PATCH', body: JSON.stringify(data),

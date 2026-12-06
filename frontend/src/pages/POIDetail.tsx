@@ -797,7 +797,14 @@ export default function POIDetail() {
             queryClient.setQueryData<POIDetailData>(poiDetailKeys.detail(poiId), old =>
               old ? { ...old, poi: updated } : old
             );
+            // Re-read the page (community media too) and refresh cards and the map.
+            queryClient.invalidateQueries({ queryKey: poiDetailKeys.detail(poiId) });
+            queryClient.invalidateQueries({ queryKey: ['locations'] });
             setShowAdminEdit(false);
+          }}
+          onMediaChanged={() => {
+            queryClient.invalidateQueries({ queryKey: poiDetailKeys.detail(poiId) });
+            queryClient.invalidateQueries({ queryKey: ['locations'] });
           }}
           onDeleted={() => { navigate(-1); }} />
       )}

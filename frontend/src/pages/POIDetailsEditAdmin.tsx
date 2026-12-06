@@ -14,8 +14,11 @@
  * Read-only display: id, created_at, updated_at
  */
 
-import { useState, useRef } from 'react';
-import { BASE_URL, api, type POI, type Region } from '../api';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { BASE_URL, api, type LocationMedia, type POI, type Region } from '../api';
+import AdminPlaceGallery from '../components/AdminPlaceGallery';
+import Spinner from '../components/Spinner';
 import { CATEGORIES } from '../utils/constants';
 import RouterLogo from '../assets/logo.jpeg';
 import { MapContainer, Marker, useMapEvents } from 'react-leaflet';
@@ -178,9 +181,44 @@ export interface POIDetailsEditAdminProps {
     onClose: () => void;
     onSaved: (updated: POI) => void;
     onDeleted: (id: string) => void;
+    /** Community media was deleted from the editor (already saved on the server). */
+    onMediaChanged?: () => void;
 }
 
-export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, onDeleted }: POIDetailsEditAdminProps) {
+/**
+ * The admin editor always edits the full place, read fresh: the places list sends rows without
+ * the gallery or the description, and saving those used to wipe both. Community media is read
+ * with it, so every photo the place page shows can be managed here.
+ */
+export default function POIDetailsEditAdmin(props: POIDetailsEditAdminProps) {
+    const id = String(props.poi.id);
+    const place = useQuery({ queryKey: ['admin-place-edit', id], queryFn: () => api.locations.getForEdit(id), staleTime: 0, gcTime: 0 });
+    const media = useQuery({ queryKey: ['admin-place-media', id], queryFn: () => api.locations.getMedia(id), staleTime: 0, gcTime: 0 });
+
+    if (place.data && media.data) return <EditForm {...props} poi={place.data} initialMedia={media.data} />;
+
+    const failed = place.isError || media.isError;
+    return (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 9100, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <button type="button" aria-label="סגור" onClick={props.onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.65)', border: 'none', cursor: 'pointer', padding: 0 }} />
+            <div role="status" style={{ position: 'relative', background: '#fff', borderRadius: 16, padding: '22px 26px', direction: 'rtl', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', gap: 10, fontWeight: 700, color: '#1a2e2a' }}>
+                {failed
+                    ? <>לא הצלחנו לטעון את המקום. <button type="button" onClick={() => { place.refetch(); media.refetch(); }} style={{ border: 'none', background: '#0d9e6e', color: '#fff', borderRadius: 10, padding: '8px 14px', fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>נסו שוב</button></>
+                    : <><Spinner size={16} /> טוען את המקום…</>}
+            </div>
+        </div>
+    );
+}
+
+/** Place photos the editor manages: the main image belongs in the list unless it is a community photo. */
+function initialImages(main: string | undefined, images: string[] | undefined, media: LocationMedia[]): string[] {
+    const list = [...new Set((images ?? []).filter(Boolean))];
+    if (main && !list.includes(main) && !media.some(m => m.media_url === main)) list.unshift(main);
+    return list;
+}
+
+function EditForm({ poi, regions, onClose, onSaved, onDeleted, onMediaChanged, initialMedia }: POIDetailsEditAdminProps & { initialMedia: LocationMedia[] }) {
+    const [media, setMedia] = useState(initialMedia);
     const [edit, setEdit] = useState<EditState>({
         name: poi.name,
         description: poi.description || '',
@@ -193,7 +231,7 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
         is_featured: poi.is_featured ?? false,
         photo_credit: poi.photo_credit ?? '',
         main_image: poi.main_image ?? '',
-        images: [...(poi.images ?? [])],
+        images: initialImages(poi.main_image, poi.images, initialMedia),
         region_id: String(poi.region_id ?? ''),
         average_rating: String(poi.average_rating ?? 4),
         latitude: String(poi.latitude ?? ''),
@@ -208,11 +246,7 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [saveError, setSaveError] = useState('');
     const [saveSuccess, setSaveSuccess] = useState(false);
-    const [newImageUrl, setNewImageUrl] = useState('');
     const [activeSection, setActiveSection] = useState('basic');
-    const [mainImageUploading, setMainImageUploading] = useState(false);
-    const [mainImageUploadError, setMainImageUploadError] = useState('');
-    const mainImageFileRef = useRef<HTMLInputElement>(null);
     const [mapsLink, setMapsLink] = useState('');
     const [geoQuery, setGeoQuery] = useState('');
     const [geoResults, setGeoResults] = useState<{ display_name: string; lat: string; lon: string }[]>([]);
@@ -297,55 +331,6 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
             setDeleting(false);
             setConfirmDelete(false);
         }
-    };
-
-    const handleMainImageFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        if (!file.type.startsWith('image/')) {
-            setMainImageUploadError('יש לבחור קובץ תמונה (JPEG, PNG, WEBP)');
-            return;
-        }
-        if (file.size > 8 * 1024 * 1024) {
-            setMainImageUploadError('התמונה גדולה מדי — מקסימום 8MB');
-            return;
-        }
-        setMainImageUploading(true);
-        setMainImageUploadError('');
-        try {
-            // BUG FIX 1: Number(poi.id) produces NaN when poi.id is a UUID string.
-            // Pass poi.id directly — the API and uploadMedia both accept string | number.
-            //
-            // BUG FIX 2: Mobile images are large. fileToBase64 can take 1-3 seconds on
-            // low-end devices. Add an AbortController timeout so a slow network gives a
-            // clear timeout error rather than a generic "Failed to fetch".
-            const result = await api.locations.uploadMedia(poi.id, file);
-            set('main_image', result.media.media_url);
-        } catch (err: unknown) {
-            // Surface the real error message so we can distinguish "413 too large"
-            // from "network error" from "auth error" in the UI.
-            const msg = err instanceof Error ? err.message : 'שגיאה בהעלאת התמונה';
-            setMainImageUploadError(
-                msg.includes('413') || msg.toLowerCase().includes('large')
-                    ? 'הקובץ גדול מדי — דחסו את התמונה או בחרו קובץ קטן יותר'
-                    : msg
-            );
-        } finally {
-            setMainImageUploading(false);
-            if (mainImageFileRef.current) mainImageFileRef.current.value = '';
-        }
-    };
-
-    const addImage = () => {
-        const url = newImageUrl.trim();
-        if (!url || edit.images.includes(url)) return;
-        set('images', [...edit.images, url]);
-        setNewImageUrl('');
-    };
-
-    const removeImage = (url: string) => {
-        set('images', edit.images.filter(i => i !== url));
-        if (edit.main_image === url) set('main_image', edit.images.find(i => i !== url) ?? '');
     };
 
     const handleMapsLinkChange = (val: string) => {
@@ -620,89 +605,23 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
                     {/* IMAGES */}
                     {activeSection === 'images' && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                            <div>
-                                <FieldLabel>תמונה ראשית</FieldLabel>
-                                <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-                                    <div style={{ width: 72, height: 72, borderRadius: 12, overflow: 'hidden', border: '2px solid #0d9e6e', flexShrink: 0 }}>
-                                        <img src={edit.main_image || RouterLogo} alt=""
-                                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                                            onError={e => { (e.target as HTMLImageElement).src = RouterLogo; }} />
-                                    </div>
-                                    <div style={{ flex: 1 }}>
-                                        {/* URL input */}
-                                        <input value={edit.main_image} onChange={e => set('main_image', e.target.value)}
-                                            placeholder="https://... (URL תמונה)"
-                                            style={{ width: '100%', border: '2px solid #e2e8f0', borderRadius: 10, padding: '10px 12px', fontSize: 13, fontFamily: 'Heebo, sans-serif', outline: 'none', boxSizing: 'border-box' }}
-                                            onFocus={e => e.target.style.borderColor = '#0d9e6e'}
-                                            onBlur={e => e.target.style.borderColor = '#e2e8f0'} />
-                                        {/* File upload button */}
-                                        <input
-                                            type="file"
-                                            ref={mainImageFileRef}
-                                            accept="image/*"
-                                            style={{ display: 'none' }}
-                                            onChange={handleMainImageFileUpload}
-                                        />
-                                        <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
-                                            <button
-                                                onClick={() => mainImageFileRef.current?.click()}
-                                                disabled={mainImageUploading}
-                                                style={{ padding: '6px 12px', border: '1.5px solid #0d9e6e', borderRadius: 8, background: '#f0fdf8', color: '#0d9e6e', fontSize: 12, fontWeight: 700, cursor: mainImageUploading ? 'wait' : 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', gap: 5 }}
-                                            >
-                                                {mainImageUploading ? 'מעלה...' : 'העלה קובץ'}
-                                            </button>
-                                            {edit.main_image && (
-                                                <button onClick={() => set('main_image', '')}
-                                                    style={{ padding: '6px 10px', border: '1px solid #fecaca', borderRadius: 8, background: 'transparent', color: '#ef4444', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
-                                                    מחק
-                                                </button>
-                                            )}
-                                        </div>
-                                        {mainImageUploadError && (
-                                            <div style={{ marginTop: 4, fontSize: 12, color: '#ef4444', fontWeight: 600 }}><Glyph e="⚠️" /> {mainImageUploadError}</div>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                            <InputField label="קרדיט לצלם (photo_credit)" value={edit.photo_credit} onChange={v => set('photo_credit', v)} placeholder="שם הצלם..." />
-                            <div>
-                                <FieldLabel>גלריית תמונות ({edit.images.length})</FieldLabel>
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                    {edit.images.length === 0 && (
-                                        <div style={{ color: '#94a3b8', fontSize: 13, textAlign: 'center', padding: '12px 0' }}>אין תמונות בגלריה</div>
-                                    )}
-                                    {edit.images.map(url => (
-                                        <div key={url} style={{ display: 'flex', alignItems: 'center', gap: 10, background: '#fff', borderRadius: 12, padding: '8px 12px', border: url === edit.main_image ? '2px solid #0d9e6e' : '1px solid #e2e8f0' }}>
-                                            <div style={{ width: 52, height: 52, borderRadius: 10, overflow: 'hidden', flexShrink: 0 }}>
-                                                <img src={url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                                                    onError={e => { (e.target as HTMLImageElement).src = RouterLogo; }} />
-                                            </div>
-                                            <div style={{ flex: 1, minWidth: 0 }}>
-                                                <div style={{ fontSize: 11, color: '#64748b', wordBreak: 'break-all' }}>{url.length > 55 ? url.slice(0, 55) + '…' : url}</div>
-                                                {url === edit.main_image && <div style={{ fontSize: 10, color: '#0d9e6e', fontWeight: 800, marginTop: 2 }}>✓ תמונה ראשית</div>}
-                                            </div>
-                                            <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-                                                {url !== edit.main_image && (
-                                                    <button onClick={() => set('main_image', url)}
-                                                        style={{ padding: '4px 8px', border: '1px solid #bbf7d0', borderRadius: 8, background: 'transparent', color: '#0d9e6e', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>ראשית</button>
-                                                )}
-                                                <button onClick={() => removeImage(url)}
-                                                    style={{ padding: '4px 8px', border: '1px solid #fecaca', borderRadius: 8, background: 'transparent', color: '#ef4444', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}><Glyph e="🗑" /></button>
-                                            </div>
-                                        </div>
-                                    ))}
-                                    <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
-                                        <input value={newImageUrl} onChange={e => setNewImageUrl(e.target.value)}
-                                            onKeyDown={e => e.key === 'Enter' && addImage()}
-                                            placeholder="הוסף URL תמונה..."
-                                            style={{ flex: 1, border: '2px dashed #cbd5e1', borderRadius: 10, padding: '10px 12px', fontSize: 13, fontFamily: 'Heebo, sans-serif', outline: 'none', background: '#f8fafc' }}
-                                            onFocus={e => e.target.style.borderColor = '#0d9e6e'}
-                                            onBlur={e => e.target.style.borderColor = '#cbd5e1'} />
-                                        <button onClick={addImage}
-                                            style={{ padding: '10px 14px', background: '#0d9e6e', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 13 }}>+ הוסף</button>
-                                    </div>
-                                </div>
-                            </div>
+                            <AdminPlaceGallery
+                                locationId={poi.id}
+                                mainImage={edit.main_image}
+                                images={edit.images}
+                                media={media}
+                                onChange={next => setEdit(prev => ({ ...prev, ...next }))}
+                                onMediaDeleted={item => {
+                                    setMedia(prev => prev.filter(m => m.id !== item.id));
+                                    // The server also took it off the place; mirror that in the form.
+                                    setEdit(prev => ({
+                                        ...prev,
+                                        images: prev.images.filter(u => u !== item.media_url),
+                                        main_image: prev.main_image === item.media_url ? (prev.images.find(u => u !== item.media_url) ?? '') : prev.main_image,
+                                    }));
+                                    onMediaChanged?.();
+                                }} />
+                            <InputField label="קרדיט לצלם של תמונות המקום (photo_credit)" value={edit.photo_credit} onChange={v => set('photo_credit', v)} placeholder="שם הצלם..." />
                         </div>
                     )}
 
@@ -716,7 +635,7 @@ export default function POIDetailsEditAdmin({ poi, regions, onClose, onSaved, on
                                     { label: 'אזור', val: poi.region || '—' },
                                     { label: 'נוצר', val: (poi as AdminPOI).created_at ? new Date((poi as AdminPOI).created_at as string).toLocaleDateString('he-IL') : '—' },
                                     { label: 'עודכן', val: (poi as AdminPOI).updated_at ? new Date((poi as AdminPOI).updated_at as string).toLocaleDateString('he-IL') : '—' },
-                                    { label: 'מספר תמונות', val: `${edit.images.length}` },
+                                    { label: 'מספר תמונות', val: `${edit.images.length} של המקום · ${media.length} מהקהילה` },
                                     { label: 'קואורדינטות', val: `${edit.latitude}, ${edit.longitude}` },
                                 ].map(row => (
                                     <div key={row.label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid #f1f5f9' }}>
