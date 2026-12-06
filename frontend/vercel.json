@@ -164,6 +164,10 @@
       "destination": "/index.html"
     },
     {
+      "source": "/Admin/places/import",
+      "destination": "/index.html"
+    },
+    {
       "source": "/AgentPlanner",
       "destination": "/index.html"
     },

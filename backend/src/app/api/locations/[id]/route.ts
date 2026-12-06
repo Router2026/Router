@@ -5,7 +5,8 @@
 // PATCH /locations/:id — admin only
 // DELETE /locations/:id — admin only
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
+import { embedPlaces } from "@/lib/embeddings/embed-places";
 import { getLocationById, updateLocation, deleteLocation } from "@/lib/locations/location-service";
 import { getUserFromRequest } from "@/lib/auth/tokens";
 import { successResponse, errorResponse } from "@/lib/api/response";
@@ -89,6 +90,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
 
     const body = await req.json();
     const updated = await updateLocation(locationId, body);
+    after(() => embedPlaces([locationId])); // keep Explore's semantic search current
     return NextResponse.json(successResponse(updated));
   } catch (err: any) {
     console.error("[PATCH /api/locations/[id]]", err);

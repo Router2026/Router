@@ -104,4 +104,15 @@ describe('syncLocationEmbeddings', () => {
     const result = await syncLocationEmbeddings(db, provider())
     expect(result).toMatchObject({ total: 2, stale: 1, embedded: 1 })
   })
+
+  it('with ids, reads only those locations', async () => {
+    const { db, writes } = fakeDb([row(7), row(9)])
+    const result = await syncLocationEmbeddings(db, provider(), { ids: [7, 9] })
+
+    const [sql, params] = vi.mocked(db.query).mock.calls[0]
+    expect(sql).toContain('WHERE l.id = ANY($1::int[])')
+    expect(params).toEqual([[7, 9]])
+    expect(result).toMatchObject({ total: 2, embedded: 2 })
+    expect(writes).toHaveLength(1)
+  })
 })

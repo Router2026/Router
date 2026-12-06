@@ -76,7 +76,7 @@ async function fetchAllLocations(): Promise<POI[]> {
               longitude: Number.parseFloat(row.longitude as string),
               images: Array.isArray(row.images) ? row.images : parseImages(row.images),
               main_image: (row.main_image as string) || '',
-              difficulty: (row.difficulty as string) || 'בינוני',
+              difficulty: (row.difficulty as string) || '',
               duration_minutes: row.duration_minutes as number,
               has_water: row.has_water as boolean,
               has_shade: row.has_shade as boolean,
@@ -99,6 +99,10 @@ async function fetchAllLocations(): Promise<POI[]> {
 
 // ── constants ────────────────────────────────────────────────────────────────
 
+const DIFFICULTIES = ['קל - משפחות', 'קל', 'בינוני', 'מאתגר', 'קשה', 'אקסטרים'];
+/** Filter value for places with no difficulty. */
+const NO_DIFFICULTY = '__none__';
+
 const DIFF_COLOR: Record<string, string> = {
     'קל - משפחות': '#16a34a', 'קל': '#16a34a',
     'בינוני': '#d97706', 'מאתגר': '#dc2626', 'קשה': '#dc2626', 'אקסטרים': '#7c3aed',
@@ -106,14 +110,22 @@ const DIFF_COLOR: Record<string, string> = {
 
 // ── Place Card ────────────────────────────────────────────────────────────────
 
-function PlaceCard({ poi, onEdit }: Readonly<{ poi: POI; onEdit: (poi: POI) => void }>) {
+interface PlaceCardProps {
+    poi: POI;
+    onClick: (poi: POI) => void;
+    /** Multi-select mode: a click selects instead of opening the editor. */
+    selectMode?: boolean;
+    selected?: boolean;
+}
+
+function PlaceCard({ poi, onClick, selectMode = false, selected = false }: Readonly<PlaceCardProps>) {
     const diff = DIFF_COLOR[poi.difficulty] || '#64748b';
     return (
-        <button type="button" onClick={() => onEdit(poi)} style={{
+        <button type="button" onClick={() => onClick(poi)} aria-pressed={selectMode ? selected : undefined} style={{
             background: '#fff', borderRadius: 16, overflow: 'hidden',
             boxShadow: '0 2px 16px rgba(0,0,0,0.07)', cursor: 'pointer',
             transition: 'transform 0.15s, box-shadow 0.15s',
-            border: `1px solid ${poi.is_featured ? '#bbf7d0' : 'transparent'}`,
+            border: selected ? '3px solid #0d9e6e' : `1px solid ${poi.is_featured ? '#bbf7d0' : 'transparent'}`,
             padding: 0, width: '100%', textAlign: 'right', fontFamily: 'Heebo, sans-serif',
         }}
             onMouseEnter={e => {
@@ -130,8 +142,8 @@ function PlaceCard({ poi, onEdit }: Readonly<{ poi: POI; onEdit: (poi: POI) => v
                     style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
                 <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(0,0,0,0.4) 0%, transparent 50%)' }} />
 
-                <span style={{ position: 'absolute', bottom: 10, right: 10, background: '#fff', color: diff, borderRadius: 8, padding: '3px 10px', fontSize: 11, fontWeight: 800, boxShadow: '0 2px 8px rgba(0,0,0,0.12)' }}>
-                    {poi.difficulty}
+                <span style={{ position: 'absolute', bottom: 10, right: 10, background: '#fff', color: poi.difficulty ? diff : '#94a3b8', borderRadius: 8, padding: '3px 10px', fontSize: 11, fontWeight: 800, boxShadow: '0 2px 8px rgba(0,0,0,0.12)' }}>
+                    {poi.difficulty || 'קושי לא צוין'}
                 </span>
 
                 {poi.is_featured && (
@@ -140,12 +152,14 @@ function PlaceCard({ poi, onEdit }: Readonly<{ poi: POI; onEdit: (poi: POI) => v
                     </span>
                 )}
 
-                {/* Edit icon */}
-                <div style={{ position: 'absolute', top: 10, right: 10, width: 32, height: 32, borderRadius: '50%', background: 'rgba(255,255,255,0.9)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0d9e6e" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                {/* Edit icon, or the selection mark in multi-select mode */}
+                <div style={{ position: 'absolute', top: 10, right: 10, width: 32, height: 32, borderRadius: '50%', background: selected ? '#0d9e6e' : 'rgba(255,255,255,0.9)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    {selectMode ? (
+                        selected && <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
+                    ) : <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0d9e6e" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
                         <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                    </svg>
+                    </svg>}
                 </div>
 
                 {poi.photo_credit && (
@@ -194,6 +208,11 @@ export default function AdminPlaces() {
     const [filterRegion, setFilterRegion] = useState('');
     const [filterCategory, setFilterCategory] = useState('');
     const [filterFeatured, setFilterFeatured] = useState(false);
+    const [filterDifficulty, setFilterDifficulty] = useState('');
+    const [selectMode, setSelectMode] = useState(false);
+    const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+    const [bulkSaving, setBulkSaving] = useState(false);
+    const [bulkError, setBulkError] = useState('');
     const [editing, setEditing] = useState<POI | null>(null);
     const [successToast, setSuccessToast] = useState('');
 
@@ -229,6 +248,38 @@ export default function AdminPlaces() {
         showToast(`"${name}" נמחק`);
     };
 
+    const toggleSelected = (poi: POI) => setSelectedIds(prev => {
+        const next = new Set(prev);
+        if (next.has(poi.id)) next.delete(poi.id); else next.add(poi.id);
+        return next;
+    });
+
+    const exitSelectMode = () => {
+        setSelectMode(false);
+        setSelectedIds(new Set());
+        setBulkError('');
+    };
+
+    /** One request for all selected places; '' = not rated. */
+    const applyDifficulty = async (difficulty: string) => {
+        if (!selectedIds.size || bulkSaving) return;
+        setBulkSaving(true);
+        setBulkError('');
+        try {
+            await adminFetch('/admin/locations/difficulty', {
+                method: 'PATCH',
+                body: JSON.stringify({ ids: [...selectedIds].map(Number), difficulty: difficulty || null }),
+            });
+            setPois(prev => prev.map(p => (selectedIds.has(p.id) ? { ...p, difficulty } : p)));
+            showToast(`✓ רמת הקושי של ${selectedIds.size} מקומות עודכנה ל"${difficulty || 'לא צוין'}"`);
+            setSelectedIds(new Set());
+        } catch (err) {
+            setBulkError(err instanceof Error ? err.message : 'העדכון נכשל');
+        } finally {
+            setBulkSaving(false);
+        }
+    };
+
     const uniqueCategories = [...new Set(pois.map(p => p.category))].sort((a, b) => a.localeCompare(b));
     const uniqueRegions = [...new Set(pois.map(p => p.region).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 
@@ -236,6 +287,7 @@ export default function AdminPlaces() {
         if (filterFeatured && !p.is_featured) return false;
         if (filterRegion && p.region !== filterRegion) return false;
         if (filterCategory && p.category !== filterCategory) return false;
+        if (filterDifficulty === NO_DIFFICULTY ? p.difficulty : filterDifficulty && p.difficulty !== filterDifficulty) return false;
         if (search) {
             const q = search.toLowerCase();
             return p.name.toLowerCase().includes(q)
@@ -270,6 +322,9 @@ export default function AdminPlaces() {
                         <button onClick={() => navigate('/admin')} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: 12, padding: '8px 14px', cursor: 'pointer', color: '#fff', fontSize: 13, fontWeight: 700, fontFamily: 'Heebo, sans-serif' }}>
                             ← פאנל ניהול
                         </button>
+                        <button onClick={() => navigate('/Admin/places/import')} style={{ background: '#0d9e6e', border: 'none', borderRadius: 12, padding: '8px 14px', cursor: 'pointer', color: '#fff', fontSize: 13, fontWeight: 700, fontFamily: 'Heebo, sans-serif' }}>
+                            ייבוא מקישורים
+                        </button>
                         <button onClick={() => navigate('/Admin/google')} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: 12, padding: '8px 14px', cursor: 'pointer', color: '#fff', fontSize: 13, fontWeight: 700, fontFamily: 'Heebo, sans-serif' }}>
                             סנכרון Google
                         </button>
@@ -300,7 +355,7 @@ export default function AdminPlaces() {
             </div>
 
             {/* Content */}
-            <div style={{ maxWidth: 1100, margin: '0 auto', padding: '0 16px', marginTop: -20, paddingBottom: 60 }}>
+            <div style={{ maxWidth: 1100, margin: '0 auto', padding: '0 16px', marginTop: -20, paddingBottom: selectMode ? 200 : 60 }}>
 
                 {/* Search + Filters */}
                 <div style={{ background: '#fff', borderRadius: 16, padding: '16px 18px', boxShadow: '0 4px 20px rgba(0,0,0,0.06)', marginBottom: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -328,14 +383,27 @@ export default function AdminPlaces() {
                             {uniqueCategories.map(c => <option key={c} value={c}>{c}</option>)}
                         </select>
 
+                        <select aria-label="סינון לפי רמת קושי" value={filterDifficulty} onChange={e => setFilterDifficulty(e.target.value)}
+                            style={{ border: '1.5px solid #e2e8f0', borderRadius: 10, padding: '8px 12px', fontSize: 13, fontFamily: 'Heebo, sans-serif', background: '#fff', color: filterDifficulty ? '#0d9e6e' : '#64748b', outline: 'none', fontWeight: filterDifficulty ? 700 : 400 }}>
+                            <option value="">כל רמות הקושי</option>
+                            <option value={NO_DIFFICULTY}>קושי לא צוין ({pois.filter(p => !p.difficulty).length})</option>
+                            {DIFFICULTIES.map(d => <option key={d} value={d}>{d}</option>)}
+                        </select>
+
                         <button onClick={() => setFilterFeatured(!filterFeatured)} style={{
                             padding: '8px 14px', border: '1.5px solid', borderColor: filterFeatured ? '#0d9e6e' : '#e2e8f0',
                             borderRadius: 10, background: filterFeatured ? '#f0fdf8' : '#fff',
                             color: filterFeatured ? '#0d9e6e' : '#64748b', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif',
                         }}>מומלצים בלבד</button>
 
-                        {(search || filterRegion || filterCategory || filterFeatured) && (
-                            <button onClick={() => { setSearch(''); setFilterRegion(''); setFilterCategory(''); setFilterFeatured(false); }}
+                        <button onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))} aria-pressed={selectMode} style={{
+                            padding: '8px 14px', border: '1.5px solid', borderColor: selectMode ? '#0d9e6e' : '#e2e8f0',
+                            borderRadius: 10, background: selectMode ? '#0d9e6e' : '#fff',
+                            color: selectMode ? '#fff' : '#64748b', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif',
+                        }}>{selectMode ? 'סיום בחירה' : 'בחירה מרובה'}</button>
+
+                        {(search || filterRegion || filterCategory || filterFeatured || filterDifficulty) && (
+                            <button onClick={() => { setSearch(''); setFilterRegion(''); setFilterCategory(''); setFilterFeatured(false); setFilterDifficulty(''); }}
                                 style={{ padding: '8px 12px', border: 'none', background: 'transparent', color: '#94a3b8', fontSize: 12, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
                                 ✕ נקה סינון
                             </button>
@@ -356,11 +424,40 @@ export default function AdminPlaces() {
                 ) : (
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 18 }}>
                         {filtered.map(poi => (
-                            <PlaceCard key={poi.id} poi={poi} onEdit={setEditing} />
+                            <PlaceCard key={poi.id} poi={poi} onClick={selectMode ? toggleSelected : setEditing}
+                                selectMode={selectMode} selected={selectedIds.has(poi.id)} />
                         ))}
                     </div>
                 )}
             </div>
+
+            {/* Bulk bar: set the difficulty of every selected place at once */}
+            {selectMode && (
+                <div role="region" aria-label="פעולות על המקומות שנבחרו" style={{
+                    // Above Layout's fixed bottom nav (72px + safe area), which also sits at zIndex 2000.
+                    position: 'fixed', bottom: 'calc(72px + var(--safe-bottom))', left: 0, right: 0, zIndex: 2000, background: '#0f172a', color: '#fff',
+                    padding: '12px 16px', boxShadow: '0 -6px 24px rgba(0,0,0,0.2)', direction: 'rtl', fontFamily: 'Heebo, sans-serif',
+                }}>
+                    <div style={{ maxWidth: 1100, margin: '0 auto', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                        <strong style={{ fontSize: 14 }}>נבחרו {selectedIds.size}</strong>
+                        <button type="button" onClick={() => setSelectedIds(new Set(filtered.map(p => p.id)))} style={{ background: 'rgba(255,255,255,0.12)', border: 'none', color: '#fff', borderRadius: 8, padding: '6px 10px', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+                            בחירת כל המוצגים ({filtered.length})
+                        </button>
+                        {selectedIds.size > 0 && (
+                            <button type="button" onClick={() => setSelectedIds(new Set())} style={{ background: 'transparent', border: 'none', color: 'rgba(255,255,255,0.7)', fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>ניקוי</button>
+                        )}
+                        <span style={{ marginRight: 'auto', fontSize: 12, color: 'rgba(255,255,255,0.7)' }}>קביעת רמת קושי:</span>
+                        {['', ...DIFFICULTIES].map(d => (
+                            <button key={d || 'none'} type="button" disabled={!selectedIds.size || bulkSaving} onClick={() => applyDifficulty(d)} style={{
+                                border: 'none', borderRadius: 14, padding: '6px 12px', fontSize: 12, fontWeight: 800, fontFamily: 'inherit',
+                                background: '#fff', color: d ? (DIFF_COLOR[d] || '#334155') : '#64748b',
+                                opacity: !selectedIds.size || bulkSaving ? 0.45 : 1, cursor: !selectedIds.size || bulkSaving ? 'not-allowed' : 'pointer',
+                            }}>{d || 'לא צוין'}</button>
+                        ))}
+                        {bulkError && <div role="alert" style={{ width: '100%', color: '#fca5a5', fontSize: 12 }}>{bulkError}</div>}
+                    </div>
+                </div>
+            )}
 
             {/* POIDetailsEditAdmin — inline dialog, opens when a card is clicked */}
             {editing && (

@@ -23,7 +23,8 @@
 //   • community_pois.user_id must match the resolved user.
 //   • Status must be 'approved' (pending/rejected use the existing PATCH /community-pois/:id).
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
+import { embedCommunityPlace } from "@/lib/embeddings/embed-places";
 import { rawDb } from "@/lib/db/raw-client";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { getCommunityPoi } from "@/lib/community-poi/community-poi-service";
@@ -94,7 +95,7 @@ function buildLocationPatch(
   if (body.name !== undefined)             add("name", body.name);
   if (body.category !== undefined)         add("category", body.category);
   if (body.description !== undefined)      add("description", body.description ?? "");
-  if (body.difficulty !== undefined)       add("difficulty", body.difficulty ?? "בינוני");
+  if (body.difficulty !== undefined)       add("difficulty", body.difficulty || null);
   if (body.duration_minutes !== undefined) add("duration_minutes", body.duration_minutes == null ? null : Number.parseInt(body.duration_minutes));
   if (body.has_water !== undefined)        add("has_water", body.has_water ?? false);
   if (body.has_shade !== undefined)        add("has_shade", body.has_shade ?? false);
@@ -225,6 +226,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
     }
 
     forgetCachedLocations();
+    after(() => embedCommunityPlace(poiId)); // name/description may have changed
     // Photos the owner took off the place: remove their files (never throws; keeps files still in use).
     await Promise.all(removedPhotos.map(url => deleteStoredMediaFile(url)));
 

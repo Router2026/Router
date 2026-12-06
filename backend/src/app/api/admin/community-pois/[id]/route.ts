@@ -1,7 +1,8 @@
 // src/app/api/admin/community-pois/[id]/route.ts
 // Admin: approve, reject, or edit a single community POI.
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
+import { embedCommunityPlace } from "@/lib/embeddings/embed-places";
 import {
   getCommunityPoi,
   approveCommunityPoi,
@@ -60,6 +61,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     if (body.action === "approve") {
       const poi = await approveCommunityPoi(poiId, adminId, body.edits);
+      after(() => embedCommunityPlace(poiId)); // for Explore's semantic search
       return NextResponse.json(successResponse(poi));
     }
 

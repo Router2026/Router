@@ -17,7 +17,7 @@ export function mapRawToPoi(raw: Record<string, unknown>): POI {
     longitude: raw.longitude,
     images: raw.images ?? [],
     main_image: raw.main_image ?? '',
-    difficulty: raw.difficulty ?? 'בינוני',
+    difficulty: raw.difficulty ?? '',
     duration_minutes: raw.duration_minutes,
     has_water: raw.has_water,
     has_shade: raw.has_shade,

@@ -445,6 +445,47 @@ export interface AppStats {
   total_locations: number; total_regions: number; average_rating: number;
 }
 
+/** A place that may already exist, for the add-a-place form (see backend place-link/duplicates). */
+export interface ExistingPlace {
+  /** locations.id, or community_pois.id when kind is 'pending'. */
+  id: number;
+  kind: 'place' | 'pending';
+  name: string;
+  distanceM: number;
+  /** certain: same Google place; likely: same spot or similar name; nearby: just close by. */
+  level: 'certain' | 'likely' | 'nearby';
+}
+
+/** One place for the admin bulk import (POST /admin/locations/bulk). */
+export interface NewPlaceInput {
+  name: string;
+  latitude: number;
+  longitude: number;
+  category: string;
+  difficulty: string | null;
+  description?: string | null;
+  googlePlaceId?: string | null;
+  /** False when the point is only the map's centre from the link. */
+  coordsVerified: boolean;
+}
+
+export interface BulkCreateResult {
+  created: Array<{ index: number; id: number; name: string }>;
+  skipped: Array<{ index: number; name: string; existingId: number; existingName: string }>;
+}
+
+/** A Google Maps link (or a place name) read by the server. */
+export interface ResolvedPlace {
+  name: string | null;
+  latitude: number;
+  longitude: number;
+  /** False when the link had only the map's centre: the pin needs checking. */
+  exact: boolean;
+  address: string | null;
+  googlePlaceId: string | null;
+  existing: ExistingPlace[];
+}
+
 export interface CommunityPoiSubmission {
   id: number; user_id: number | null; name: string; category: string;
   description: string | null; latitude: number; longitude: number;
@@ -569,7 +610,7 @@ function mapLocation(r: any): POI {
     region_id: r.region_id, latitude: Number.parseFloat(r.latitude),
     longitude: Number.parseFloat(r.longitude),
     images,
-    main_image: mainImage, thumbnail: mainImage, difficulty: r.difficulty || 'בינוני',
+    main_image: mainImage, thumbnail: mainImage, difficulty: r.difficulty || '',
     // Seasonal water (dry most of the year) doesn't get the "מים" tag anywhere in the app.
     duration_minutes: r.duration_minutes, has_water: !!r.has_water && !r.water_seasonal,
     has_shade: r.has_shade, accessible: r.accessible,
@@ -830,6 +871,11 @@ export const api = {
       mapLocation((await apiFetch<{ data: any }>(`/locations/${id}`, {
         method: 'PATCH', body: JSON.stringify(data),
       })).data),
+    /** Admin: add many places at once, straight onto the map. Skips a Google id already on a nearby place. */
+    bulkCreate: async (places: NewPlaceInput[]): Promise<BulkCreateResult> =>
+      (await apiFetch<{ data: BulkCreateResult }>('/admin/locations/bulk', {
+        method: 'POST', body: JSON.stringify({ places }),
+      })).data,
     inBounds: async (b: { north: number; south: number; east: number; west: number }): Promise<POI[]> => {
       const qs = new URLSearchParams({ north: String(b.north), south: String(b.south), east: String(b.east), west: String(b.west) });
       return (await apiFetch<{ data: any[] }>(`/locations/map?${qs}`)).data.map(mapLocation);
@@ -1089,6 +1135,20 @@ export const api = {
 
   // ── Community POIs (user-submitted places) ────────────────────
   communityPois: {
+    /** Name and pin from a pasted Google Maps link, share text, or a place name (may call Google). */
+    resolveLink: async (text: string): Promise<ResolvedPlace> =>
+      (await apiFetch<{ data: ResolvedPlace }>('/community-pois/resolve-link', {
+        method: 'POST',
+        body: JSON.stringify({ text }),
+      })).data,
+
+    /** Places and pending submissions that may be the same as a new one at this point. */
+    existing: async (latitude: number, longitude: number, name?: string): Promise<ExistingPlace[]> =>
+      (await apiFetch<{ data: ExistingPlace[] }>('/community-pois/existing', {
+        method: 'POST',
+        body: JSON.stringify({ latitude, longitude, name: name || undefined }),
+      })).data,
+
     /** All POIs submitted by the authenticated user (all statuses) */
     myPlaces: async (): Promise<CommunityPoiSubmission[]> =>
       (await apiFetch<{ data: CommunityPoiSubmission[] }>('/community-pois/my')).data,

@@ -223,7 +223,7 @@ function EditForm({ poi, regions, onClose, onSaved, onDeleted, onMediaChanged, i
         name: poi.name,
         description: poi.description || '',
         category: poi.category,
-        difficulty: poi.difficulty || 'בינוני',
+        difficulty: poi.difficulty || '',
         duration_minutes: String(poi.duration_minutes ?? ''),
         has_water: poi.has_water ?? false,
         has_shade: poi.has_shade ?? false,
@@ -262,7 +262,7 @@ function EditForm({ poi, regions, onClose, onSaved, onDeleted, onMediaChanged, i
                 name: edit.name,
                 description: edit.description,
                 category: edit.category,
-                difficulty: edit.difficulty,
+                difficulty: edit.difficulty || null,
                 has_water: edit.has_water,
                 has_shade: edit.has_shade,
                 accessible: edit.accessible,
@@ -472,14 +472,14 @@ function EditForm({ poi, regions, onClose, onSaved, onDeleted, onMediaChanged, i
                             <div>
                                 <FieldLabel>רמת קושי</FieldLabel>
                                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                                    {DIFFICULTIES.map(d => (
+                                    {['', ...DIFFICULTIES].map(d => (
                                         <button key={d} onClick={() => set('difficulty', d)} style={{
                                             padding: '7px 14px', borderRadius: 16, border: '2px solid',
                                             borderColor: edit.difficulty === d ? (DIFF_COLOR[d] || '#0d9e6e') : '#e2e8f0',
                                             background: edit.difficulty === d ? (DIFF_COLOR[d] || '#0d9e6e') + '18' : '#fff',
                                             color: edit.difficulty === d ? (DIFF_COLOR[d] || '#0d9e6e') : '#64748b',
                                             fontWeight: 700, fontSize: 13, cursor: 'pointer', fontFamily: 'Heebo, sans-serif',
-                                        }}>{d}</button>
+                                        }}>{d || 'לא צוין'}</button>
                                     ))}
                                 </div>
                             </div>

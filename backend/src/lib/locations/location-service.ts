@@ -33,7 +33,8 @@ export interface Location {
   main_image?: string;
   source: "kkl" | "inpa" | "osm" | "manual" | "seed" | "community";
   source_id?: string;
-  difficulty?: string;
+  /** null = nobody rated it (no default since migration 0030). */
+  difficulty?: string | null;
   duration_minutes?: number;
   has_water?: boolean;
   /** Water is unreliable (dry most of the year) — see migration 0012. */
@@ -152,7 +153,7 @@ function rowToLocation(row: Record<string, unknown>): Location {
     main_image: (row.main_image as string) || images[0] || "",
     source: row.source as Location["source"],
     source_id: row.source_id as string | undefined,
-    difficulty: (row.difficulty as string) || "בינוני",
+    difficulty: (row.difficulty as string) || null,
     duration_minutes: row.duration_minutes as number | undefined,
     has_water: row.has_water as boolean | undefined,
     water_seasonal: (row.water_seasonal as boolean | undefined) ?? undefined,
@@ -191,7 +192,7 @@ export function rowToLocationSlim(row: Record<string, unknown>): Location {
     images: [],                        // not fetched in list — main_image is enough
     main_image: (row.main_image as string) || "",
     source: "manual",                  // not needed in list view
-    difficulty: (row.difficulty as string) || "בינוני",
+    difficulty: (row.difficulty as string) || null,
     duration_minutes: row.duration_minutes as number | undefined,
     has_water: row.has_water as boolean | undefined,
     water_seasonal: (row.water_seasonal as boolean | undefined) ?? undefined,
@@ -656,7 +657,7 @@ export interface UpdateLocationInput {
   name?: string;
   description?: string;
   category?: string;
-  difficulty?: string;
+  difficulty?: string | null;
   duration_minutes?: number;
   has_water?: boolean;
   has_shade?: boolean;
@@ -682,7 +683,7 @@ export async function upsertLocation(
     region_id, latitude, longitude,
     images = [], main_image,
     source, source_id,
-    difficulty = "בינוני", duration_minutes,
+    difficulty = null, duration_minutes,
     has_water = false, has_shade = false, accessible = false,
     average_rating = 4,
   } = loc;
@@ -714,6 +715,16 @@ export async function upsertLocation(
     ]
   );
   return rows[0].id as number;
+}
+
+/** Set one difficulty (or null = not rated) on many places. Returns how many rows changed. */
+export async function setDifficultyBulk(ids: readonly number[], difficulty: string | null): Promise<number> {
+  const { rows } = await rawDb.query(
+    `UPDATE locations SET difficulty = $2, updated_at = NOW() WHERE id = ANY($1::int[]) RETURNING id`,
+    [ids, difficulty],
+  );
+  forgetCachedLocations();
+  return rows.length;
 }
 
 export async function updateLocation(id: number, input: UpdateLocationInput): Promise<Location> {

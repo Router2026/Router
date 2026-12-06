@@ -11,6 +11,8 @@ import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import type { LatLng } from '../utils/types';
+import { parseCoordinates, searchPlaces, type PlaceMatch } from '../utils/geocode';
+import { api, type ExistingPlace } from '../api';
 import { CATEGORIES } from '../utils/constants';
 import Glyph from '../components/Glyph';
 import MediaPreview from '../components/MediaPreview';
@@ -21,54 +23,6 @@ L.Icon.Default.mergeOptions({
 });
 
 const MAX_MEDIA_FILES = 5;
-
-const extractLatLngFromGoogle = (input: string): LatLng | null => {
-  const s = input.trim();
-
-  const rawCoord = s.match(/^(-?\d{1,3}\.\d+)[,\s]+(-?\d{1,3}\.\d+)$/);
-  if (rawCoord) {
-    const lat = Number.parseFloat(rawCoord[1]);
-    const lng = Number.parseFloat(rawCoord[2]);
-    if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) return { lat, lng };
-  }
-
-  const atCoord = s.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
-  if (atCoord) return { lat: Number.parseFloat(atCoord[1]), lng: Number.parseFloat(atCoord[2]) };
-
-  const embCoord = s.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
-  if (embCoord) return { lat: Number.parseFloat(embCoord[1]), lng: Number.parseFloat(embCoord[2]) };
-
-  const qParam = s.match(/[?&]q=(-?\d+\.\d+),(-?\d+\.\d+)/);
-  if (qParam) return { lat: Number.parseFloat(qParam[1]), lng: Number.parseFloat(qParam[2]) };
-
-  const llParam = s.match(/[?&]ll=(-?\d+\.\d+),(-?\d+\.\d+)/);
-  if (llParam) return { lat: Number.parseFloat(llParam[1]), lng: Number.parseFloat(llParam[2]) };
-
-  return null;
-};
-
-async function unshortenGoogleUrl(url: string): Promise<string> {
-  try {
-    const res = await fetch(`https://unshorten.me/json/${encodeURIComponent(url)}`);
-    const data = await res.json();
-    if (data.success && data.resolved_url) {
-      return data.resolved_url;
-    }
-  } catch (e) {
-    console.error("Failed to unshorten URL", e);
-  }
-  return url;
-}
-
-async function geocodePlaceName(name: string): Promise<LatLng | null> {
-  try {
-    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(name)}&format=json&limit=1&countrycodes=il`;
-    const res = await fetch(url, { headers: { 'Accept-Language': 'he' } });
-    const data = await res.json();
-    if (data?.[0]) return { lat: Number.parseFloat(data[0].lat), lng: Number.parseFloat(data[0].lon) };
-  } catch { /* silent */ }
-  return null;
-}
 
 async function reverseGeocodeRegion(lat: number, lng: number): Promise<string | null> {
   try {
@@ -133,21 +87,45 @@ function PickedMarker({ position }: Readonly<{ position: LatLng }>) {
   return <Marker position={[position.lat, position.lng]} icon={icon} />;
 }
 
+function distanceText(m: number): string {
+  return m < 1000 ? `${m} מ'` : `${(m / 1000).toFixed(1)} ק"מ`;
+}
+
+/** Possible duplicates; a place opens in a new tab so the form is not lost. */
+function ExistingList({ places, inline = false }: Readonly<{ places: ExistingPlace[]; inline?: boolean }>) {
+  const items = places.map(p => {
+    const label = <>{p.name} <span style={{ color: '#94a3b8' }}>({distanceText(p.distanceM)}{p.kind === 'pending' ? ', ממתין לאישור' : ''})</span></>;
+    return p.kind === 'place'
+      ? <a key={`${p.kind}${p.id}`} href={`/POIDetail?id=${p.id}`} target="_blank" rel="noreferrer" style={{ color: '#0d9e6e', fontWeight: 700, textDecoration: 'none' }}>{label}</a>
+      : <span key={`${p.kind}${p.id}`} style={{ color: '#374151', fontWeight: 700 }}>{label}</span>;
+  });
+  if (inline) return <>{items.flatMap((el, i) => (i ? [', ', el] : [el]))}</>;
+  return <ul style={{ margin: 0, paddingInlineStart: 18, fontSize: 13, lineHeight: 1.8 }}>{items.map(el => <li key={el.key}>{el}</li>)}</ul>;
+}
+
 export default function ContributePOI() {
   const navigate = useNavigate();
   const { isLoggedIn } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [pickedPoint, setPickedPoint] = useState<LatLng | null>(null);
-  const [googleUrl, setGoogleUrl] = useState('');
-  const [geocoding, setGeocoding] = useState(false);
+  // One box for a Google Maps link, share text, coordinates or a place name.
+  const [query, setQuery] = useState('');
+  const [searching, setSearching] = useState(false);
+  /** OpenStreetMap matches for a typed name, for the user to choose from. */
+  const [matches, setMatches] = useState<PlaceMatch[] | null>(null);
+  /** The link had only the map's centre, not the place's pin. */
+  const [inexactPin, setInexactPin] = useState(false);
+  const [existing, setExisting] = useState<ExistingPlace[]>([]);
+  /** The name this form filled in itself: a later import may replace it, a typed name stays. */
+  const autoName = useRef<string | null>(null);
   const [gpsLoading, setGpsLoading] = useState(false);
   const [detectedRegion, setDetectedRegion] = useState<string | null>(null);
 
   const [name, setName] = useState('');
   const [category, setCategory] = useState('טבע');
   const [description, setDescription] = useState('');
-  const [difficulty, setDifficulty] = useState('בינוני');
+  const [difficulty, setDifficulty] = useState(''); // '' = not rated (sent as nothing)
   const [durationMinutes, setDurationMinutes] = useState('');
   const [hasWater, setHasWater] = useState(false);
   const [hasShade, setHasShade] = useState(false);
@@ -173,39 +151,91 @@ export default function ContributePOI() {
   const removeUrl = (index: number) => setPastedUrls(prev => prev.filter((_, i) => i !== index));
 
   const handlePickPoint = async (coords: LatLng) => {
-    setPickedPoint(coords);
+    setPickedPoint({ lat: coords.lat, lng: coords.lng });
+    setInexactPin(false);
     setDetectedRegion(null);
     const region = await reverseGeocodeRegion(coords.lat, coords.lng);
     if (region) setDetectedRegion(region);
   };
 
-  const handleImportGoogleMaps = async () => {
-    let input = googleUrl.trim();
-    if (!input) return;
-    setError('');
-    setGeocoding(true);
-
-    if (input.includes('goo.gl') || input.includes('maps.app.goo.gl')) {
-      input = await unshortenGoogleUrl(input);
-    }
-
-    const coords = extractLatLngFromGoogle(input);
-    if (coords) {
-      handlePickPoint(coords);
-      setGoogleUrl('');
-      setGeocoding(false);
-      return;
-    }
-
-    const geocoded = await geocodePlaceName(input);
-    setGeocoding(false);
-    if (geocoded) {
-      handlePickPoint(geocoded);
-      setGoogleUrl('');
-    } else {
-      setError('לא מצאנו מיקום. נסו להעתיק כתובת מלאה של קואורדינטות, או הקלידו שם מקום מדוייק.');
+  const fillName = (found: string | null) => {
+    if (!found) return;
+    if (!name.trim() || name === autoName.current) {
+      setName(found);
+      autoName.current = found;
     }
   };
+
+  const doneLocating = () => {
+    setQuery('');
+    setMatches(null);
+  };
+
+  /** Link, share text, or a name OSM did not find: the server reads it (and may ask Google). */
+  const resolveOnServer = async (text: string) => {
+    const place = await api.communityPois.resolveLink(text);
+    handlePickPoint({ lat: place.latitude, lng: place.longitude });
+    setInexactPin(!place.exact);
+    fillName(place.name);
+    setExisting(place.existing);
+    doneLocating();
+  };
+
+  const runSearch = async (work: () => Promise<void>) => {
+    setError('');
+    setSearching(true);
+    try {
+      await work();
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : 'החיפוש נכשל, נסו שוב');
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const handleLocate = () => {
+    const input = query.trim();
+    if (!input || searching) return;
+    setMatches(null);
+    return runSearch(async () => {
+      if (/https?:\/\//i.test(input)) return resolveOnServer(input);
+      const coords = parseCoordinates(input);
+      if (coords) {
+        handlePickPoint(coords);
+        doneLocating();
+        return;
+      }
+      const found = await searchPlaces(input);
+      if (found.length) setMatches(found);
+      else await resolveOnServer(input); // OpenStreetMap does not know it: ask Google
+    });
+  };
+
+  const searchGoogle = () => runSearch(() => resolveOnServer(query.trim()));
+
+  const chooseMatch = (m: PlaceMatch) => {
+    handlePickPoint(m);
+    fillName(m.name);
+    doneLocating();
+  };
+
+  // "Already exists?" for any way the point was set (map tap, GPS, search, link). DB only.
+  useEffect(() => {
+    if (!pickedPoint) {
+      setExisting([]);
+      return;
+    }
+    let stale = false;
+    const t = setTimeout(() => {
+      api.communityPois.existing(pickedPoint.lat, pickedPoint.lng, name.trim())
+        .then(list => { if (!stale) setExisting(list); })
+        .catch(() => { /* only a warning: never block the form */ });
+    }, 600);
+    return () => { stale = true; clearTimeout(t); };
+  }, [pickedPoint, name]);
+
+  const likelyDuplicates = existing.filter(e => e.level !== 'nearby');
+  const nearbyPlaces = existing.filter(e => e.level === 'nearby');
 
   const handleUseGPS = () => {
     if (!navigator.geolocation) {
@@ -265,7 +295,7 @@ export default function ContributePOI() {
             latitude: pickedPoint.lat,
             longitude: pickedPoint.lng,
             photos,
-            difficulty,
+            difficulty: difficulty || undefined,
             duration_minutes: durationMinutes ? Number.parseInt(durationMinutes, 10) : undefined,
             has_water: hasWater,
             has_shade: hasShade,
@@ -343,11 +373,25 @@ export default function ContributePOI() {
           <div style={{ fontSize: 14, fontWeight: 800, color: '#1a2e2a', marginBottom: 10, textAlign: 'right' }}>1. בחרו נקודה על המפה</div>
           <div style={{ marginBottom: 10 }}>
             <div style={{ display: 'flex', gap: 8, marginBottom: 6 }}>
-              <input value={googleUrl} onChange={e => { setGoogleUrl(e.target.value); setError(''); }} onKeyDown={e => { if (e.key === 'Enter') handleImportGoogleMaps(); }} placeholder="לינק מ-Google Maps, קואורדינטות או שם מקום..." style={{ flex: 1, border: '2px solid #e2e8f0', borderRadius: 12, padding: '10px 14px', fontSize: 13, fontFamily: 'Heebo, sans-serif', textAlign: 'right', outline: 'none', color: '#1a2e2a', direction: 'rtl' }} />
-              <button onClick={handleImportGoogleMaps} disabled={geocoding || !googleUrl.trim()} style={{ padding: '10px 16px', background: geocoding ? '#94a3b8' : '#4285F4', color: '#fff', border: 'none', borderRadius: 12, fontSize: 13, fontWeight: 800, cursor: geocoding ? 'not-allowed' : 'pointer', fontFamily: 'Heebo, sans-serif', flexShrink: 0 }}>
-                {geocoding ? 'מחפש...' : 'ייבוא'}
+              <input aria-label="קישור מגוגל מפות, שם מקום או קואורדינטות" value={query} onChange={e => { setQuery(e.target.value); setError(''); setMatches(null); }} onKeyDown={e => { if (e.key === 'Enter') handleLocate(); }} placeholder="הדביקו קישור מגוגל מפות, או הקלידו שם מקום" style={{ flex: 1, border: '2px solid #e2e8f0', borderRadius: 12, padding: '10px 14px', fontSize: 13, fontFamily: 'Heebo, sans-serif', textAlign: 'right', outline: 'none', color: '#1a2e2a', direction: 'rtl' }} />
+              <button onClick={handleLocate} disabled={searching || !query.trim()} style={{ padding: '10px 16px', background: searching ? '#94a3b8' : '#4285F4', color: '#fff', border: 'none', borderRadius: 12, fontSize: 13, fontWeight: 800, cursor: searching ? 'not-allowed' : 'pointer', fontFamily: 'Heebo, sans-serif', flexShrink: 0 }}>
+                {searching ? 'מחפש...' : 'חיפוש'}
               </button>
             </div>
+            <div style={{ fontSize: 11, color: '#94a3b8', textAlign: 'right' }}>בגוגל מפות: שיתוף ← העתקת קישור. השם והמיקום יתמלאו לבד.</div>
+            {matches && (
+              <div role="listbox" aria-label="תוצאות חיפוש" style={{ marginTop: 8, border: '1px solid #e2e8f0', borderRadius: 12, overflow: 'hidden' }}>
+                {matches.map(m => (
+                  <button key={`${m.lat},${m.lng}`} role="option" aria-selected={false} type="button" onClick={() => chooseMatch(m)} style={{ display: 'block', width: '100%', textAlign: 'right', padding: '9px 12px', background: '#fff', border: 'none', borderBottom: '1px solid #f1f5f9', cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#1a2e2a' }}>{m.name}</div>
+                    {m.detail && <div style={{ fontSize: 11, color: '#64748b' }}>{m.detail}</div>}
+                  </button>
+                ))}
+                <button type="button" onClick={searchGoogle} disabled={searching} style={{ display: 'block', width: '100%', textAlign: 'right', padding: '9px 12px', background: '#f8fafc', border: 'none', cursor: searching ? 'not-allowed' : 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 12, fontWeight: 700, color: '#4285F4' }}>
+                  לא ברשימה? חיפוש בגוגל
+                </button>
+              </div>
+            )}
           </div>
           <button onClick={handleUseGPS} disabled={gpsLoading} style={{ width: '100%', marginBottom: 10, padding: '10px', border: '2px solid #3b82f6', borderRadius: 12, background: gpsLoading ? '#f0f4ff' : '#eff6ff', color: gpsLoading ? '#94a3b8' : '#3b82f6', fontSize: 13, fontWeight: 700, cursor: gpsLoading ? 'not-allowed' : 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
             {gpsLoading ? <> <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" style={{ animation: 'spin 1s linear infinite' }}><path d="M21 12a9 9 0 1 1-6.219-8.56" /></svg> מאתר מיקום... </> : <>השתמש במיקום הנוכחי שלי (GPS)</>}
@@ -360,6 +404,11 @@ export default function ContributePOI() {
               {pickedPoint && <PickedMarker position={pickedPoint} />}
             </MapContainer>
           </div>
+          {inexactPin && (
+            <div role="status" style={{ marginTop: 8, background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '8px 12px', fontSize: 12, color: '#92400e', textAlign: 'right' }}>
+              בקישור היה רק אזור, לא נקודה מדויקת. בדקו שהסיכה במקום הנכון, ולחצו על המפה כדי להזיז אותה.
+            </div>
+          )}
         </div>
 
         <div style={{ background: '#fff', borderRadius: 16, padding: '16px 18px', marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
@@ -386,13 +435,13 @@ export default function ContributePOI() {
         <div style={{ background: '#fff', borderRadius: 16, padding: '16px 18px', marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
           <div style={{ fontSize: 14, fontWeight: 800, color: '#1a2e2a', display: 'block', marginBottom: 12, textAlign: 'right' }}>5. פרטים נוספים</div>
           <div style={{ marginBottom: 14 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b', marginBottom: 8, textAlign: 'right' }}>רמת קושי</div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b', marginBottom: 8, textAlign: 'right' }}>רמת קושי (אופציונלי)</div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end' }}>
               {['קל - משפחות', 'קל', 'בינוני', 'מאתגר', 'קשה', 'אקסטרים'].map(d => {
                 const color = ({ 'קל - משפחות': '#16a34a', 'קל': '#16a34a', 'בינוני': '#d97706', 'מאתגר': '#dc2626', 'קשה': '#dc2626', 'אקסטרים': '#7c3aed' } as Record<string, string>)[d] || '#64748b';
                 const active = difficulty === d;
                 return (
-                  <button key={d} onClick={() => setDifficulty(d)} style={{ padding: '7px 14px', borderRadius: 16, border: `2px solid ${active ? color : '#e2e8f0'}`, background: active ? color + '18' : '#fff', color: active ? color : '#64748b', fontWeight: 700, fontSize: 12, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>{d}</button>
+                  <button key={d} type="button" aria-pressed={active} onClick={() => setDifficulty(active ? '' : d)} style={{ padding: '7px 14px', borderRadius: 16, border: `2px solid ${active ? color : '#e2e8f0'}`, background: active ? color + '18' : '#fff', color: active ? color : '#64748b', fontWeight: 700, fontSize: 12, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>{d}</button>
                 );
               })}
             </div>
@@ -456,6 +505,18 @@ export default function ContributePOI() {
           )}
         </div>
 
+        {likelyDuplicates.length > 0 && (
+          <div role="status" style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 12, padding: '12px 16px', marginBottom: 12, textAlign: 'right' }}>
+            <div style={{ fontSize: 13, fontWeight: 800, color: '#92400e', marginBottom: 6 }}>ייתכן שהמקום כבר קיים</div>
+            <ExistingList places={likelyDuplicates} />
+          </div>
+        )}
+        {nearbyPlaces.length > 0 && (
+          <div style={{ fontSize: 12, color: '#64748b', marginBottom: 12, textAlign: 'right' }}>
+            <span style={{ fontWeight: 700 }}>בקרבת מקום: </span>
+            <ExistingList places={nearbyPlaces} inline />
+          </div>
+        )}
         {error && <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 12, padding: '12px 16px', marginBottom: 12, fontSize: 13, color: '#dc2626', textAlign: 'right' }}>{error}</div>}
         {fileUploadError && <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 12, padding: '12px 16px', marginBottom: 12, fontSize: 13, color: '#dc2626', textAlign: 'right' }}>{fileUploadError}</div>}
 
