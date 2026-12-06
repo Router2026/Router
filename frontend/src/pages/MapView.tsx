@@ -17,6 +17,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { type POI, type Region } from '../api';
+import { escapeHtml } from '../utils/helper';
 import { useRegions, useLocationsByRegion } from '../hooks/useLocations';
 import { useTripBucket } from '../context/TripBucketContext';
 import TripBucketFab from '../components/TripBucketFab';
@@ -85,7 +86,7 @@ function makePhotoIcon(poi: POI, size = 52): L.DivIcon {
     const border = CAT_COLOR[poi.category] || '#0d9e6e';
     return _cacheSet(key, L.divIcon({
       html: `<div style="position:relative;width:${size}px;height:${size}px;border-radius:12px;overflow:hidden;border:3px solid ${border};box-shadow:0 3px 12px rgba(0,0,0,0.35);cursor:pointer;background:#e2e8f0;">
-        <img src="${poi.main_image}" style="width:100%;height:100%;object-fit:cover;"
+        <img src="${escapeHtml(poi.main_image)}" alt="" style="width:100%;height:100%;object-fit:cover;"
           onerror="this.style.display='none';this.parentElement.querySelector('.fb').style.display='flex'"/>
         <div class="fb" style="display:none;width:100%;height:100%;background:${border};align-items:center;justify-content:center;font-size:22px;position:absolute;top:0;left:0;">
           ${CAT_EMOJI[poi.category] || '📍'}

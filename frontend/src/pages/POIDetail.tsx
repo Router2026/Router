@@ -48,6 +48,7 @@ import OwnerPlaceEditModal from '../components/OwnerPlaceEditModal';
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
+import { useSeo } from '../seo';
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl;
 L.Icon.Default.mergeOptions({ iconUrl: markerIcon, iconRetinaUrl: markerIcon2x, shadowUrl: markerShadow });
 
@@ -674,6 +675,11 @@ export default function POIDetail() {
   const media = data?.media ?? [];
   const ratingSummary = data?.ratingSummary ?? null;
   const regions = data?.regions ?? [];
+
+  useSeo(
+    poi ? { title: poi.name, description: poi.description, image: poi.main_image }
+    : isError ? { title: 'המקום לא נמצא', noindex: true } : null,
+  );
 
   const isOwner = !!(user && poi?.owner_user_id && String(poi.owner_user_id) === String(user.id));
 

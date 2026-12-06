@@ -56,6 +56,7 @@ const ProfileEdit     = lazy(() => import('./pages/ProfileEdit'));
 const MyPlaces        = lazy(() => import('./pages/MyPlaces'));
 const EditMyPlace     = lazy(() => import('./pages/EditMyPlace'));
 const AuthCallback    = lazy(() => import('./pages/AuthCallback'));
+const NotFound        = lazy(() => import('./pages/NotFound'));
 const TermsOfService  = lazy(() => import('./pages/TermsOfService'));
 const PrivacyPolicy   = lazy(() => import('./pages/PrivacyPolicy'));
 const LegalDisclaimer = lazy(() => import('./pages/LegalDisclaimer'));
@@ -184,6 +185,9 @@ function AppRoutes() {
         <Route path="/AgentPlanner" element={<RequireAuth><Wrap name="AgentPlanner"><AgentPlanner /></Wrap></RequireAuth>} />
         <Route path="/favorites" element={<RequireAuth><Wrap name="Favorites"><Favorites /></Wrap></RequireAuth>} />
         <Route path="/profile/edit" element={<RequireAuth><Wrap name="ProfileEdit"><ProfileEdit /></Wrap></RequireAuth>} />
+
+        {/* Unknown paths: a 404 page with the nav (Vercel also answers 404, see vercel.json) */}
+        <Route path="*" element={<Wrap name="NotFound"><NotFound /></Wrap>} />
       </Routes>
       </Suspense>
     </>

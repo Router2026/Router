@@ -13,6 +13,8 @@ import {
   MessageCircle, Pencil, Plus, Quote, RefreshCw, Ruler, Sparkles, Users, Video,
 } from 'lucide-react';
 import IconText from '../components/IconText';
+import { escapeHtml } from '../utils/helper';
+import { useSeo } from '../seo';
 import {
   usePublicTrip,
   useTripLikes, useToggleTripLike,
@@ -56,7 +58,7 @@ function StopMarker({ loc, index }: { loc: any; index: number }) {
   const icon = L.divIcon({
     html: loc.main_image
       ? `<div style="position:relative;width:48px;height:48px;border-radius:12px;overflow:hidden;border:3px solid #0d9e6e;box-shadow:0 3px 12px rgba(0,0,0,0.35);cursor:pointer;">
-          <img src="${loc.main_image}" style="width:100%;height:100%;object-fit:cover;" onerror="this.onerror=null;var fb=document.createElement('div');fb.setAttribute('style','width:100%;height:100%;background:#0d9e6e;display:flex;align-items:center;justify-content:center;color:#fff;font-size:16px;font-weight:900');fb.textContent='${index + 1}';this.parentElement.replaceChild(fb,this)"/>
+          <img src="${escapeHtml(loc.main_image)}" alt="" style="width:100%;height:100%;object-fit:cover;" onerror="this.onerror=null;var fb=document.createElement('div');fb.setAttribute('style','width:100%;height:100%;background:#0d9e6e;display:flex;align-items:center;justify-content:center;color:#fff;font-size:16px;font-weight:900');fb.textContent='${index + 1}';this.parentElement.replaceChild(fb,this)"/>
           <div style="position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,rgba(0,0,0,0.7));color:#fff;font-size:9px;font-weight:800;padding:4px;text-align:center;font-family:Heebo,Arial;">${index + 1}</div>
         </div>`
       : `<div style="width:36px;height:36px;border-radius:12px;background:${CAT_COLOR[loc.category] || '#0d9e6e'};border:3px solid #fff;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:900;box-shadow:0 3px 10px rgba(0,0,0,0.3);font-family:Heebo,Arial;">${index + 1}</div>`,
@@ -361,6 +363,11 @@ export default function PublicTripDetail() {
       console.error('[handleVideoUpload]', err);
     } finally { setUploadingVideo(false); }
   };
+
+  useSeo(
+    trip ? { title: trip.title, description: trip.user_description || trip.description || undefined, image: trip.image_url || trip.locations?.[0]?.main_image }
+    : notFound ? { title: 'המסלול לא נמצא', noindex: true } : null,
+  );
 
   if (loading) return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'Heebo, sans-serif', flexDirection: 'column', gap: 16 }}>

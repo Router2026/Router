@@ -1,6 +1,7 @@
-import React, { useRef } from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { PAGE_SEO, applySeo } from '../seo';
 
 const HomeIcon = ({ a }: { a: boolean }) => <svg width="22" height="22" viewBox="0 0 24 24" fill={a ? '#0d9e6e' : 'none'} stroke={a ? '#0d9e6e' : '#94a3b8'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></svg>;
 const MapIcon = ({ a }: { a: boolean }) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={a ? '#0d9e6e' : '#94a3b8'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6" /><line x1="8" y1="2" x2="8" y2="18" /><line x1="16" y1="6" x2="16" y2="22" /></svg>;
@@ -27,6 +28,11 @@ export default function Layout({ children, currentPageName }: Readonly<{ childre
   const showNav = !HIDE_NAV.has(currentPageName);
   const currentPath = location.pathname.substring(1) || 'Home';
   const skipRef = useRef<HTMLAnchorElement>(null);
+
+  // Page defaults; a layout effect so detail pages' useSeo (a passive effect) runs after it and wins.
+  useLayoutEffect(() => {
+    applySeo(PAGE_SEO[currentPageName] ?? { title: currentPageName }, { pathname: location.pathname, search: location.search });
+  }, [currentPageName, location.pathname, location.search]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', width: '100%', ...(showNav ? {} : { '--fab-bottom': 'calc(24px + var(--safe-bottom))' }) } as React.CSSProperties}>

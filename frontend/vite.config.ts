@@ -1,10 +1,27 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { copyFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+/**
+ * dist/404.html = the app shell. vercel.json rewrites only the routes App.tsx knows; any other
+ * path gets Vercel's 404 status with this page, and the app then shows its NotFound screen.
+ */
+function notFoundPage(): Plugin {
+  let outDir = 'dist';
+  return {
+    name: 'router-404-page',
+    apply: 'build',
+    configResolved(c) { outDir = resolve(c.root, c.build.outDir); },
+    closeBundle() { copyFileSync(resolve(outDir, 'index.html'), resolve(outDir, '404.html')); },
+  };
+}
 
 export default defineConfig({
   plugins: [
     react(),
+    notFoundPage(),
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
@@ -14,12 +31,12 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,jpg,jpeg,svg,webp,woff,woff2}'],
 
         // iOS launch screens are fetched only by iOS at install time — don't precache ~3MB of them
-        globIgnores: ['**/icons/splash/**'],
+        globIgnores: ['**/icons/splash/**', '404.html'],
 
         // SPA: serve index.html for all navigation requests
         navigateFallback: 'index.html',
-        // Never intercept API calls
-        navigateFallbackDenylist: [/^\/api\//],
+        // Never intercept API calls or real files (sitemap.xml, robots.txt, privacy.html)
+        navigateFallbackDenylist: [/^\/api\//, /\.(xml|txt|html)$/],
 
         runtimeCaching: [
           {
