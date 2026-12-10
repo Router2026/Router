@@ -9,7 +9,7 @@ import { getUserFromRequest } from "@/lib/auth/tokens";
 import { invalidatePublicTripsCache } from "@/lib/public-trips/feed-cache";
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -19,6 +19,15 @@ export async function GET(
       return NextResponse.json(errorResponse("Invalid trip id", "VALIDATION_ERROR"), { status: 400 });
     }
     const trip = await getPublicTripById(tripId);
+    // The community page shows published routes only. An unpublished one is for its owner
+    // (or an admin); anyone else gets the same 404 as a missing id, so private routes can't
+    // be read or probed by id.
+    if (trip && !trip.is_public) {
+      const viewer = await getUserFromRequest(req);
+      if (!viewer || (!viewer.is_admin && viewer.id !== trip.user_id)) {
+        return NextResponse.json(errorResponse("Trip not found", "NOT_FOUND"), { status: 404 });
+      }
+    }
     if (!trip) {
       return NextResponse.json(errorResponse("Trip not found", "NOT_FOUND"), { status: 404 });
     }
