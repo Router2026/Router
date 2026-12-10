@@ -14,11 +14,11 @@ export function routePlanner(): "agents" | "basic" {
 }
 
 /**
- * Time the agents get inside the route's 60 s limit (they usually take 25-38 s). After a timeout the
+ * Time the agents get inside the route's 90 s limit (they usually take 25-38 s; 80 s leaves ~10 s for the backup). After a timeout the
  * route uses the non-AI backup planner (~1-3 s), so the request still ends in time.
  * A late agents run keeps going in the background; its result is discarded.
  */
-export const AGENTS_BUDGET_MS = 45_000;
+export const AGENTS_BUDGET_MS = 80_000;
 
 export class AgentsTimeoutError extends Error {
   constructor() { super(`trip agents took longer than ${AGENTS_BUDGET_MS} ms`); this.name = "AgentsTimeoutError"; }

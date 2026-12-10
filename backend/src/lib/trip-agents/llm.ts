@@ -5,7 +5,8 @@ import Anthropic from "@anthropic-ai/sdk";
 
 /** Cheapest current model; override with TRIP_AGENTS_MODEL. */
 export const DEFAULT_TRIP_AGENTS_MODEL = "claude-haiku-5-5";
-export const AGENT_TIMEOUT_MS = 20_000;
+/** Per model call. A slow call (the planner can pass 20 s) used to be cut and retried, wasting the time. */
+export const AGENT_TIMEOUT_MS = 30_000;
 
 export function tripAgentsModel(): string {
   return process.env.TRIP_AGENTS_MODEL || DEFAULT_TRIP_AGENTS_MODEL;

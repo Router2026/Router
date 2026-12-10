@@ -28,7 +28,7 @@ import { planBasicRoute } from "@/lib/ai-route/backup";
 import { NoCandidatesError } from "@/lib/ai-route/generate";
 import { WeatherBlockedError } from "@/lib/trip-agents/fallback-weather";
 
-export const maxDuration = 60;
+export const maxDuration = 90; // agents get 80 s, then the backup planner
 
 /** One request = ~5 model calls + weather + DB searches. */
 const RATE_LIMIT_PER_MIN = 6;
@@ -85,7 +85,7 @@ export async function POST(req: NextRequest) {
   return ndjsonResponse(async (send) => {
     const giveBack = async () => { if (!isAdmin) await refundRouteQuota(user.id); };
 
-    // 1. The trip agents, within a time budget (the request has 60 s; the backup needs a few).
+    // 1. The trip agents, within a time budget (the request has 90 s; the backup needs a few).
     let agentsError: unknown = null;
     if (agentsOn) {
       try {
