@@ -22,8 +22,8 @@ import { AgentsTimeoutError, planWithAgents, routePlanner } from "@/lib/trip-age
 import { WeatherBlockedError } from "@/lib/trip-agents/fallback-weather";
 import { resolveTripDay } from "@/lib/trip-agents/wizard";
 
-// The agents take ~25-30 s (capped at 45 s); the backup ~1-3 s. Vercel Hobby allows up to 60 s.
-export const maxDuration = 60;
+// The agents take ~25-38 s (capped at 80 s); the backup ~1-3 s. Fluid compute is on (up to 300 s on Hobby).
+export const maxDuration = 90;
 
 const WEATHER_BLOCKED_MESSAGE = "בתאריך הזה מזג האוויר לא מאפשר לטייל בבטחה במקומות באזור (שיטפונות, גשם כבד או חום קיצוני). נסו תאריך אחר או אזור אחר";
 
