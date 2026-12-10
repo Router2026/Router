@@ -5,16 +5,19 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest } from "@/lib/auth/tokens";
+import { canSeePublicTrip, publicTripNotFound } from "@/lib/public-trips/access";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { addRouteImage, getRouteImages } from "@/lib/public-trips/route-social-service";
 
 type Params = { params: Promise<{ id: string }> };
 
-export async function GET(_req: NextRequest, { params }: Params) {
+export async function GET(req: NextRequest, { params }: Params) {
   try {
     const { id } = await params;
     const routeId = Number.parseInt(id, 10);
     if (Number.isNaN(routeId)) return NextResponse.json(errorResponse("Invalid id", "VALIDATION_ERROR"), { status: 400 });
+    // Unpublished: only its owner or an admin (see canSeePublicTrip).
+    if (!(await canSeePublicTrip(routeId, await getUserFromRequest(req).catch(() => null)))) return publicTripNotFound();
 
     const images = await getRouteImages(routeId);
     return NextResponse.json(successResponse(images));
