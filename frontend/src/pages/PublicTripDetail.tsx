@@ -10,8 +10,9 @@ import { api, toast, type PublicTrip, type RouteComment, type RouteImage, type C
 import { useAuth } from '../context/AuthContext';
 import {
   Camera, ChevronDown, ChevronUp, Circle, CircleCheck, Clock, Image as ImageIcon, MapPin, MapPinOff,
-  MessageCircle, Pencil, Plus, Quote, RefreshCw, Ruler, Sparkles, Users, Video,
+  MessageCircle, Pencil, Plus, Quote, RefreshCw, Ruler, Share2, Sparkles, Users, Video,
 } from 'lucide-react';
+import CommunityTripShareSheet from '../components/CommunityTripShareSheet';
 import IconText from '../components/IconText';
 import Spinner from '../components/Spinner';
 import ConfirmDelete from '../components/ConfirmDelete';
@@ -131,6 +132,7 @@ export default function PublicTripDetail() {
   const [likesCount, setLikesCount] = useState(0);
   const [likeLoading, setLikeLoading] = useState(false);
   const [likeAnim, setLikeAnim] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [comments, setComments] = useState<RouteComment[]>([]);
   const [commentText, setCommentText] = useState('');
   const [commentLoading, setCommentLoading] = useState(false);
@@ -234,6 +236,8 @@ export default function PublicTripDetail() {
     try {
       const res = await toggleLikeMut.mutateAsync();
       setLiked(res.liked); setLikesCount(res.likes_count);
+      // Liked it: offer to send it on.
+      if (res.liked) toast('אהבתם? שתפו את המסלול עם חברים', { action: { label: 'שיתוף', onClick: () => setShareOpen(true) } });
     } catch { /* intentional */ } finally { setLikeLoading(false); }
   };
 
@@ -440,6 +444,13 @@ export default function PublicTripDetail() {
           {trip.title}
         </div>
 
+        <CommunityTripShareSheet trip={trip} open={shareOpen} onClose={() => setShareOpen(false)} />
+        <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+        <button type="button" onClick={() => setShareOpen(true)} aria-label="שיתוף המסלול" title="שיתוף בוואטסאפ או בקישור"
+          style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 12px', borderRadius: 12, border: '2px solid #e2e8f0', background: '#fff', color: '#0d9e6e', fontFamily: 'Heebo, sans-serif', cursor: 'pointer', fontWeight: 700, fontSize: 14 }}>
+          <Share2 size={17} aria-hidden="true" /> שיתוף
+        </button>
+
         {/* Like button */}
         <button type="button" onClick={handleLike} disabled={likeLoading || isOwner}
           aria-pressed={liked}
@@ -453,6 +464,7 @@ export default function PublicTripDetail() {
           </svg>
           {likesCount > 0 && <span>{likesCount}</span>}
         </button>
+        </div>
       </div>
 
       {/* ── Cover image ────────────────────────────────────────────────── */}

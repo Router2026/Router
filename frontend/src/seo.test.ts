@@ -12,7 +12,15 @@ const sitemapPaths = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => new 
 describe('routing config', () => {
   it('vercel.json serves the app for exactly the routes App.tsx knows (others get a real 404)', () => {
     const sources = vercel.rewrites.filter(r => r.destination === '/index.html').map(r => r.source);
-    expect(new Set(sources)).toEqual(new Set(routes));
+    // Routes the server answers (the app route is only a fallback for an old service worker).
+    const proxied = vercel.rewrites.filter(r => /^https:\/\//.test(r.destination)).map(r => r.source);
+    expect(new Set(sources)).toEqual(new Set(routes.filter(r => !proxied.includes(r))));
+  });
+
+  it('sends the short share link to the backend (link-preview card)', () => {
+    const r = vercel.rewrites.find(x => x.source === '/r/:id');
+    expect(r?.destination).toMatch(/^https:\/\/[^/]+\/api\/share\/route\/:id$/);
+    expect(routes).toContain('/r/:id');
   });
 
   it('never sends /api or files to the app shell', () => {

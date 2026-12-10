@@ -6,4 +6,4 @@ Disallow: /Admin
 Disallow: /Admin/
 Disallow: /api/
 
-Sitemap: https://router-16iu.vercel.app/sitemap.xml
+Sitemap: https://routeril.com/sitemap.xml

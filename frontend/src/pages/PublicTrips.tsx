@@ -18,8 +18,10 @@ import { api, type PublicTrip, type RouteComment } from '../api';
 import { useAuth } from '../context/AuthContext';
 import {
   Car, Clock, Heart, MapPin, MessageCircle, Mountain, Plus, RefreshCw, Search,
-  SlidersHorizontal, Sparkles, Star, Users, X,
+  Share2, SlidersHorizontal, Sparkles, Star, Users, X,
 } from 'lucide-react';
+import { toast } from 'sonner';
+import CommunityTripShareSheet from '../components/CommunityTripShareSheet';
 import IconText from '../components/IconText';
 import { TRIP_DIFFICULTIES, TRIP_STYLES, TRIP_TYPES } from '../components/RouteReview';
 import { usePublicTripsInfinite, type PublicTripFilters } from '../hooks/useTrips';
@@ -345,6 +347,7 @@ function TripCard({ trip, now, currentUser, navigate }: Readonly<{ trip: PublicT
   const [commentsCount, setCommentsCount] = useState(trip.comments_count ?? 0);
   const [showComments, setShowComments] = useState(false);
   const [showRating, setShowRating] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
 
   // Only "did I like it" is per user; the counts came with the list.
   useEffect(() => {
@@ -367,7 +370,11 @@ function TripCard({ trip, now, currentUser, navigate }: Readonly<{ trip: PublicT
     setLiked(!liked);
     setLikesCount(c => c + (liked ? -1 : 1));
     api.publicTrips.toggleLike(trip.id)
-      .then(d => { setLiked(d.liked); setLikesCount(d.likes_count); })
+      .then(d => {
+        setLiked(d.liked); setLikesCount(d.likes_count);
+        // Liked it: offer to send it on.
+        if (d.liked) toast('אהבתם? שתפו את המסלול עם חברים', { action: { label: 'שיתוף', onClick: () => setShareOpen(true) } });
+      })
       .catch(() => { setLiked(prev.liked); setLikesCount(prev.likesCount); })
       .finally(() => setLikeBusy(false));
   };
@@ -448,12 +455,18 @@ function TripCard({ trip, now, currentUser, navigate }: Readonly<{ trip: PublicT
           {avgRating > 0 ? avgRating.toFixed(1) : 'דרגו'}
           {ratingsCount > 0 && <span style={{ fontSize: 11, color: C.faint, fontWeight: 600 }}>({ratingsCount})</span>}
         </button>
+        <button type="button" onClick={() => setShareOpen(true)} aria-label="שיתוף המסלול" title="שיתוף בוואטסאפ או בקישור"
+          style={{ ...socialBtn, cursor: 'pointer', color: C.accent }}>
+          <Share2 size={18} aria-hidden="true" />
+          שיתוף
+        </button>
         <button type="button" onClick={open}
           style={{ marginInlineStart: 'auto', minHeight: 34, padding: '0 14px', borderRadius: 10, border: 'none', background: isOwner ? '#ede9fe' : C.soft, color: isOwner ? C.purple : C.accent, fontWeight: 800, fontSize: 13, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
           {isOwner ? 'ערוך' : 'לצפייה'}
         </button>
       </div>
 
+      <CommunityTripShareSheet trip={trip} open={shareOpen} onClose={() => setShareOpen(false)} />
       <CommentsPanel tripId={trip.id} isOpen={showComments} onClose={() => setShowComments(false)} currentUser={currentUser} onCountChange={setCommentsCount} />
       <RatingModal tripId={trip.id} isOpen={showRating} onClose={() => setShowRating(false)} currentRating={userRating}
         onRated={(avg, count, mine) => { setAvgRating(avg); setRatingsCount(count); setUserRating(mine); }} />

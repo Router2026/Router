@@ -8,6 +8,9 @@ import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, toast, type Trip, type XpResult } from '../api';
 import XpToast from '../components/XpToast';
+import TripShareSheet from '../components/TripShareSheet';
+import PhotoCollage from '../components/PhotoCollage';
+import { routeCoverImages } from '../utils/share';
 import Spinner from '../components/Spinner';
 import { useMyRoutes, useDeleteRoute, tripKeys } from '../hooks/useTrips';
 import { googleMapsRouteUrl } from '../utils/routeSchedule';
@@ -67,16 +70,16 @@ const actionBtn: React.CSSProperties = {
 // ── Card ─────────────────────────────────────────────────────────────────────
 
 function TripCard({
-  trip, confirming, deleting, sharing, shared, published,
+  trip, confirming, deleting, shared, published,
   onOpen, onAskDelete, onDelete, onCancelDelete, onShare, onPublish, onOpenPublic,
 }: Readonly<{
   trip: Trip;
-  confirming: boolean; deleting: boolean; sharing: boolean; shared: boolean; published: boolean;
+  confirming: boolean; deleting: boolean; shared: boolean; published: boolean;
   onOpen: () => void; onAskDelete: () => void; onDelete: () => void; onCancelDelete: () => void;
   onShare: () => void; onPublish: () => void; onOpenPublic: () => void;
 }>) {
   const stops = trip.stops ?? [];
-  const images = [...new Set(stops.map(s => s.main_image).filter((x): x is string => !!x))].slice(0, 3);
+  const images = routeCoverImages(stops);
   const withCoords = stops.filter(s => s.latitude != null && s.longitude != null);
   const mapsUrl = googleMapsRouteUrl(withCoords.map(s => ({ lat: s.latitude as number, lng: s.longitude as number })));
   const names = stops.map(s => s.poi_name).filter(Boolean);
@@ -88,16 +91,7 @@ function TripCard({
       {/* Cover — the whole top opens the trip */}
       <button type="button" onClick={onOpen} aria-label={`פתח את ${trip.name}`}
         style={{ position: 'relative', height: 140, flexShrink: 0, overflow: 'hidden', padding: 0, border: 'none', cursor: 'pointer', background: 'linear-gradient(160deg, #0d9e6e 0%, #34d399 100%)', display: 'block', width: '100%' }}>
-        {images.length > 0 && (
-          // minmax(0, …) so a tall photo can't stretch its track past the 140px cover
-          <div aria-hidden="true" style={{ position: 'absolute', inset: 0, display: 'grid', gridTemplateColumns: images.length === 1 ? 'minmax(0, 1fr)' : 'minmax(0, 2fr) minmax(0, 1fr)', gridTemplateRows: images.length === 3 ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)', gap: 2 }}>
-            {images.map((src, i) => (
-              <img key={src} src={src} alt="" loading="lazy" decoding="async"
-                onError={e => { e.currentTarget.style.visibility = 'hidden'; }}
-                style={{ width: '100%', height: '100%', minWidth: 0, minHeight: 0, display: 'block', objectFit: 'cover', gridRow: i === 0 && images.length === 3 ? '1 / span 2' : undefined }} />
-            ))}
-          </div>
-        )}
+        <PhotoCollage images={images} />
         {images.length === 0 && <span aria-hidden="true" style={{ position: 'absolute', top: 18, left: 18, opacity: 0.35, display: 'flex' }}><MapIcon size={40} color="#fff" strokeWidth={1.5} /></span>}
         <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(transparent 30%, rgba(0,0,0,0.65))' }} />
         <span style={{ position: 'absolute', top: 10, right: 10, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: '3px 9px', background: agents ? 'rgba(255,255,255,0.92)' : 'rgba(15,23,42,0.55)', color: agents ? C.deep : '#fff' }}>
@@ -145,9 +139,9 @@ function TripCard({
             {mapsUrl && (
               <a href={mapsUrl} target="_blank" rel="noopener noreferrer" style={actionBtn}><Navigation size={13} aria-hidden="true" /> נווט</a>
             )}
-            <button type="button" onClick={onShare} disabled={sharing} title="שתפו וקבלו +15 XP"
+            <button type="button" onClick={onShare} title="שליחה בוואטסאפ או בקישור"
               style={{ ...actionBtn, ...(shared ? { borderColor: C.accent, color: C.accent, background: C.soft } : {}) }}>
-              {sharing ? '…' : shared ? '✓' : <ShareIcon />} {shared ? 'שותף' : 'שתפו'}
+              <ShareIcon /> {shared ? 'שותף' : 'שתפו'}
             </button>
             {/* Publishing and deleting belong to the owner; a joined member only plans along. */}
             {!trip.is_shared && (published ? (
@@ -194,7 +188,7 @@ export default function MyTrips() {
   const [showCreate, setShowCreate] = useState(false);
 
   const [confirmId, setConfirmId] = useState<string | null>(null);
-  const [sharingId, setSharingId] = useState<string | null>(null);
+  const [shareTrip, setShareTrip] = useState<Trip | null>(null);
   const [sharedIds, setSharedIds] = useState<Set<string>>(new Set());
   const [shareXp, setShareXp] = useState<XpResult | null>(null);
   const [publishingId, setPublishingId] = useState<string | null>(null);
@@ -238,26 +232,6 @@ export default function MyTrips() {
     });
   };
 
-  const handleShare = async (id: string) => {
-    if (sharingId === id) return;
-    setSharingId(id);
-    try {
-      const result = await api.trips.share(id);
-      if (result.xp_awarded && result.xp) setShareXp(result.xp);
-      setSharedIds(prev => new Set(prev).add(id));
-      const trip = trips.find(t => String(t.id) === id);
-      const url = `${globalThis.location.origin}/TripDetail?id=${id}`;
-      if (navigator.share && trip) {
-        navigator.share({ title: trip.name, url }).catch(() => {});
-      } else {
-        navigator.clipboard.writeText(url).then(() => toast.success('הקישור הועתק')).catch(() => {});
-      }
-    } catch (err) {
-      console.error('Share failed:', err);
-      toast.error('השיתוף נכשל. נסו שוב.');
-    } finally { setSharingId(null); }
-  };
-
   const handlePublish = async (id: string) => {
     setPublishingId(id);
     try {
@@ -297,6 +271,14 @@ export default function MyTrips() {
   return (
     <>
       {shareXp && <XpToast xp={shareXp} onDone={() => setShareXp(null)} />}
+      {shareTrip && (
+        <TripShareSheet trip={shareTrip} images={routeCoverImages(shareTrip.stops)}
+          open onClose={() => setShareTrip(null)} signedIn
+          onShared={result => {
+            if (result.xp_awarded && result.xp) setShareXp(result.xp);
+            setSharedIds(prev => new Set(prev).add(String(shareTrip.id)));
+          }} />
+      )}
       <style>{`
         @keyframes mytripsShimmer { 0% { background-position: -400px 0 } 100% { background-position: 400px 0 } }
         .mytrips-shimmer { background: linear-gradient(90deg, #eef2f1 25%, #f8fafc 50%, #eef2f1 75%); background-size: 800px 100%; animation: mytripsShimmer 1.4s infinite linear; }
@@ -376,14 +358,13 @@ export default function MyTrips() {
                       trip={trip}
                       confirming={confirmId === id}
                       deleting={deleteRoute.isPending && deleteRoute.variables === id}
-                      sharing={sharingId === id}
                       shared={sharedIds.has(id)}
                       published={!!trip.is_public || publishedIds.has(id)}
                       onOpen={() => navigate(`/TripDetail?id=${id}`)}
                       onAskDelete={() => setConfirmId(id)}
                       onCancelDelete={() => setConfirmId(null)}
                       onDelete={() => handleDelete(id)}
-                      onShare={() => handleShare(id)}
+                      onShare={() => setShareTrip(trip)}
                       onPublish={() => { setPublishTitle(trip.name ?? ''); setShowPublishModal(id); }}
                       onOpenPublic={() => navigate(`/trips/${id}`)}
                     />

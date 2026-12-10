@@ -35,8 +35,9 @@ export default defineConfig({
 
         // SPA: serve index.html for all navigation requests
         navigateFallback: 'index.html',
-        // Never intercept API calls or real files (sitemap.xml, robots.txt, privacy.html)
-        navigateFallbackDenylist: [/^\/api\//, /\.(xml|txt|html)$/],
+        // Never intercept API calls, real files (sitemap.xml, robots.txt, privacy.html) or the
+        // short share links /r/:id, which the server answers (link-preview card / redirect).
+        navigateFallbackDenylist: [/^\/api\//, /\.(xml|txt|html)$/, /^\/r\/\d+$/],
 
         runtimeCaching: [
           {
@@ -107,6 +108,12 @@ export default defineConfig({
         target: 'http://localhost:3000',
         changeOrigin: true,
         // No rewrite — Next.js serves routes under /api/...
+      },
+      // Short share links /r/:id (+ /image, the thumbnail): the backend serves the link-preview card or redirects.
+      '^/r/\\d+(/image)?(\\?.*)?$': {
+        target: 'http://localhost:3000',
+        changeOrigin: true,
+        rewrite: (path: string) => path.replace(/^\/r\//, '/api/share/route/'),
       },
     },
   },

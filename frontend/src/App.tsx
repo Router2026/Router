@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useState, lazy, Suspense } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useNavigationType } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useNavigationType, useParams } from 'react-router-dom';
 
 // We manage scroll restoration manually so Chrome doesn't override it on back navigation.
 if (globalThis.window !== undefined) globalThis.window.history.scrollRestoration = 'manual';
@@ -123,6 +123,15 @@ function RequireAuth({ children, allowGuest = false, reason }: Readonly<{
   return <>{children}</>;
 }
 
+/**
+ * Short share link /r/:id. The server answers it (link-preview card, then redirect); this only
+ * runs when the app shell caught it anyway (an older service worker), so go to the route page.
+ */
+function ShortLinkRedirect() {
+  const { id = '' } = useParams();
+  return <Navigate to={`/TripDetail?id=${encodeURIComponent(id)}`} replace />;
+}
+
 /** Inner app rendered inside Router so GuestBanner can use useNavigate */
 function AppRoutes() {
   const { user, isGuest } = useAuth();
@@ -186,7 +195,9 @@ function AppRoutes() {
         {/* ── Registered users only ────────────────────────── */}
         {/* Public: anyone can explore the planner; the page asks for sign-in before generating. */}
         <Route path="/TripPlanner" element={<RequireAuth reason={PLANNER_LOGIN_REASON}><Wrap name="TripPlanner"><TripPlanner /></Wrap></RequireAuth>} />
-        <Route path="/TripDetail" element={<RequireAuth><Wrap name="TripDetail"><TripDetail /></Wrap></RequireAuth>} />
+        {/* Shared route links from WhatsApp open without signing in (the API decides who may see it) */}
+        <Route path="/TripDetail" element={<Wrap name="TripDetail"><TripDetail /></Wrap>} />
+        <Route path="/r/:id" element={<ShortLinkRedirect />} />
         <Route path="/TripLive" element={<RequireAuth><Wrap name="TripLive"><TripLive /></Wrap></RequireAuth>} />
         <Route path="/TripRecap" element={<RequireAuth><Wrap name="TripRecap"><TripRecap /></Wrap></RequireAuth>} />
         <Route path="/Profile" element={<RequireAuth><Wrap name="Profile"><Profile /></Wrap></RequireAuth>} />

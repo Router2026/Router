@@ -4,6 +4,14 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/r/:id/image",
+      "destination": "https://router-self.vercel.app/api/share/route/:id/image"
+    },
+    {
+      "source": "/r/:id",
+      "destination": "https://router-self.vercel.app/api/share/route/:id"
+    },
+    {
       "source": "/Login",
       "destination": "/index.html"
     },

@@ -7,7 +7,7 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 
-export const SITE_URL = ((import.meta.env.VITE_SITE_URL as string | undefined) ?? 'https://router-16iu.vercel.app').replace(/\/$/, '');
+export const SITE_URL = ((import.meta.env.VITE_SITE_URL as string | undefined) ?? 'https://routeril.com').replace(/\/$/, '');
 export const SITE_NAME = 'ראוטר';
 export const DEFAULT_DESCRIPTION = 'גלו אתרי טבע בישראל, תכננו מסלולים ושתפו חוויות מהשטח.';
 export const DEFAULT_IMAGE = `${SITE_URL}/pwa-icon.jpg`;
