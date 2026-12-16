@@ -7,6 +7,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, toast, type Trip, type XpResult } from '../api';
+import { shareLink } from '../utils/share';
 import XpToast from '../components/XpToast';
 import Spinner from '../components/Spinner';
 import { useMyRoutes, useDeleteRoute, tripKeys } from '../hooks/useTrips';
@@ -238,24 +239,23 @@ export default function MyTrips() {
     });
   };
 
-  const handleShare = async (id: string) => {
+  const handleShare = (id: string) => {
     if (sharingId === id) return;
+    // Open the share sheet first, inside the tap (see utils/share.ts); the server share runs alongside.
+    const trip = trips.find(t => String(t.id) === id);
+    void shareLink({ title: trip?.name || 'מסלול בראוטר', url: `${globalThis.location.origin}/TripDetail?id=${id}` });
     setSharingId(id);
-    try {
-      const result = await api.trips.share(id);
-      if (result.xp_awarded && result.xp) setShareXp(result.xp);
-      setSharedIds(prev => new Set(prev).add(id));
-      const trip = trips.find(t => String(t.id) === id);
-      const url = `${globalThis.location.origin}/TripDetail?id=${id}`;
-      if (navigator.share && trip) {
-        navigator.share({ title: trip.name, url }).catch(() => {});
-      } else {
-        navigator.clipboard.writeText(url).then(() => toast.success('הקישור הועתק')).catch(() => {});
-      }
-    } catch (err) {
-      console.error('Share failed:', err);
-      toast.error('השיתוף נכשל. נסו שוב.');
-    } finally { setSharingId(null); }
+    api.trips.share(id)
+      .then(result => {
+        if (result.xp_awarded && result.xp) setShareXp(result.xp);
+        setSharedIds(prev => new Set(prev).add(id));
+      })
+      .catch(err => {
+        console.error('Share failed:', err);
+        // Without the server share a private trip's link shows "not found" to whoever opens it.
+        toast.error('לא הצלחנו לפתוח את המסלול לצפייה. נסו לשתף שוב.');
+      })
+      .finally(() => setSharingId(null));
   };
 
   const handlePublish = async (id: string) => {

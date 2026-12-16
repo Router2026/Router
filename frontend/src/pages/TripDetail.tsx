@@ -17,6 +17,7 @@ import { useAuth } from "../context/AuthContext";
 import { getSavedTrip, isTripSaved, refreshSavedTrip, removeSavedTrip, saveTripOffline } from "../utils/offlineTrips";
 import { toast } from "sonner";
 import Glyph from '../components/Glyph';
+import { shareLink } from "../utils/share";
 
 // ── Share icon helper ─────────────────────────────────────────────────────────
 
@@ -91,32 +92,24 @@ export default function TripDetail() {
       });
   }, [tripId, reloadKey]);
 
-  const handleShare = async () => {
+  const handleShare = () => {
     if (sharing || !tripId) return;
+    // Open the share sheet first, inside the tap (see utils/share.ts); the server share runs alongside.
+    void shareLink({ title: trip?.name || "מסלול בראוטר", url: `${globalThis.location.origin}/TripDetail?id=${tripId}` });
     // A visitor without an account just passes the link on (the server share and XP need sign-in).
-    if (!userId) {
-      if (navigator.share) {
-        navigator.share({ title: trip?.name || "מסלול בראוטר", url: globalThis.location.href }).catch(() => { });
-      } else {
-        navigator.clipboard.writeText(globalThis.location.href).then(() => toast.success("הקישור הועתק")).catch(() => { });
-      }
-      return;
-    }
+    if (!userId) return;
     setSharing(true);
-    try {
-      const result = await api.trips.share(tripId);
-      if (result.xp_awarded && result.xp) setShareXp(result.xp);
-      setShared(true);
-      if (navigator.share) {
-        await navigator.share({ title: trip?.name || 'המסלול שלי', text: trip?.description || '', url: globalThis.location.href }).catch(() => { });
-      } else {
-        navigator.clipboard.writeText(globalThis.location.href).catch(() => { });
-      }
-    } catch (err) {
-      console.error("Share failed:", err);
-    } finally {
-      setSharing(false);
-    }
+    api.trips.share(tripId)
+      .then(result => {
+        if (result.xp_awarded && result.xp) setShareXp(result.xp);
+        setShared(true);
+      })
+      .catch(err => {
+        console.error("Share failed:", err);
+        // Without the server share a private trip's link shows "not found" to whoever opens it.
+        toast.error("לא הצלחנו לפתוח את המסלול לצפייה. נסו לשתף שוב.");
+      })
+      .finally(() => setSharing(false));
   };
 
   const handleOfflineToggle = async () => {
