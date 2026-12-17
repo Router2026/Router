@@ -4,6 +4,28 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/POIDetail",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|Slackbot|LinkedInBot|Discordbot|SkypeUriPreview|Pinterest|redditbot|vkShare|Embedly|Iframely).*"
+        }
+      ],
+      "destination": "/api/og?page=poi"
+    },
+    {
+      "source": "/TripDetail",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|Slackbot|LinkedInBot|Discordbot|SkypeUriPreview|Pinterest|redditbot|vkShare|Embedly|Iframely).*"
+        }
+      ],
+      "destination": "/api/og?page=trip"
+    },
+    {
       "source": "/Login",
       "destination": "/index.html"
     },
