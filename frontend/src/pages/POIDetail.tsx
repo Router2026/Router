@@ -29,7 +29,7 @@ import {
 } from '../api';
 import { useAuth } from '../context/AuthContext';
 import {
-  Accessibility, Droplets, Leaf, Lock, LogIn, Map as MapIcon, MapPin, Mountain, Play, TriangleAlert,
+  Accessibility, Droplets, Leaf,  Map as MapIcon, MapPin, Mountain, Play, TriangleAlert,
   UserRound,
 } from 'lucide-react';
 import IconText from '../components/IconText';
@@ -893,7 +893,7 @@ export default function POIDetail() {
                   style={{ width: '100%', marginTop: 10, padding: '14px', borderRadius: 16, background: inBucket ? '#fef2f2' : '#f0fdf8', color: inBucket ? '#dc2626' : '#0d9e6e', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, border: `2px solid ${inBucket ? '#fca5a5' : '#6ee7b7'}`, transition: 'all 0.18s' }}>
                   {inBucket
                     ? <><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>הסר מסל המסלול</>
-                    : <><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>{bucketLock.isGuest ? <><Lock size={15} aria-hidden="true" />הוסף לסל המסלול — דרוש חשבון</> : 'הוסף לסל המסלול'}</>}
+                    : <><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>הוסף לסל המסלול</>}
                 </button>{bucketLock.PromptComponent}</>
               );
             })()}
@@ -949,16 +949,14 @@ export default function POIDetail() {
                   )}
                 </div>
               ))}
-              {isLoggedIn ? (
-                <button onClick={() => navigate(`/AddReport?poi_name=${encodeURIComponent(poi.name)}&location_id=${poiId}`)}
+                            {/* Same button for everyone: guests get the sign-in prompt, signed-out visitors the sign-in page. */}
+              <button onClick={() => {
+                if (isLoggedIn) navigate(`/AddReport?poi_name=${encodeURIComponent(poi.name)}&location_id=${poiId}`);
+                else if (isGuest) reportLock.guardAction(() => { });
+                else navigate('/Login', { state: { from: { pathname: '/POIDetail', search: `?id=${poiId}` } } });
+              }}
                   style={{ width: '100%', padding: '16px', border: '2px dashed #0d9e6e', borderRadius: 18, background: '#f0fdf8', color: '#0d9e6e', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16 }}>+ הוסף דיווח</button>
-              ) : isGuest ? (
-                <><button onClick={() => reportLock.guardAction(() => { })}
-                  style={{ width: '100%', padding: '16px', border: '2px dashed #fbbf24', borderRadius: 18, background: '#fffbeb', color: '#92400e', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><Lock size={15} aria-hidden="true" />הוסף דיווח — דרוש חשבון</button>{reportLock.PromptComponent}</>
-              ) : (
-                <button onClick={() => navigate('/Login')}
-                  style={{ width: '100%', padding: '16px', border: '2px dashed #94a3b8', borderRadius: 18, background: '#f8fafc', color: '#94a3b8', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><LogIn size={15} aria-hidden="true" />התחברו כדי להוסיף דיווח</button>
-              )}
+              {reportLock.PromptComponent}
             </div>
           )}
 
@@ -979,16 +977,14 @@ export default function POIDetail() {
                   )}
                 </div>
               ))}
-              {isLoggedIn ? (
-                <button onClick={() => navigate(`/AddReview?poi_name=${encodeURIComponent(poi.name)}&location_id=${poiId}`)}
+                            {/* Same button for everyone: guests get the sign-in prompt, signed-out visitors the sign-in page. */}
+              <button onClick={() => {
+                if (isLoggedIn) navigate(`/AddReview?poi_name=${encodeURIComponent(poi.name)}&location_id=${poiId}`);
+                else if (isGuest) reviewLock.guardAction(() => { });
+                else navigate('/Login', { state: { from: { pathname: '/POIDetail', search: `?id=${poiId}` } } });
+              }}
                   style={{ width: '100%', padding: '16px', border: '2px dashed #0d9e6e', borderRadius: 18, background: '#f0fdf8', color: '#0d9e6e', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16 }}>+ כתבו ביקורת</button>
-              ) : isGuest ? (
-                <><button onClick={() => reviewLock.guardAction(() => { })}
-                  style={{ width: '100%', padding: '16px', border: '2px dashed #fbbf24', borderRadius: 18, background: '#fffbeb', color: '#92400e', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><Lock size={15} aria-hidden="true" />כתבו ביקורת — דרוש חשבון</button>{reviewLock.PromptComponent}</>
-              ) : (
-                <button onClick={() => navigate('/Login')}
-                  style={{ width: '100%', padding: '16px', border: '2px dashed #94a3b8', borderRadius: 18, background: '#f8fafc', color: '#94a3b8', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><LogIn size={15} aria-hidden="true" />התחברו כדי לכתוב ביקורת</button>
-              )}
+              {reviewLock.PromptComponent}
             </div>
           )}
 

@@ -27,7 +27,6 @@ import AssistantLauncher from '../components/assistant/AssistantLauncher';
 import RouteLayer from '../components/RouteLayer';
 import { useAuth } from '../context/AuthContext';
 import { useGuestLock } from '../components/LockedFeature';
-import { Lock } from 'lucide-react';
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
@@ -525,7 +524,7 @@ export default function MapView() {
               </div>
               <button onClick={e => { e.stopPropagation(); bucketLock.guardAction(() => { if (inBucket) { removePoi(selectedPOI.id); } else { addPoi(selectedPOI); } }); }}
                 style={{ width: '100%', padding: '10px', border: `2px solid ${inBucket ? '#0d9e6e' : '#f1f5f9'}`, borderRadius: 12, background: inBucket ? '#f0fdf8' : '#f8fafc', color: inBucket ? '#0d9e6e' : '#64748b', fontSize: 13, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, transition: 'all 0.15s' }}>
-                {inBucket ? <>✓ נוסף לסל המסלול</> : bucketLock.isGuest ? <><Lock size={13} aria-hidden="true" /> הוספה לסל — דרוש חשבון</> : <>+ הוספה מהירה למסלול</>}
+                {inBucket ? <>✓ נוסף לסל המסלול</> : <>+ הוספה מהירה למסלול</>}
               </button>
             </div>
           </div>

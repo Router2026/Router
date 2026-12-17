@@ -342,7 +342,7 @@ const POICard = React.memo(function POICard({ poi, onDelete, onBeforeNavigate }:
   const { isFavorite, toggleFavorite } = useFavorites();
   const navigate = useNavigate();
   const { addPoi, removePoi, hasPoi } = useTripBucket();
-  const { user, isGuest } = useAuth();
+  const { user } = useAuth();
   const diff = DIFF_COLORS[poi.difficulty] || DIFF_COLORS['קל'];
   const inBucket = hasPoi(poi.id);
   const bucketLock = useGuestLock('הוספה לסל המסלול');
@@ -358,12 +358,10 @@ const POICard = React.memo(function POICard({ poi, onDelete, onBeforeNavigate }:
     favLock.guardAction(() => toggleFavorite(Number(poi.id)));
   };
 
-  const bucketStyleActive = inBucket
+  // Guests see the same buttons as members; tapping one opens the sign-in prompt (useGuestLock).
+  const bucketStyle = inBucket
     ? { ariaLabel: 'הסר מסל המסלול', border: '1.5px solid #0d9e6e', bg: '#f0fdf8', color: '#0d9e6e' }
     : { ariaLabel: 'הוסף לסל המסלול', border: '1.5px solid #e2e8f0', bg: '#f8fafc', color: '#64748b' };
-  const bucketStyle = isGuest
-    ? { ariaLabel: 'הוספה לסל המסלול — דרוש חשבון', border: '1.5px solid #e2e8f0', bg: '#f8fafc', color: '#94a3b8' }
-    : bucketStyleActive;
 
   return (
     <button type="button" onClick={() => { onBeforeNavigate?.(); navigate(`/POIDetail?id=${poi.id}`); }}
@@ -382,11 +380,8 @@ const POICard = React.memo(function POICard({ poi, onDelete, onBeforeNavigate }:
         )}
 
         <button onClick={handleFavToggle} aria-label={isFavorite(poi.id) ? 'הסר ממועדפים' : 'הוסף למועדפים'}
-          style={{ position: 'absolute', top: 10, right: 10, background: isGuest ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.9)', border: 'none', borderRadius: '50%', width: 34, height: 34, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          {isGuest
-            ? <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
-            : <svg width="16" height="16" viewBox="0 0 24 24" fill={isFavorite(poi.id) ? '#ef4444' : 'none'} stroke={isFavorite(poi.id) ? '#ef4444' : '#64748b'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" /></svg>
-          }
+          style={{ position: 'absolute', top: 10, right: 10, background: 'rgba(255,255,255,0.9)', border: 'none', borderRadius: '50%', width: 34, height: 34, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill={isFavorite(poi.id) ? '#ef4444' : 'none'} stroke={isFavorite(poi.id) ? '#ef4444' : '#64748b'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" /></svg>
         </button>
         {favLock.PromptComponent}
 
@@ -427,10 +422,7 @@ const POICard = React.memo(function POICard({ poi, onDelete, onBeforeNavigate }:
             <button onClick={handleBucketToggle}
               aria-label={bucketStyle.ariaLabel}
               style={{ marginTop: 10, width: '100%', padding: '7px', border: bucketStyle.border, borderRadius: 10, background: bucketStyle.bg, color: bucketStyle.color, fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, transition: 'all 0.15s' }}>
-              {isGuest
-                ? <><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg> הוספה לסל — דרוש חשבון</>
-                : addLabel
-              }
+              {addLabel}
             </button>
           );
         })()}
