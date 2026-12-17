@@ -17,7 +17,7 @@ import { useAuth } from "../context/AuthContext";
 import { getSavedTrip, isTripSaved, refreshSavedTrip, removeSavedTrip, saveTripOffline } from "../utils/offlineTrips";
 import { toast } from "sonner";
 import Glyph from '../components/Glyph';
-import { shareLink } from "../utils/share";
+import { shareLink, tripShareUrl } from "../utils/share";
 
 // ── Share icon helper ─────────────────────────────────────────────────────────
 
@@ -43,6 +43,8 @@ export default function TripDetail() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const tripId = searchParams.get("id") || "";
+  /** The key from a shared link (?s=…): opens the trip for people outside it. */
+  const linkKey = searchParams.get("s");
   const [trip, setTrip] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [sharing, setSharing] = useState(false);
@@ -76,7 +78,7 @@ export default function TripDetail() {
 
   useEffect(() => {
     if (!tripId) { setLoading(false); return; }
-    api.trips.get(tripId)
+    api.trips.get(tripId, linkKey)
       .then(data => { setTrip(data); refreshSavedTrip(data); setLoading(false); })
       .catch(() => {
         const saved = getSavedTrip(tripId);
@@ -90,26 +92,50 @@ export default function TripDetail() {
         // some other trip of the user's.
         setLoading(false);
       });
-  }, [tripId, reloadKey]);
+  }, [tripId, linkKey, reloadKey]);
 
   const handleShare = () => {
     if (sharing || !tripId) return;
-    // Open the share sheet first, inside the tap (see utils/share.ts); the server share runs alongside.
-    void shareLink({ title: trip?.name || "מסלול בראוטר", url: `${globalThis.location.origin}/TripDetail?id=${tripId}` });
-    // A visitor without an account just passes the link on (the server share and XP need sign-in).
-    if (!userId) return;
+    const title = trip?.name || "מסלול בראוטר";
+    // Only the trip's people get share_key from the server; they turn the link on (and earn XP).
+    // Anyone else who opened a shared link just passes that same link on.
+    const passOn = !userId || (!trip?.share_key && !!linkKey);
+    if (passOn) { void shareLink({ title, url: tripShareUrl(tripId, linkKey) }); return; }
     setSharing(true);
+    if (trip?.share_key) {
+      // Open the share sheet first, inside the tap (see utils/share.ts); the server share runs alongside.
+      void shareLink({ title, url: tripShareUrl(tripId, trip.share_key) });
+    }
     api.trips.share(tripId)
       .then(result => {
         if (result.xp_awarded && result.xp) setShareXp(result.xp);
         setShared(true);
+        // A copy saved before share links had keys: the key arrives only now. Safari may refuse
+        // the share sheet this late, and then shareLink copies the link instead.
+        if (!trip?.share_key) void shareLink({ title, url: tripShareUrl(tripId, result.share_key) });
+        setTrip((t: any) => t && ({ ...t, link_shared: true, share_key: result.share_key }));
       })
       .catch(err => {
         console.error("Share failed:", err);
-        // Without the server share a private trip's link shows "not found" to whoever opens it.
+        // Without the server share the link shows "not found" to whoever opens it.
         toast.error("לא הצלחנו לפתוח את המסלול לצפייה. נסו לשתף שוב.");
       })
       .finally(() => setSharing(false));
+  };
+
+  const [stopping, setStopping] = useState(false);
+  const handleStopSharing = () => {
+    if (stopping || !tripId) return;
+    if (!globalThis.confirm("להפסיק לשתף? מי שקיבל את הקישור לא יוכל לפתוח את המסלול יותר.")) return;
+    setStopping(true);
+    api.trips.unshare(tripId)
+      .then(({ share_key }) => {
+        setTrip((t: any) => t && ({ ...t, link_shared: false, share_key }));
+        setShared(false);
+        toast.success("השיתוף הופסק. קישורים שנשלחו כבר לא נפתחים.");
+      })
+      .catch(() => toast.error("לא הצלחנו להפסיק את השיתוף. נסו שוב."))
+      .finally(() => setStopping(false));
   };
 
   const handleOfflineToggle = async () => {
@@ -357,6 +383,14 @@ export default function TripDetail() {
             <div style={{ marginTop: 10, textAlign: "center", fontSize: 13, color: "#0d9e6e", fontWeight: 700 }}>
               מסלול שותף! {shareXp ? `+${shareXp.new_xp} XP` : ""}
             </div>
+          )}
+
+          {/* The owner can take the link back: links sent so far stop opening. */}
+          {userId != null && userId === trip.user_id && trip.link_shared && (
+            <button onClick={handleStopSharing} disabled={stopping}
+              style={{ display: "block", margin: "12px auto 0", background: "none", border: "none", color: "#64748b", fontSize: 13, fontWeight: 700, textDecoration: "underline", cursor: stopping ? "wait" : "pointer", fontFamily: "Heebo, sans-serif" }}>
+              {stopping ? "מפסיק לשתף…" : "הפסקת שיתוף הקישור"}
+            </button>
           )}
         </div>
       </div>

@@ -5,13 +5,16 @@ vi.mock("@/lib/auth/tokens", () => ({ getUserFromRequest: vi.fn() }));
 vi.mock("@/lib/routes/route-service", () => ({
   getRouteById: vi.fn(),
   canViewRoute: vi.fn(),
+  isRoutePerson: vi.fn(),
+  withShareKey: (r: Record<string, unknown>) => { const rest = { ...r }; delete rest.share_version; return { ...rest, share_key: "KEY" }; },
+  withoutShareVersion: (r: Record<string, unknown>) => { const rest = { ...r }; delete rest.share_version; return rest; },
   deleteRoute: vi.fn(),
   updateRoute: vi.fn(),
 }));
 
 import { DELETE, GET, PATCH } from "./route";
 import { getUserFromRequest } from "@/lib/auth/tokens";
-import { canViewRoute, deleteRoute, getRouteById, updateRoute } from "@/lib/routes/route-service";
+import { canViewRoute, deleteRoute, getRouteById, isRoutePerson, updateRoute } from "@/lib/routes/route-service";
 
 const mockUser = getUserFromRequest as ReturnType<typeof vi.fn>;
 const mockGet = getRouteById as ReturnType<typeof vi.fn>;
@@ -73,18 +76,38 @@ describe("PATCH /api/routes/:id", () => {
 
 describe("GET /api/routes/:id", () => {
   const mockCanView = canViewRoute as ReturnType<typeof vi.fn>;
+  const mockPerson = isRoutePerson as ReturnType<typeof vi.fn>;
+  const get = (search = "") => GET(new NextRequest(`http://localhost/api/routes/5${search}`), params("5"));
+
+  beforeEach(() => mockGet.mockResolvedValue({ id: 5, user_id: 7, share_version: 2, stops: [] }));
 
   it("answers 404 for a route the viewer may not see", async () => {
     mockUser.mockResolvedValue({ id: 8, is_admin: false });
     mockCanView.mockResolvedValue(false);
-    expect((await GET(req("GET"), params("5"))).status).toBe(404);
+    expect((await get()).status).toBe(404);
   });
 
-  it("returns the route when the viewer may see it", async () => {
+  it("passes the link key from ?s= to the access check", async () => {
     mockUser.mockResolvedValue(null);
     mockCanView.mockResolvedValue(true);
-    const res = await GET(req("GET"), params("5"));
+    mockPerson.mockResolvedValue(false);
+    const res = await get("?s=abc");
     expect(res.status).toBe(200);
-    expect(mockCanView).toHaveBeenCalledWith(expect.objectContaining({ id: 5 }), null);
+    expect(mockCanView).toHaveBeenCalledWith(expect.objectContaining({ id: 5 }), null, "abc");
+  });
+
+  it("sends the link key only to the route's people, and the version to nobody", async () => {
+    mockUser.mockResolvedValue(null);
+    mockCanView.mockResolvedValue(true);
+    mockPerson.mockResolvedValue(false);
+    const outsider = (await (await get("?s=abc")).json()).data;
+    expect(outsider.share_key).toBeUndefined();
+    expect(outsider.share_version).toBeUndefined();
+
+    mockUser.mockResolvedValue({ id: 7, is_admin: false });
+    mockPerson.mockResolvedValue(true);
+    const owner = (await (await get()).json()).data;
+    expect(owner.share_key).toBe("KEY");
+    expect(owner.share_version).toBeUndefined();
   });
 });

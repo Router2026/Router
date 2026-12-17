@@ -7,7 +7,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, toast, type Trip, type XpResult } from '../api';
-import { shareLink } from '../utils/share';
+import { shareLink, tripShareUrl } from '../utils/share';
 import XpToast from '../components/XpToast';
 import Spinner from '../components/Spinner';
 import { useMyRoutes, useDeleteRoute, tripKeys } from '../hooks/useTrips';
@@ -243,10 +243,13 @@ export default function MyTrips() {
     if (sharingId === id) return;
     // Open the share sheet first, inside the tap (see utils/share.ts); the server share runs alongside.
     const trip = trips.find(t => String(t.id) === id);
-    void shareLink({ title: trip?.name || 'מסלול בראוטר', url: `${globalThis.location.origin}/TripDetail?id=${id}` });
+    const title = trip?.name || 'מסלול בראוטר';
+    // The list carries each trip's link key; without it (older cache) the link waits for the server.
+    if (trip?.share_key) void shareLink({ title, url: tripShareUrl(id, trip.share_key) });
     setSharingId(id);
     api.trips.share(id)
       .then(result => {
+        if (!trip?.share_key) void shareLink({ title, url: tripShareUrl(id, result.share_key) });
         if (result.xp_awarded && result.xp) setShareXp(result.xp);
         setSharedIds(prev => new Set(prev).add(id));
       })

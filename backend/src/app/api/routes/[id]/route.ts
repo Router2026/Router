@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getRouteById, deleteRoute, updateRoute, canViewRoute } from "@/lib/routes/route-service";
+import { getRouteById, deleteRoute, updateRoute, canViewRoute, isRoutePerson, withShareKey, withoutShareVersion } from "@/lib/routes/route-service";
 import { getUserFromRequest } from "@/lib/auth/tokens";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { invalidatePublicTripsCache } from "@/lib/public-trips/feed-cache";
@@ -8,11 +8,16 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   try {
     const { id } = await params;
     const route = await getRouteById(Number.parseInt(id));
+    const viewer = await getUserFromRequest(req);
+    // `s` is the key from a shared link (lib/routes/share-link.ts).
+    const key = req.nextUrl.searchParams.get("s");
     // A private route answers 404 like a missing one, so ids can't be probed for existence.
-    if (!route || !(await canViewRoute(route, await getUserFromRequest(req)))) {
+    if (!route || !(await canViewRoute(route, viewer, key))) {
       return NextResponse.json(errorResponse("Route not found", "NOT_FOUND"), { status: 404 });
     }
-    return NextResponse.json(successResponse(route));
+    // The route's people get the link key so they can share; nobody else gets the version.
+    const body = (await isRoutePerson(route, viewer)) ? withShareKey(route) : withoutShareVersion(route);
+    return NextResponse.json(successResponse(body));
   } catch (err) {
     console.error("[GET /api/routes/[id]]", err);
     return NextResponse.json(errorResponse("Failed to fetch route", "DB_ERROR"), { status: 500 });
@@ -66,7 +71,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const body = await req.json();
     const updated = await updateRoute(authz.routeId, body);
     invalidatePublicTripsCache();
-    return NextResponse.json(successResponse(updated));
+    return NextResponse.json(successResponse(withShareKey(updated)));
   } catch (err) {
     console.error("[PATCH /api/routes/[id]]", err);
     return NextResponse.json(errorResponse("Failed to update route", "DB_ERROR"), { status: 500 });

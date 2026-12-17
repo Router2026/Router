@@ -10,6 +10,12 @@ export interface ShareInput {
   url: string;
 }
 
+/** A trip's share link. Without the key it opens only for the trip's people. */
+export function tripShareUrl(tripId: string | number, key?: string | null): string {
+  const base = `${globalThis.location.origin}/TripDetail?id=${encodeURIComponent(String(tripId))}`;
+  return key ? `${base}&s=${encodeURIComponent(key)}` : base;
+}
+
 export type ShareOutcome = 'shared' | 'copied' | 'cancelled' | 'failed';
 
 async function copy(url: string): Promise<ShareOutcome> {

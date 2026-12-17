@@ -1,5 +1,6 @@
 import type { RouteConditions } from "@/lib/ai-route/http";
 import { rawDb } from "@/lib/db/raw-client";
+import { shareKey, verifyShareKey } from "./share-link";
 
 export interface RouteStop {
   id?: number;
@@ -31,6 +32,12 @@ export interface Route {
   user_id?: number;
   /** In a user's list: true when they joined the route rather than own it. */
   is_shared?: boolean;
+  /** Link sharing is on (migration 0032); the link also needs the key. */
+  link_shared?: boolean;
+  /** Part of the share link key; never sent to clients (see withShareKey). */
+  share_version?: number;
+  /** The share link key, sent only to the route's people. */
+  share_key?: string;
   total_distance_km?: number;
   total_duration_hours: number;
   difficulty?: string;
@@ -70,25 +77,23 @@ export async function getRoutes(userId?: number): Promise<Route[]> {
     [routeIds]
   );
 
-  return routeRows.map(route => ({
+  // Only the routes' people (or an admin) get this list, so each row carries its link key.
+  return routeRows.map(route => withShareKey({
     ...route,
     total_duration_hours: Number.parseFloat(route.total_duration_hours as string) || 0,
     stops: stopRows
       .filter(s => s.route_id === route.id)
       .map(s => ({ ...s, poi_name: (s.poi_name || s.location_name || "") as string })),
-  })) as Route[];
+  } as Route)) as Route[];
 }
 
-/**
- * Who may read a route by id. Private by default: the owner, members who joined through an
- * invite link, and admins. Anyone signed in or not may read a published route, one the owner
- * or a member shared (the Share button sends /TripDetail?id=…), or an ownerless one.
- */
-export async function canViewRoute(
-  route: Pick<Route, "id" | "user_id"> & { is_public?: boolean | null; share_count?: number | null },
-  viewer: { id: number; is_admin?: boolean } | null,
-): Promise<boolean> {
-  if (route.user_id == null || route.is_public || (route.share_count ?? 0) > 0) return true;
+type ViewableRoute = Pick<Route, "id" | "user_id"> & {
+  is_public?: boolean | null; link_shared?: boolean | null; share_version?: number | null;
+};
+type Viewer = { id: number; is_admin?: boolean } | null;
+
+/** The route's people: its owner, members who joined through an invite link, and admins. */
+export async function isRoutePerson(route: Pick<Route, "id" | "user_id">, viewer: Viewer): Promise<boolean> {
   if (!viewer) return false;
   if (viewer.is_admin || viewer.id === route.user_id) return true;
   const { rows } = await rawDb.query(
@@ -96,6 +101,30 @@ export async function canViewRoute(
     [route.id, viewer.id],
   );
   return rows.length > 0;
+}
+
+/**
+ * Who may read a route by id. Private by default: the route's people (isRoutePerson).
+ * Anyone, signed in or not, may read a published route, an ownerless one, or one whose link
+ * is shared when they bring that link's key (`shareKey`, the `s` in /TripDetail?id=…&s=…).
+ */
+export async function canViewRoute(route: ViewableRoute, viewer: Viewer, key?: string | null): Promise<boolean> {
+  if (route.user_id == null || route.is_public) return true;
+  if (route.link_shared && verifyShareKey(key, route.id, route.share_version ?? 1)) return true;
+  return isRoutePerson(route, viewer);
+}
+
+/** The link key, for the route's people only: their client builds the share link from it. */
+export function withShareKey<T extends { id: number; share_version?: number | null }>(route: T): Omit<T, "share_version"> & { share_key: string } {
+  const { share_version, ...rest } = route;
+  return { ...rest, share_key: shareKey(route.id, share_version ?? 1) };
+}
+
+/** What someone outside the route sees: no version (a key is derived from it). */
+export function withoutShareVersion<T extends { share_version?: number | null }>(route: T): Omit<T, "share_version"> {
+  const rest: T = { ...route };
+  delete rest.share_version;
+  return rest;
 }
 
 export async function getRouteById(id: number): Promise<Route | null> {
