@@ -12,6 +12,8 @@ import { useGuestLock } from '../components/LockedFeature';
 import { mapRawToPoi } from '../utils/poiMapper';
 import Glyph from '../components/Glyph';
 import { categoryPlaceholder, fallbackToCategory } from '../utils/imageUtils';
+import { askConfirm } from '../utils/confirm';
+import { useRegions, useLocationMeta } from '../hooks/useLocations';
 
 // ── Persistence ──────────────────────────────────────────────────────────────
 
@@ -389,7 +391,7 @@ const POICard = React.memo(function POICard({ poi, onDelete, onBeforeNavigate }:
         {favLock.PromptComponent}
 
         {user?.is_admin && onDelete && (
-          <button onClick={e => { e.stopPropagation(); if (globalThis.confirm(`למחוק את "${poi.name}"?`)) onDelete(poi.id); }}
+          <button onClick={async e => { e.stopPropagation(); if (await askConfirm({ message: `למחוק את "${poi.name}"?`, confirmText: 'מחיקה', danger: true })) onDelete(poi.id); }}
             style={{ position: 'absolute', top: 10, left: 10, background: 'rgba(220,38,38,0.9)', border: 'none', borderRadius: '50%', width: 34, height: 34, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 8px rgba(0,0,0,0.2)' }}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6" /><path d="M14 11v6" /><path d="M9 6V4h6v2" /></svg>
           </button>
@@ -501,8 +503,11 @@ export default function Explore() {
   const hasMore = totalCount === null ? true : pois.length < totalCount;
 
   // ── Filter dropdown data ──────────────────────────────────────────────────
-  const [regions, setRegions] = useState<string[]>([]);
-  const [categories, setCategories] = useState<string[]>([]);
+  // Filter lists come from the shared React Query cache (1h), so returning to Explore refetches nothing
+  const { data: regionList } = useRegions();
+  const { data: locationMeta } = useLocationMeta();
+  const regions = useMemo(() => regionList?.map(r => r.name) ?? [], [regionList]);
+  const categories = useMemo(() => locationMeta?.categories ?? [], [locationMeta]);
 
   // ── Proximity sort (GPS) ──────────────────────────────────────────────────
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(() => restored?.state.userCoords ?? null);
@@ -552,18 +557,6 @@ export default function Explore() {
     };
     sessionStorage.setItem(EXPLORE_STATE_KEY, JSON.stringify(state));
   }, [search, selRegions, selCats, selDiffs, hasWater, hasShade, accessible, sortByProximity, userCoords]);
-
-  // ── Fetch filter meta once ────────────────────────────────────────────────
-  useEffect(() => {
-    api.regions.list()
-      .then(r => setRegions(r.map(reg => reg.name)))
-      .catch(console.error);
-
-    fetch(`${import.meta.env.VITE_API_URL ?? ''}/api/locations/meta`)
-      .then(r => r.json())
-      .then(({ data }) => { if (data?.categories) setCategories(data.categories); })
-      .catch(console.error);
-  }, []);
 
   // ── Core fetch ────────────────────────────────────────────────────────────
   // Reads fetchModeRef synchronously at call time so it always reflects the

@@ -24,7 +24,7 @@ function Thumb({ url, video }: Readonly<{ url: string; video?: boolean }>) {
     <div style={{ width: 56, height: 56, borderRadius: 10, overflow: 'hidden', flexShrink: 0, background: '#1e293b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       {video
         ? <Play size={18} color="#fff" aria-hidden="true" />
-        : <img src={url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+        : <img loading="lazy" decoding="async" src={url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }}
             onError={e => { (e.target as HTMLImageElement).src = RouterLogo; }} />}
     </div>
   );

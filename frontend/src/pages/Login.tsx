@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Glyph from '../components/Glyph';
+import { api } from '../api';
+import { toast } from 'sonner';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL ?? '';
 
@@ -84,8 +86,12 @@ export default function Login() {
 
   const handleResendVerification = async () => {
     if (!unverifiedEmail) return;
-    await fetch((import.meta.env.VITE_API_URL ?? '') + '/api/auth/resend-verification', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: unverifiedEmail }) });
-    setResentVerification(true);
+    try {
+      await api.auth.resendVerification(unverifiedEmail);
+      setResentVerification(true);
+    } catch {
+      toast.error('השליחה נכשלה. נסו שוב בעוד דקה.');
+    }
   };
 
   const inputBase: React.CSSProperties = {

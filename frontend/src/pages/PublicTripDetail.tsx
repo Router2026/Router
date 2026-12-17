@@ -845,7 +845,7 @@ export default function PublicTripDetail() {
                   <div key={img.id} style={{ position: 'relative', borderRadius: 12, overflow: 'hidden', aspectRatio: '1' }}>
                     <button type="button" onClick={() => setSelectedGalleryImg(img.image_url)}
                       style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', width: '100%', height: '100%', display: 'block' }}>
-                      <img src={img.image_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                      <img loading="lazy" decoding="async" src={img.image_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
                     </button>
                     {isOwner && (
                       <button onClick={e => { e.stopPropagation(); handleDeleteRouteImage(img.id); }}
@@ -936,7 +936,7 @@ export default function PublicTripDetail() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', background: '#f8fafc', justifyContent: 'space-between' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     {m.avatar_url
-                      ? <img src={m.avatar_url} style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover' }} alt="" />
+                      ? <img loading="lazy" decoding="async" src={m.avatar_url} style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover' }} alt="" />
                       : <div style={{ width: 28, height: 28, borderRadius: '50%', background: '#7c3aed', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 800 }}>{m.username?.[0]?.toUpperCase()}</div>
                     }
                     <div>
@@ -951,7 +951,7 @@ export default function PublicTripDetail() {
                 </div>
                 {m.media_type === 'image'
                   ? <button type="button" onClick={() => setSelectedGalleryImg(m.url)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', width: '100%', display: 'block' }}>
-                      <img src={m.url} alt={m.caption || ''}
+                      <img loading="lazy" decoding="async" src={m.url} alt={m.caption || ''}
                         style={{ width: '100%', maxHeight: 280, objectFit: 'cover', display: 'block' }} />
                     </button>
                   : <video src={m.url} controls style={{ width: '100%', maxHeight: 280, display: 'block', background: '#000' }}>
@@ -1044,7 +1044,7 @@ export default function PublicTripDetail() {
           {isAuth ? (
             <div style={{ marginBottom: 20, display: 'flex', gap: 10, alignItems: 'flex-start' }}>
               <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'linear-gradient(135deg,#0d9e6e,#34d399)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, color: '#fff', fontWeight: 800, flexShrink: 0, marginTop: 2 }}>
-                {(user as any).avatar_url ? <img src={(user as any).avatar_url} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" /> : ((user as any).username || 'U').charAt(0).toUpperCase()}
+                {(user as any).avatar_url ? <img loading="lazy" decoding="async" src={(user as any).avatar_url} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" /> : ((user as any).username || 'U').charAt(0).toUpperCase()}
               </div>
               <div style={{ flex: 1 }}>
                 <textarea
@@ -1089,7 +1089,7 @@ export default function PublicTripDetail() {
                 <button type="button" aria-label={`הפרופיל של ${c.username}`}
                   onClick={() => navigate(`/profile/${c.user_id}`)}
                   style={{ width: 36, height: 36, borderRadius: '50%', flexShrink: 0, background: 'linear-gradient(135deg,#0d9e6e,#34d399)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, color: '#fff', fontWeight: 800, cursor: 'pointer', border: 'none', padding: 0 }}>
-                  {c.avatar_url ? <img src={c.avatar_url} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" /> : c.username.charAt(0).toUpperCase()}
+                  {c.avatar_url ? <img loading="lazy" decoding="async" src={c.avatar_url} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" /> : c.username.charAt(0).toUpperCase()}
                 </button>
                 <div style={{ flex: 1 }}>
                   <div style={{ background: '#f8fafc', borderRadius: '4px 14px 14px 14px', padding: '10px 14px' }}>

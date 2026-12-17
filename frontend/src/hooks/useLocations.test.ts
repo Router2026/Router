@@ -241,6 +241,7 @@ describe('useLocationMeta', () => {
   it('fetches location meta', async () => {
     const meta = { categories: ['a'], difficulties: ['easy'], total_count: 10 }
     const mockFetchFn = vi.fn().mockResolvedValue({
+      ok: true,
       json: async () => ({ data: meta }),
     })
     vi.stubGlobal('fetch', mockFetchFn)
@@ -248,5 +249,16 @@ describe('useLocationMeta', () => {
     const { result } = renderHook(() => useLocationMeta(), { wrapper: makeWrapper() })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(result.current.data).toEqual(meta)
+  })
+
+  it('treats a server error as an error, not as empty meta to cache', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false, status: 500,
+      json: async () => ({ error: 'DB_ERROR' }),
+    }))
+
+    const { result } = renderHook(() => useLocationMeta(), { wrapper: makeWrapper() })
+    await waitFor(() => expect(result.current.isError).toBe(true), { timeout: 5000 })
+    expect(result.current.data).toBeUndefined()
   })
 })

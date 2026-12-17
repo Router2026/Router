@@ -120,6 +120,8 @@ export function useLocationMeta() {
         queryKey: locationKeys.meta(),
         queryFn: async () => {
             const res = await fetch(`${import.meta.env.VITE_API_URL ?? ''}/api/locations/meta`);
+            // Throw so React Query retries, rather than caching an empty answer for an hour
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const json = await res.json();
             return json.data as LocationMeta;
         },

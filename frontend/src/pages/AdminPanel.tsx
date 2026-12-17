@@ -307,7 +307,7 @@ function CommunityPoisTab() {
               {Array.isArray(poi.photos) && poi.photos.length > 0 && (
                 <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
                   {poi.photos.slice(0, 4).map(url => (
-                    <img key={url} src={url} alt=""
+                    <img loading="lazy" decoding="async" key={url} src={url} alt=""
                       style={{
                         width: 52, height: 52, borderRadius: 10,
                         objectFit: 'cover', border: '1px solid #e2e8f0',

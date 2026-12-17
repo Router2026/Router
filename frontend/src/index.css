@@ -94,3 +94,6 @@ body {
 }
 .fab-bucket { position: fixed; bottom: var(--fab-bottom); right: var(--fab-side); }
 .fab-assistant { position: fixed; bottom: var(--fab-bottom); left: var(--fab-side); }
+
+/* App confirm dialog (components/ConfirmDialog.tsx) */
+dialog::backdrop { background: rgba(15, 23, 42, 0.45); }

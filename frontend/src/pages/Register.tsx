@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { api, type AppStats, type Region } from '../api';
 import { roundToThousands } from '../utils/helper';
 import Glyph from '../components/Glyph';
+import { toast } from 'sonner';
 
 function StrengthBar({ password }: { password: string }) {
   const score = [/.{6,}/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter(r => r.test(password)).length;
@@ -151,7 +152,7 @@ export default function Register() {
       <div style={{ fontSize: 13, color: '#94a3b8', textAlign: 'center' }}>
         לא קיבלת? בדוק תיקיית ספאם או{' '}
         <button onClick={async () => {
-          try { await fetch((import.meta.env.VITE_API_URL ?? '') + '/api/auth/resend-verification', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) }); alert('נשלח שוב!'); } catch { /* intentional */ }
+          try { await api.auth.resendVerification(email); toast.success('שלחנו שוב את קישור האימות'); } catch { toast.error('השליחה נכשלה. נסו שוב בעוד דקה.'); }
         }} style={{ background: 'none', border: 'none', color: '#0d9e6e', cursor: 'pointer', fontWeight: 700, fontSize: 13, padding: 0 }}>שלח שוב</button>
       </div>
       <button onClick={() => navigate('/Login')} style={{ marginTop: 8, padding: '12px 28px', background: '#0d9e6e', color: '#fff', border: 'none', borderRadius: 12, fontWeight: 800, fontSize: 15, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>

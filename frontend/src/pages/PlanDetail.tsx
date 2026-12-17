@@ -16,6 +16,7 @@ import type { Act } from '../components/plans/types';
 import { C, GROUP_TYPES, STAGES, btn, card, chip, formatDay, input, kindMeta, label, linkBtn, primaryBtn, showError } from '../components/plans/ui';
 import { AvatarStack } from '../components/plans/Avatar';
 import Glyph from '../components/Glyph';
+import { askConfirm } from '../utils/confirm';
 
 const REFRESH_MS = 15_000;
 
@@ -147,8 +148,8 @@ export default function PlanDetail() {
               {plan.stage === 'deciding' && (
                 <>
                   <button type="button" style={primaryBtn} disabled={busy === 'stage'}
-                    onClick={() => {
-                      if (!chosenCount && !confirm('עוד לא נבחרו מקומות. לסגור בכל זאת?')) return;
+                    onClick={async () => {
+                      if (!chosenCount && !(await askConfirm({ message: 'עוד לא נבחרו מקומות. לסגור בכל זאת?', confirmText: 'סגירה' }))) return;
                       void setStage('closed');
                     }}>סוגרים את התוכנית ✓</button>
                   <button type="button" style={btn} disabled={busy === 'stage'} onClick={() => setStage('collecting')}>חזרה לאיסוף</button>
@@ -226,7 +227,7 @@ function InviteBox({ state, act, busy }: Readonly<{ state: PlanState; act: Act; 
               style={{ ...btn, background: '#25d366', borderColor: '#25d366', color: '#fff', textDecoration: 'none' }}>שליחה בוואטסאפ</a>
             <button type="button" style={btn} onClick={copy}>העתקת קישור</button>
             <button type="button" style={btn} disabled={busy === 'invite'} title="הקישור הקודם יפסיק לעבוד"
-              onClick={() => { if (confirm('ליצור קישור חדש? הקישור הקודם יפסיק לעבוד (מי שכבר הצטרף נשאר).')) act('invite', () => api.plans.newInvite(plan.id)); }}>קישור חדש</button>
+              onClick={async () => { if (await askConfirm({ title: 'ליצור קישור חדש?', message: 'הקישור הקודם יפסיק לעבוד (מי שכבר הצטרף נשאר).', confirmText: 'קישור חדש' })) act('invite', () => api.plans.newInvite(plan.id)); }}>קישור חדש</button>
           </div>
           <button type="button" style={{ ...linkBtn, marginTop: 8 }} onClick={() => act('inviteOff', () => api.plans.disableInvite(plan.id))}>
             כיבוי הקישור (מי שכבר הצטרף נשאר)
@@ -288,7 +289,7 @@ function Settings({ state, act, busy, onDeleted }: Readonly<{ state: PlanState; 
         <button type="button" style={primaryBtn} disabled={!title.trim() || busy === 'settings'} onClick={save}>שמירה</button>
         {me.role === 'owner' && (
           <button type="button" style={{ ...linkBtn, color: C.red, marginInlineStart: 'auto' }}
-            onClick={() => { if (confirm(`למחוק את "${plan.title}" לכולם? אי אפשר לבטל.`)) act('delete', () => api.plans.remove(plan.id), { done: onDeleted }); }}>
+            onClick={async () => { if (await askConfirm({ title: `למחוק את "${plan.title}"?`, message: 'התוכנית תימחק לכולם. אי אפשר לבטל.', confirmText: 'מחיקה', danger: true })) act('delete', () => api.plans.remove(plan.id), { done: onDeleted }); }}>
             מחיקת התוכנית
           </button>
         )}

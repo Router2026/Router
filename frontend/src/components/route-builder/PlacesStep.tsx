@@ -236,7 +236,7 @@ export default function PlacesStep({
                     {picked.slice(0, 4).map((p, i) => (
                       <span key={p.id} style={{ width: 30, height: 30, borderRadius: '50%', border: '2px solid #fff', marginInlineStart: i ? -10 : 0, background: C.soft, overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 1px 4px rgba(0,0,0,0.15)' }}>
                         {p.main_image
-                          ? <img src={p.main_image} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                          ? <img loading="lazy" decoding="async" src={p.main_image} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                           : <MapPin size={14} color={C.accent} aria-hidden="true" />}
                       </span>
                     ))}

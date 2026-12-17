@@ -18,6 +18,7 @@ import { getSavedTrip, isTripSaved, refreshSavedTrip, removeSavedTrip, saveTripO
 import { toast } from "sonner";
 import Glyph from '../components/Glyph';
 import { shareLink, tripShareUrl } from "../utils/share";
+import { askConfirm } from '../utils/confirm';
 
 // ── Share icon helper ─────────────────────────────────────────────────────────
 
@@ -124,9 +125,9 @@ export default function TripDetail() {
   };
 
   const [stopping, setStopping] = useState(false);
-  const handleStopSharing = () => {
+  const handleStopSharing = async () => {
     if (stopping || !tripId) return;
-    if (!globalThis.confirm("להפסיק לשתף? מי שקיבל את הקישור לא יוכל לפתוח את המסלול יותר.")) return;
+    if (!(await askConfirm({ title: 'להפסיק לשתף?', message: 'מי שקיבל את הקישור לא יוכל לפתוח את המסלול יותר.', confirmText: 'הפסקת שיתוף', danger: true }))) return;
     setStopping(true);
     api.trips.unshare(tripId)
       .then(({ share_key }) => {
