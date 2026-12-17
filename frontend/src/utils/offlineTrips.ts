@@ -6,7 +6,7 @@
 // (vite.config.ts → 'basemap-tiles-v2'), so Leaflet's normal tile requests hit them offline.
 
 import type { Trip } from '../api';
-import { BASEMAP_URL } from './mapTiles';
+import { BASEMAP_URL } from './basemap';
 
 const STORE_KEY = 'router_offline_trips';
 export const TILE_CACHE = 'basemap-tiles-v2';
