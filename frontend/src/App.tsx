@@ -63,11 +63,20 @@ const TermsOfService  = lazy(() => import('./pages/TermsOfService'));
 const PrivacyPolicy   = lazy(() => import('./pages/PrivacyPolicy'));
 const LegalDisclaimer = lazy(() => import('./pages/LegalDisclaimer'));
 
+/**
+ * Suspense fallback while a page's chunk loads. Chunks usually come from the service worker
+ * cache in a few ms, so it stays blank for the first 250 ms instead of flashing "טוען...".
+ */
 function PageLoader() {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setShow(true), 250);
+    return () => clearTimeout(t);
+  }, []);
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '60vh', color: '#94a3b8', fontFamily: 'Heebo, sans-serif' }}>
-      טוען...
-    </div>
+    <output aria-label="טוען" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, height: '60vh', color: '#64748b', fontFamily: 'Heebo, sans-serif', fontSize: 15 }}>
+      {show && <><Spinner size={20} color="#0d9e6e" /> טוען...</>}
+    </output>
   );
 }
 
@@ -83,6 +92,7 @@ import { ConfirmHost } from './components/ConfirmDialog';
 import { setAuthToken } from './api';
 import { syncAccountUiState } from './utils/uiState';
 import './index.css';
+import Spinner from './components/Spinner';
 
 function TokenSync() {
   const { token } = useAuth();

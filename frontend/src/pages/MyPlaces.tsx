@@ -60,7 +60,7 @@ function PlaceCard({
           display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 28,
         }}>
           {mainPhoto
-            ? <img src={mainPhoto} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+            ? <img loading="lazy" decoding="async" src={mainPhoto} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
             : <Glyph e="📍" />
           }
         </div>

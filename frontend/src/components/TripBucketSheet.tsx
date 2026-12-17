@@ -156,7 +156,7 @@ function BucketListItem({
         <div style={{ width: 26, height: 26, borderRadius: '50%', background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: '#fff', fontSize: 12, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
           {index + 1}
         </div>
-        <img
+        <img loading="lazy" decoding="async"
           src={poi.main_image || categoryPlaceholder(poi.category)}
           alt={poi.name}
           onError={fallbackToCategory(poi.category)}

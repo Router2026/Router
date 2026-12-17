@@ -13,6 +13,7 @@ import { mapRawToPoi } from '../utils/poiMapper';
 import Glyph from '../components/Glyph';
 import { categoryPlaceholder, fallbackToCategory } from '../utils/imageUtils';
 import { askConfirm } from '../utils/confirm';
+import { useRegions, useLocationMeta } from '../hooks/useLocations';
 
 // ── Persistence ──────────────────────────────────────────────────────────────
 
@@ -502,8 +503,11 @@ export default function Explore() {
   const hasMore = totalCount === null ? true : pois.length < totalCount;
 
   // ── Filter dropdown data ──────────────────────────────────────────────────
-  const [regions, setRegions] = useState<string[]>([]);
-  const [categories, setCategories] = useState<string[]>([]);
+  // Filter lists come from the shared React Query cache (1h), so returning to Explore refetches nothing
+  const { data: regionList } = useRegions();
+  const { data: locationMeta } = useLocationMeta();
+  const regions = useMemo(() => regionList?.map(r => r.name) ?? [], [regionList]);
+  const categories = useMemo(() => locationMeta?.categories ?? [], [locationMeta]);
 
   // ── Proximity sort (GPS) ──────────────────────────────────────────────────
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(() => restored?.state.userCoords ?? null);
@@ -553,18 +557,6 @@ export default function Explore() {
     };
     sessionStorage.setItem(EXPLORE_STATE_KEY, JSON.stringify(state));
   }, [search, selRegions, selCats, selDiffs, hasWater, hasShade, accessible, sortByProximity, userCoords]);
-
-  // ── Fetch filter meta once ────────────────────────────────────────────────
-  useEffect(() => {
-    api.regions.list()
-      .then(r => setRegions(r.map(reg => reg.name)))
-      .catch(console.error);
-
-    fetch(`${import.meta.env.VITE_API_URL ?? ''}/api/locations/meta`)
-      .then(r => r.json())
-      .then(({ data }) => { if (data?.categories) setCategories(data.categories); })
-      .catch(console.error);
-  }, []);
 
   // ── Core fetch ────────────────────────────────────────────────────────────
   // Reads fetchModeRef synchronously at call time so it always reflects the
