@@ -171,6 +171,8 @@ export interface Region {
   center_lat: number; center_lng: number; zoom: number;
   radius_meters: number; color: string;
   polygon_coords: [number, number][] | null;
+  /** A photo from the region for its card (a featured place's); absent from older backends. */
+  cover_image?: string | null;
 }
 
 export interface POI {

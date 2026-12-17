@@ -77,6 +77,8 @@ body {
   color: #1a2e2a !important;
   white-space: nowrap !important;
   pointer-events: none !important;
+  /* White halo so names stay readable over the basemap's own labels and roads */
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 6px #fff, 0 0 6px #fff;
 }
 .region-label::before { display: none !important; }
 
@@ -97,3 +99,20 @@ body {
 
 /* App confirm dialog (components/ConfirmDialog.tsx) */
 dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
+
+/* Map credit: required by the tile provider, so it stays visible, but on one quiet line instead of
+   two lines of 12px text under every small map. Hover or keyboard focus shows it in full. */
+.leaflet-control-attribution {
+  font-size: 9px !important;
+  line-height: 1.4 !important;
+  padding: 0 5px !important;
+  background: rgba(255, 255, 255, 0.7) !important;
+  color: #64748b !important;
+  max-width: calc(100% - 8px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.leaflet-control-attribution:hover,
+.leaflet-control-attribution:focus-within { white-space: normal; }
+.leaflet-control-attribution a { color: #64748b !important; }

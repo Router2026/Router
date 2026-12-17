@@ -78,7 +78,7 @@ export default function Layout({ children, currentPageName }: Readonly<{ childre
           <div style={{ display: 'flex', justifyContent: 'space-around', alignItems: 'center', maxWidth: 640, margin: '0 auto', padding: '6px 0 4px' }}>
             {NAV_ITEMS.map(({ label, value, tourId, Icon, path }) => {
               const active = isTabActive(value, location.pathname);
-              // These nav items are locked for guest users: the link goes to sign-in, then back here
+              // Members-only tabs: for guests the link goes to sign-in, then back here. No lock mark (as elsewhere).
               const guestLocked = isGuest && (value === 'TripPlanner' || value === 'Profile');
               return (
                 <Link
@@ -88,17 +88,12 @@ export default function Layout({ children, currentPageName }: Readonly<{ childre
                   state={guestLocked ? { from: { pathname: path } } : undefined}
                   aria-label={guestLocked ? `${label} — דרוש חשבון` : label}
                   aria-current={active ? 'page' : undefined}
-                  style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, background: 'none', border: 'none', cursor: 'pointer', padding: '5px 10px', borderRadius: 12, minWidth: 44, opacity: guestLocked ? 0.7 : 1, position: 'relative', textDecoration: 'none', WebkitTapHighlightColor: 'transparent' }}
+                  style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, background: 'none', border: 'none', cursor: 'pointer', padding: '5px 10px', borderRadius: 12, minWidth: 44, position: 'relative', textDecoration: 'none', WebkitTapHighlightColor: 'transparent' }}
                 >
                   <div style={{ width: 38, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 10, background: active ? '#e8f9f3' : 'transparent', transition: 'all 0.2s' }}>
                     <Icon active={active} />
                   </div>
                   <span style={{ fontSize: 11, fontWeight: active ? 700 : 500, color: active ? '#0d9e6e' : INACTIVE, fontFamily: 'Heebo, sans-serif' }}>{label}</span>
-                  {guestLocked && (
-                    <div aria-hidden="true" style={{ position: 'absolute', top: 2, right: 6, width: 12, height: 12, background: '#fbbf24', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <svg width="7" height="7" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
-                    </div>
-                  )}
                 </Link>
               );
             })}

@@ -26,6 +26,22 @@ export function installSnoozed(now = Date.now()): boolean {
   return Number.isFinite(ts) && ts > 0 && now - ts < INSTALL_SNOOZE_MS;
 }
 
+const VISITS_KEY = 'router_visit_count';
+const VISIT_COUNTED = 'router_visit_counted';
+
+/** Visits on this device, counting the current one once per browser session. */
+export function countVisit(): number {
+  try {
+    const prev = Number(localStorage.getItem(VISITS_KEY)) || 0;
+    if (sessionStorage.getItem(VISIT_COUNTED)) return Math.max(prev, 1);
+    sessionStorage.setItem(VISIT_COUNTED, '1');
+    localStorage.setItem(VISITS_KEY, String(prev + 1));
+    return prev + 1;
+  } catch {
+    return 1;
+  }
+}
+
 function pushToAccount(patch: Partial<Record<keyof AccountUiState, string>>) {
   if (!getAuthToken()) return; // guests: this device only
   api.users.updateUiState(patch).catch(() => { /* best effort; the device copy still holds */ });

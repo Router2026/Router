@@ -29,7 +29,7 @@ import {
 } from '../api';
 import { useAuth } from '../context/AuthContext';
 import {
-  Accessibility, Droplets, Leaf, Lock, LogIn, Map as MapIcon, MapPin, Mountain, Play, TriangleAlert,
+  Accessibility, Droplets, Leaf,  Map as MapIcon, MapPin, Mountain, Play, TriangleAlert,
   UserRound,
 } from 'lucide-react';
 import IconText from '../components/IconText';
@@ -310,7 +310,7 @@ function MiniMap({ poi }: { poi: POI }) {
         {geoError && <div style={{ fontSize: 12, color: '#dc2626', marginBottom: 8, textAlign: 'center' }}>{geoError}</div>}
         {!userCoords ? (
           <button onClick={handleGetLocation} disabled={geoLoading}
-            style={{ width: '100%', padding: '10px', border: 'none', borderRadius: 14, background: geoLoading ? '#e2e8f0' : 'linear-gradient(135deg, #3b82f6, #60a5fa)', color: geoLoading ? '#94a3b8' : '#fff', fontSize: 14, fontWeight: 700, cursor: geoLoading ? 'default' : 'pointer', fontFamily: 'Heebo, sans-serif' }}>
+            style={{ width: '100%', padding: '10px', border: 'none', borderRadius: 14, background: geoLoading ? '#f1f5f9' : '#f0fdf8', color: geoLoading ? '#94a3b8' : '#0d9e6e', outline: geoLoading ? undefined : '2px solid #d1fae5', outlineOffset: -2, fontSize: 14, fontWeight: 700, cursor: geoLoading ? 'default' : 'pointer', fontFamily: 'Heebo, sans-serif' }}>
             {geoLoading ? 'מאתר מיקום...' : <IconText icon={MapPin} size={15} gap={6}>הצג מסלול מהמיקום שלי</IconText>}
           </button>
         ) : (
@@ -360,6 +360,11 @@ function StarRating({
   const ratingCount = summary?.count ?? 0;
   const activeStars = hovered || pending || userRating;
   const btn: React.CSSProperties = { padding: '8px 14px', borderRadius: 10, fontWeight: 700, fontSize: 13, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', minHeight: 36 };
+
+  // Five grey stars that can't be pressed, above "no ratings yet", only took space.
+  if (!isLoggedIn && ratingCount === 0) {
+    return <div style={{ fontSize: 13, color: '#64748b', direction: 'rtl', paddingTop: 4 }}>עוד אין דירוגים · התחברו כדי לדרג ראשונים</div>;
+  }
 
   return (
     <div style={{ direction: 'rtl' }}>
@@ -716,6 +721,11 @@ export default function POIDetail() {
     }
   };
 
+  const openWaze = () => {
+    if (!poi) return;
+    window.open(`https://waze.com/ul?ll=${poi.latitude},${poi.longitude}&navigate=yes`, '_blank', 'noopener,noreferrer');
+  };
+
   const openGoogleMaps = () => {
     if (!poi) return;
     window.open(`https://maps.google.com/?q=${poi.latitude},${poi.longitude}`, '_blank', 'noopener,noreferrer');
@@ -845,14 +855,14 @@ export default function POIDetail() {
             <div style={{ marginBottom: 16, direction: 'rtl' }}>
               <span style={{ background: '#f0fdf8', color: '#0d9e6e', borderRadius: 10, padding: '6px 14px', fontSize: 13, fontWeight: 800 }}>{poi.category}</span>
             </div>
-            {/* Two ratings, kept apart: Google's and Router users' (the stars a user can set) */}
+            {/* Two ratings, kept apart: Google's (real numbers, first) and Router users' (the stars a user can set) */}
             <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start', marginBottom: 16, direction: 'rtl' }}>
+              <GoogleRatingBlock place={poi} />
               <div>
                 <div style={{ fontSize: 11, color: '#94a3b8', fontWeight: 700, marginBottom: 2 }}>דירוג משתמשי Router</div>
                 <StarRating locationId={poiIdNum} initialSummary={ratingSummary} isLoggedIn={isLoggedIn}
                   onChanged={summary => queryClient.setQueryData<POIDetailData>(poiDetailKeys.detail(poiId), old => old ? { ...old, ratingSummary: summary } : old)} />
               </div>
-              <GoogleRatingBlock place={poi} />
             </div>
             <GooglePlaceInfo place={poi} />
             <p style={{ fontSize: 15, color: '#475569', lineHeight: 1.8, textAlign: 'right', marginBottom: poi.description_source === 'wikipedia' ? 6 : 24 }}>{poi.description}</p>
@@ -881,11 +891,18 @@ export default function POIDetail() {
               {poi.has_shade && <span style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#f0fdf4', borderRadius: 12, padding: '8px 14px', fontSize: 13, fontWeight: 700, color: '#16a34a' }}><Leaf size={14} aria-hidden="true" />יש צל</span>}
               {poi.accessible && <span style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#faf5ff', borderRadius: 12, padding: '8px 14px', fontSize: 13, fontWeight: 700, color: '#7c3aed' }}><Accessibility size={14} aria-hidden="true" />נגיש</span>}
             </div>
-            <button onClick={openGoogleMaps}
-              style={{ width: '100%', marginTop: 20, padding: '14px', border: 'none', borderRadius: 16, background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: '#fff', fontSize: 16, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, boxShadow: '0 6px 20px rgba(13,158,110,0.25)' }}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></svg>
-              פתח בגוגל מפות
-            </button>
+            {/* Navigation: one primary (Waze, the common choice in Israel) and Google Maps beside it */}
+            <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
+              <button onClick={openWaze}
+                style={{ flex: 2, padding: '14px', border: 'none', borderRadius: 16, background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: '#fff', fontSize: 16, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, boxShadow: '0 6px 20px rgba(13,158,110,0.25)' }}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11" /></svg>
+                נווט ב-Waze
+              </button>
+              <button onClick={openGoogleMaps}
+                style={{ flex: 1, padding: '14px 10px', border: '2px solid #d1fae5', borderRadius: 16, background: '#fff', color: '#0d9e6e', fontSize: 14, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
+                Google Maps
+              </button>
+            </div>
             {(() => {
               const inBucket = poi && hasPoi(poi.id);
               return (
@@ -893,7 +910,7 @@ export default function POIDetail() {
                   style={{ width: '100%', marginTop: 10, padding: '14px', borderRadius: 16, background: inBucket ? '#fef2f2' : '#f0fdf8', color: inBucket ? '#dc2626' : '#0d9e6e', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, border: `2px solid ${inBucket ? '#fca5a5' : '#6ee7b7'}`, transition: 'all 0.18s' }}>
                   {inBucket
                     ? <><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>הסר מסל המסלול</>
-                    : <><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>{bucketLock.isGuest ? <><Lock size={15} aria-hidden="true" />הוסף לסל המסלול — דרוש חשבון</> : 'הוסף לסל המסלול'}</>}
+                    : <><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>הוסף לסל המסלול</>}
                 </button>{bucketLock.PromptComponent}</>
               );
             })()}
@@ -949,16 +966,14 @@ export default function POIDetail() {
                   )}
                 </div>
               ))}
-              {isLoggedIn ? (
-                <button onClick={() => navigate(`/AddReport?poi_name=${encodeURIComponent(poi.name)}&location_id=${poiId}`)}
+                            {/* Same button for everyone: guests get the sign-in prompt, signed-out visitors the sign-in page. */}
+              <button onClick={() => {
+                if (isLoggedIn) navigate(`/AddReport?poi_name=${encodeURIComponent(poi.name)}&location_id=${poiId}`);
+                else if (isGuest) reportLock.guardAction(() => { });
+                else navigate('/Login', { state: { from: { pathname: '/POIDetail', search: `?id=${poiId}` } } });
+              }}
                   style={{ width: '100%', padding: '16px', border: '2px dashed #0d9e6e', borderRadius: 18, background: '#f0fdf8', color: '#0d9e6e', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16 }}>+ הוסף דיווח</button>
-              ) : isGuest ? (
-                <><button onClick={() => reportLock.guardAction(() => { })}
-                  style={{ width: '100%', padding: '16px', border: '2px dashed #fbbf24', borderRadius: 18, background: '#fffbeb', color: '#92400e', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><Lock size={15} aria-hidden="true" />הוסף דיווח — דרוש חשבון</button>{reportLock.PromptComponent}</>
-              ) : (
-                <button onClick={() => navigate('/Login')}
-                  style={{ width: '100%', padding: '16px', border: '2px dashed #94a3b8', borderRadius: 18, background: '#f8fafc', color: '#94a3b8', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><LogIn size={15} aria-hidden="true" />התחברו כדי להוסיף דיווח</button>
-              )}
+              {reportLock.PromptComponent}
             </div>
           )}
 
@@ -979,24 +994,17 @@ export default function POIDetail() {
                   )}
                 </div>
               ))}
-              {isLoggedIn ? (
-                <button onClick={() => navigate(`/AddReview?poi_name=${encodeURIComponent(poi.name)}&location_id=${poiId}`)}
+                            {/* Same button for everyone: guests get the sign-in prompt, signed-out visitors the sign-in page. */}
+              <button onClick={() => {
+                if (isLoggedIn) navigate(`/AddReview?poi_name=${encodeURIComponent(poi.name)}&location_id=${poiId}`);
+                else if (isGuest) reviewLock.guardAction(() => { });
+                else navigate('/Login', { state: { from: { pathname: '/POIDetail', search: `?id=${poiId}` } } });
+              }}
                   style={{ width: '100%', padding: '16px', border: '2px dashed #0d9e6e', borderRadius: 18, background: '#f0fdf8', color: '#0d9e6e', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16 }}>+ כתבו ביקורת</button>
-              ) : isGuest ? (
-                <><button onClick={() => reviewLock.guardAction(() => { })}
-                  style={{ width: '100%', padding: '16px', border: '2px dashed #fbbf24', borderRadius: 18, background: '#fffbeb', color: '#92400e', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><Lock size={15} aria-hidden="true" />כתבו ביקורת — דרוש חשבון</button>{reviewLock.PromptComponent}</>
-              ) : (
-                <button onClick={() => navigate('/Login')}
-                  style={{ width: '100%', padding: '16px', border: '2px dashed #94a3b8', borderRadius: 18, background: '#f8fafc', color: '#94a3b8', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><LogIn size={15} aria-hidden="true" />התחברו כדי לכתוב ביקורת</button>
-              )}
+              {reviewLock.PromptComponent}
             </div>
           )}
 
-          <button onClick={() => window.open(`https://waze.com/ul?ll=${poi.latitude},${poi.longitude}&navigate=yes`, '_blank')}
-            style={{ width: '100%', padding: '18px', border: 'none', borderRadius: 16, background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: '#fff', fontSize: 18, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, boxShadow: '0 8px 24px rgba(13,158,110,0.25)', marginTop: 8 }}>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11" /></svg>
-            נווט לשם
-          </button>
         </div>
       </div>
 

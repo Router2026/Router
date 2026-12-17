@@ -12,7 +12,7 @@
 //  5. useMemo for client-side filter + categories derivation.
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { MapContainer, TileLayer, Polygon, Tooltip, useMap, useMapEvents } from 'react-leaflet';
+import { MapContainer, Polygon, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -27,7 +27,7 @@ import AssistantLauncher from '../components/assistant/AssistantLauncher';
 import RouteLayer from '../components/RouteLayer';
 import { useAuth } from '../context/AuthContext';
 import { useGuestLock } from '../components/LockedFeature';
-import { Lock } from 'lucide-react';
+import { BaseTileLayer } from '../utils/mapTiles';
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
@@ -214,6 +214,22 @@ interface ViewTarget {
   id: number;
 }
 
+/** Israel from Eilat to the Golan: the opening view fits it to the screen. */
+const ISRAEL_BOUNDS: L.LatLngBoundsExpression = [[29.45, 34.25], [33.35, 35.9]];
+
+/**
+ * Opening view when the URL names none: fit the whole country to the screen. A fixed zoom 7 left
+ * Israel at half the height of a phone, with the region names piled on each other.
+ */
+function FitIsrael({ enabled }: { enabled: boolean }) {
+  const map = useMap();
+  useEffect(() => {
+    // Padding: the title bar and the region strip sit over the map's top and bottom edges
+    if (enabled) map.fitBounds(ISRAEL_BOUNDS, { paddingTopLeft: [8, 64], paddingBottomRight: [8, 64], animate: false });
+  }, [map, enabled]);
+  return null;
+}
+
 function PanController({ target }: { target: ViewTarget | null }) {
   const map = useMap();
   const prev = useRef<number>(0);
@@ -225,6 +241,49 @@ function PanController({ target }: { target: ViewTarget | null }) {
     const t = setTimeout(() => map.invalidateSize(), 500);
     return () => clearTimeout(t);
   }, [target, map]);
+  return null;
+}
+
+/** Bounding-box area of a polygon, in squared degrees: enough to rank regions by size. */
+function polygonBoxArea(coords: [number, number][] | null): number {
+  if (!coords?.length) return 0;
+  let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+  for (const [lat, lng] of coords) {
+    minLat = Math.min(minLat, lat); maxLat = Math.max(maxLat, lat);
+    minLng = Math.min(minLng, lng); maxLng = Math.max(maxLng, lng);
+  }
+  return (maxLat - minLat) * (maxLng - minLng);
+}
+
+/**
+ * Region names are permanent tooltips, and at the country-wide zoom the small central regions'
+ * names piled on each other. After each zoom/move, hide a label that overlaps one already shown
+ * (DOM order = priority, largest region first). The region stays clickable, and its name is in
+ * the region strip under the map; zooming in brings the label back.
+ */
+function RegionLabelDeclutter({ deps }: { deps: unknown }) {
+  const map = useMap();
+  useEffect(() => {
+    const run = () => {
+      const labels = Array.from(map.getContainer().querySelectorAll<HTMLElement>('.region-label'));
+      const shown: DOMRect[] = [];
+      for (const el of labels) {
+        el.style.visibility = 'visible';
+        const r = el.getBoundingClientRect();
+        const hit = shown.some(o => r.left < o.right + 4 && r.right > o.left - 4 && r.top < o.bottom + 2 && r.bottom > o.top - 2);
+        if (hit) el.style.visibility = 'hidden';
+        else shown.push(r);
+      }
+    };
+    // Tooltips open after their polygons mount, a few ticks later: re-run (debounced) whenever a layer
+    // is added, and after every zoom/pan. A timer, not requestAnimationFrame: rAF doesn't fire while
+    // the tab is in the background, which left every label shown.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = () => { clearTimeout(timer); timer = setTimeout(run, 30); };
+    schedule();
+    map.on('zoomend moveend layeradd', schedule);
+    return () => { clearTimeout(timer); map.off('zoomend moveend layeradd', schedule); };
+  }, [map, deps]);
   return null;
 }
 
@@ -352,6 +411,8 @@ export default function MapView() {
   }, [setSearchParams]);
 
   const { data: regions = [], isError } = useRegions();
+  // Largest first: their labels win when two collide (RegionLabelDeclutter keeps DOM order as priority)
+  const regionsBySize = useMemo(() => [...regions].sort((a, b) => polygonBoxArea(b.polygon_coords) - polygonBoxArea(a.polygon_coords)), [regions]);
   const { data: allPois = [], isLoading } = useLocationsByRegion(selectedRegion?.name ?? null);
 
   useEffect(() => {
@@ -440,17 +501,16 @@ export default function MapView() {
         accessible={accessible} setAccessible={setAccessible} />
 
       <MapContainer center={urlLat && urlLng ? [urlLat, urlLng] : [31.5, 35]} zoom={urlZoom || 7} minZoom={7} maxZoom={18}
-        maxBounds={[[29, 34], [33.8, 36.3]]} maxBoundsViscosity={0.85}
+        maxBounds={[[29, 34], [33.8, 36.3]]} maxBoundsViscosity={0.85} zoomSnap={0.25}
         style={{ width: '100%', height: '100%', zIndex: 1 }} zoomControl={false}>
-        <TileLayer
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          maxZoom={19}
-        />
+        {/* The app's one basemap (utils/mapTiles): the OSM tile server blocks apps under its usage policy */}
+        <BaseTileLayer />
+        <FitIsrael enabled={!searchParams.get('zoom') && !urlLat} />
         <PanController target={panTarget} />
         <MapStateTracker onChange={handleMapState} />
 
-        {!selectedRegion && regions.map(region => {
+        {!selectedRegion && <RegionLabelDeclutter deps={regionsBySize} />}
+        {!selectedRegion && regionsBySize.map(region => {
           if (!region.polygon_coords) return null;
           return (
             <Polygon key={region.id}
@@ -525,7 +585,7 @@ export default function MapView() {
               </div>
               <button onClick={e => { e.stopPropagation(); bucketLock.guardAction(() => { if (inBucket) { removePoi(selectedPOI.id); } else { addPoi(selectedPOI); } }); }}
                 style={{ width: '100%', padding: '10px', border: `2px solid ${inBucket ? '#0d9e6e' : '#f1f5f9'}`, borderRadius: 12, background: inBucket ? '#f0fdf8' : '#f8fafc', color: inBucket ? '#0d9e6e' : '#64748b', fontSize: 13, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, transition: 'all 0.15s' }}>
-                {inBucket ? <>✓ נוסף לסל המסלול</> : bucketLock.isGuest ? <><Lock size={13} aria-hidden="true" /> הוספה לסל — דרוש חשבון</> : <>+ הוספה מהירה למסלול</>}
+                {inBucket ? <>✓ נוסף לסל המסלול</> : <>+ הוספה מהירה למסלול</>}
               </button>
             </div>
           </div>
