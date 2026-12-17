@@ -13,6 +13,8 @@ export interface Region {
   color: string;
   // [lat, lng] pairs — Leaflet order, ready to use directly
   polygon_coords: [number, number][] | null;
+  /** Photo for region cards: a featured place's, else the most-rated (Google) place's. Null if none has a photo. */
+  cover_image: string | null;
   created_at: Date;
 }
 
@@ -23,6 +25,7 @@ function rowToRegion(r: Record<string, unknown>): Region {
     center_lng: Number.parseFloat(r.center_lng as string),
     radius_meters: Number.parseInt(r.radius_meters as string),
     polygon_coords: (r.polygon_coords as [number, number][] | null) ?? null,
+    cover_image: (r.cover_image as string | null) ?? null,
   } as Region;
 }
 
@@ -32,8 +35,17 @@ export async function getAllRegions(): Promise<Region[]> {
   if (cached) return cached;
 
   const { rows } = await rawDb.query(
-    `SELECT id, name, name_en, slug, center_lat, center_lng, zoom, radius_meters, color, polygon_coords, created_at
-     FROM regions ORDER BY name`
+    `SELECT r.id, r.name, r.name_en, r.slug, r.center_lat, r.center_lng, r.zoom, r.radius_meters, r.color,
+            r.polygon_coords, r.created_at, cover.main_image AS cover_image
+     FROM regions r
+     LEFT JOIN LATERAL (
+       SELECT l.main_image FROM locations l
+       WHERE l.region_id = r.id AND l.main_image IS NOT NULL AND l.main_image <> ''
+       -- Featured places first: admins chose them, so their photo suits a region card. Then the most-rated.
+       ORDER BY l.is_featured DESC NULLS LAST, l.google_rating_count DESC NULLS LAST, l.id
+       LIMIT 1
+     ) cover ON TRUE
+     ORDER BY r.name`
   );
 
   const regions = rows.map(rowToRegion);

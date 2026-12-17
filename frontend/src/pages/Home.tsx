@@ -21,13 +21,14 @@ const MUTED = '#64748b';
 const PRIMARY = '#0d9e6e';
 const CARD_SHADOW = '0 1px 3px rgba(0,0,0,0.06), 0 4px 14px rgba(0,0,0,0.05)';
 
+// One colour for all: the icon tells them apart; six colours made the section read as a rainbow
 const CATEGORIES: { name: string; Icon: LucideIcon; color: string; bg: string; key: string }[] = [
-  { name: 'מסלולי מים', Icon: Droplets, color: '#0891b2', bg: '#ecfeff', key: 'נחל' },
-  { name: 'תצפיות', Icon: Mountain, color: '#b45309', bg: '#fffbeb', key: 'מצפה' },
-  { name: 'היסטוריה', Icon: Landmark, color: '#7c3aed', bg: '#f5f3ff', key: 'אתר היסטורי' },
+  { name: 'מסלולי מים', Icon: Droplets, color: PRIMARY, bg: '#f0fdf8', key: 'נחל' },
+  { name: 'תצפיות', Icon: Mountain, color: PRIMARY, bg: '#f0fdf8', key: 'מצפה' },
+  { name: 'היסטוריה', Icon: Landmark, color: PRIMARY, bg: '#f0fdf8', key: 'אתר היסטורי' },
   { name: 'משפחות', Icon: Users, color: PRIMARY, bg: '#f0fdf8', key: 'טבע' },
-  { name: "ג'יפים", Icon: Car, color: '#dc2626', bg: '#fef2f2', key: 'גיאולוגיה' },
-  { name: 'צילום', Icon: Camera, color: '#4f46e5', bg: '#eef2ff', key: 'מצפה' },
+  { name: "ג'יפים", Icon: Car, color: PRIMARY, bg: '#f0fdf8', key: 'גיאולוגיה' },
+  { name: 'צילום', Icon: Camera, color: PRIMARY, bg: '#f0fdf8', key: 'מצפה' },
 ];
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -431,8 +432,27 @@ export default function Home() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12, padding: '0 16px' }}>
             {displayRegions.map(region => {
               const RegionIcon = REGION_ICONS[region.name] || MapPin;
+              const go = () => navigate(`/MapView?region=${encodeURIComponent(region.name)}&lat=${region.center_lat}&lng=${region.center_lng}&zoom=${region.zoom}`);
+              // A photo from the region (the API picks a featured place's) says more than a coloured block with an icon
+              if (region.cover_image) {
+                return (
+                  <button key={region.id} onClick={go} {...lift}
+                    style={{ position: 'relative', height: 120, border: 'none', borderRadius: R_CARD, overflow: 'hidden', cursor: 'pointer', boxShadow: CARD_SHADOW, padding: 0, background: region.color, fontFamily: 'Heebo, sans-serif', transition: 'transform 0.15s' }}>
+                    <img src={region.cover_image} alt="" loading="lazy" decoding="async"
+                      onError={e => { e.currentTarget.style.display = 'none'; }}
+                      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+                    <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(15,23,42,0.78) 0%, rgba(15,23,42,0.15) 55%, rgba(15,23,42,0) 100%)' }} />
+                    <div style={{ position: 'absolute', insetInline: 12, bottom: 10, textAlign: 'right' }}>
+                      <div style={{ fontSize: 15, fontWeight: 800, color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,0.35)' }}>{region.name}</div>
+                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.85)', marginTop: 1, display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <MapIcon size={11} aria-hidden="true" /> צפייה במפה
+                      </div>
+                    </div>
+                  </button>
+                );
+              }
               return (
-                <button key={region.id} onClick={() => navigate(`/MapView?region=${encodeURIComponent(region.name)}&lat=${region.center_lat}&lng=${region.center_lng}&zoom=${region.zoom}`)}
+                <button key={region.id} onClick={go}
                   {...lift}
                   style={{ background: '#fff', border: 'none', borderRadius: R_CARD, overflow: 'hidden', cursor: 'pointer', boxShadow: CARD_SHADOW, textAlign: 'right', fontFamily: 'Heebo, sans-serif', padding: 0, transition: 'transform 0.15s' }}>
                   <div style={{ height: 80, background: `linear-gradient(135deg, ${region.color}, ${region.color}b3)`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

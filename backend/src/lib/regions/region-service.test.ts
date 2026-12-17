@@ -36,6 +36,16 @@ describe('getAllRegions', () => {
     expect(result[0].center_lat).toBe(32.9)
   })
 
+  it('passes the cover photo through, and null when the region has none', async () => {
+    mockDb.query.mockResolvedValue({ rows: [
+      { ...sampleRegion, cover_image: 'https://media.example/bental.jpg' },
+      { ...sampleRegion, id: 2, slug: 'south' },
+    ] })
+    const result = await getAllRegions()
+    expect(result[0].cover_image).toBe('https://media.example/bental.jpg')
+    expect(result[1].cover_image).toBeNull()
+  })
+
   it('caches result after first DB call', async () => {
     mockDb.query.mockResolvedValue({ rows: [sampleRegion] })
     await getAllRegions()
