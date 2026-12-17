@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, type POI, geocodeCity, haversineDistance, type GeocodedCity } from '../api';
 import { useTripBucket } from '../context/TripBucketContext';
 import { useFavorites } from '../context/FavoritesContext';
@@ -340,7 +340,6 @@ const POICard = React.memo(function POICard({ poi, onDelete, onBeforeNavigate }:
   onBeforeNavigate?: () => void;
 }) {
   const { isFavorite, toggleFavorite } = useFavorites();
-  const navigate = useNavigate();
   const { addPoi, removePoi, hasPoi } = useTripBucket();
   const { user } = useAuth();
   const diff = DIFF_COLORS[poi.difficulty] || DIFF_COLORS['קל'];
@@ -358,77 +357,71 @@ const POICard = React.memo(function POICard({ poi, onDelete, onBeforeNavigate }:
     favLock.guardAction(() => toggleFavorite(Number(poi.id)));
   };
 
-  // Guests see the same buttons as members; tapping one opens the sign-in prompt (useGuestLock).
-  const bucketStyle = inBucket
-    ? { ariaLabel: 'הסר מסל המסלול', border: '1.5px solid #0d9e6e', bg: '#f0fdf8', color: '#0d9e6e' }
-    : { ariaLabel: 'הוסף לסל המסלול', border: '1.5px solid #e2e8f0', bg: '#f8fafc', color: '#64748b' };
+  const fav = isFavorite(poi.id);
+  const hasPhoto = !!(poi.thumbnail || poi.main_image) && !photoFailed;
+  const meta: string[] = [];
+  if (poi.region) meta.push(poi.region);
+  if (poi.duration_minutes) meta.push(`${poi.duration_minutes} דק'`);
+  if (poi.distance_meters !== undefined) meta.push(formatDistance(poi.distance_meters));
 
+  const iconBtn: React.CSSProperties = {
+    width: 38, height: 38, borderRadius: 12, border: '1.5px solid #e2e8f0', background: '#fff',
+    display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', padding: 0, flexShrink: 0,
+  };
+
+  // Compact row: photo at the start, details beside it, actions in their own column. The card was a
+  // 320px-tall <button> holding other buttons (invalid HTML); now the photo and text are one link
+  // and the actions sit beside it, so about three places fit on a phone screen instead of one.
   return (
-    <button type="button" onClick={() => { onBeforeNavigate?.(); navigate(`/POIDetail?id=${poi.id}`); }}
-      style={{ background: '#fff', borderRadius: 16, overflow: 'hidden', boxShadow: '0 2px 16px rgba(0,0,0,0.07)', cursor: 'pointer', transition: 'transform 0.15s ease', border: 'none', padding: 0, textAlign: 'right', display: 'block', width: '100%' }}>
-      <div style={{ position: 'relative', height: 160 }}>
-        <img src={poi.thumbnail || poi.main_image || categoryPlaceholder(poi.category)} alt={poi.name}
-          loading="lazy" decoding="async"
-          onError={e => { setPhotoFailed(true); fallbackToCategory(poi.category)(e); }}
-          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-
-        {/* The credit belongs to the photo: not on the category placeholder. */}
-        {poi.photo_credit && (poi.thumbnail || poi.main_image) && !photoFailed && (
-          <div style={{ position: 'absolute', bottom: 8, right: 8, background: 'rgba(255,255,255,0.92)', borderRadius: 5, padding: '2px 7px', fontSize: 10, fontWeight: 600, color: '#374151', fontFamily: 'Heebo, sans-serif', direction: 'rtl', pointerEvents: 'none', boxShadow: '0 1px 4px rgba(0,0,0,0.15)', lineHeight: 1.4 }}>
-            צילום: {poi.photo_credit}
-          </div>
-        )}
-
-        <button onClick={handleFavToggle} aria-label={isFavorite(poi.id) ? 'הסר ממועדפים' : 'הוסף למועדפים'}
-          style={{ position: 'absolute', top: 10, right: 10, background: 'rgba(255,255,255,0.9)', border: 'none', borderRadius: '50%', width: 34, height: 34, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill={isFavorite(poi.id) ? '#ef4444' : 'none'} stroke={isFavorite(poi.id) ? '#ef4444' : '#64748b'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" /></svg>
-        </button>
-        {favLock.PromptComponent}
-
-        {user?.is_admin && onDelete && (
-          <button onClick={async e => { e.stopPropagation(); if (await askConfirm({ message: `למחוק את "${poi.name}"?`, confirmText: 'מחיקה', danger: true })) onDelete(poi.id); }}
-            style={{ position: 'absolute', top: 10, left: 10, background: 'rgba(220,38,38,0.9)', border: 'none', borderRadius: '50%', width: 34, height: 34, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 8px rgba(0,0,0,0.2)' }}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6" /><path d="M14 11v6" /><path d="M9 6V4h6v2" /></svg>
-          </button>
-
-        )}
-        {poi.difficulty && <span style={{ position: 'absolute', bottom: 10, left: 10, background: '#fff', color: diff.color, borderRadius: 8, padding: '3px 10px', fontSize: 11, fontWeight: 800, boxShadow: '0 2px 8px rgba(0,0,0,0.12)', fontFamily: 'Heebo, sans-serif' }}>{poi.difficulty}</span>}
-      </div>
-
-      <div style={{ padding: '14px 14px 16px', direction: 'rtl' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
-          <RatingBadges place={poi} size={13} />
-          <span style={{ fontSize: 16, fontWeight: 800, color: '#1a2e2a', fontFamily: 'Heebo, sans-serif' }}>{poi.name}</span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#94a3b8' }}>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></svg>
-            <span style={{ fontSize: 12, fontFamily: 'Heebo, sans-serif' }}>{poi.region}</span>
-          </div>
-          {poi.distance_meters !== undefined && (
-            <span style={{ fontSize: 11, fontWeight: 700, color: '#0d9e6e', background: '#f0fdf4', borderRadius: 8, padding: '2px 8px', border: '1px solid #bbf7d0', display: 'flex', alignItems: 'center', gap: 3, }}>
-              <Glyph e="📍" /> {formatDistance(poi.distance_meters)}
-            </span>
+    <article style={{ background: '#fff', borderRadius: 16, boxShadow: '0 2px 14px rgba(0,0,0,0.06)', display: 'flex', alignItems: 'stretch', gap: 10, padding: 10, direction: 'rtl', height: '100%' }}>
+      <Link to={`/POIDetail?id=${poi.id}`} onClick={() => onBeforeNavigate?.()}
+        style={{ display: 'flex', gap: 12, flex: 1, minWidth: 0, textDecoration: 'none', color: 'inherit' }}>
+        <div style={{ position: 'relative', width: 104, height: 104, borderRadius: 12, overflow: 'hidden', flexShrink: 0, background: '#f1f5f9' }}>
+          <img src={poi.thumbnail || poi.main_image || categoryPlaceholder(poi.category)} alt=""
+            loading="lazy" decoding="async"
+            onError={e => { setPhotoFailed(true); fallbackToCategory(poi.category)(e); }}
+            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+          {poi.difficulty && (
+            <span style={{ position: 'absolute', bottom: 6, right: 6, background: '#fff', color: diff.color, borderRadius: 7, padding: '1px 7px', fontSize: 11, fontWeight: 800, boxShadow: '0 1px 4px rgba(0,0,0,0.12)' }}>{poi.difficulty}</span>
           )}
         </div>
-        <div style={{ display: 'flex', gap: 10, marginTop: 10, justifyContent: 'flex-end', alignItems: 'center' }}>
-          {poi.duration_minutes && <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#94a3b8', fontSize: 11 }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>{poi.duration_minutes} דק'</div>}
-          {poi.has_water && <div style={{ color: '#0284c7', fontSize: 11, fontWeight: 600 }}>מים</div>}
-          {poi.has_shade && <div style={{ color: '#16a34a', fontSize: 11, fontWeight: 600 }}>צל</div>}
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4, paddingTop: 2 }}>
+          <span style={{ fontSize: 16, fontWeight: 800, color: '#1a2e2a', fontFamily: 'Heebo, sans-serif', lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{poi.name}</span>
+          <RatingBadges place={poi} size={13} />
+          {meta.length > 0 && <span style={{ fontSize: 13, color: '#64748b' }}>{meta.join(' · ')}</span>}
+          {(poi.has_water || poi.has_shade) && (
+            <span style={{ display: 'flex', gap: 8, fontSize: 12, fontWeight: 700 }}>
+              {poi.has_water && <span style={{ color: '#0284c7' }}>מים</span>}
+              {poi.has_shade && <span style={{ color: '#16a34a' }}>צל</span>}
+            </span>
+          )}
+          {/* The credit belongs to the photo: not on the category placeholder. */}
+          {poi.photo_credit && hasPhoto && (
+            <span style={{ fontSize: 11, color: '#94a3b8', marginTop: 'auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>צילום: {poi.photo_credit}</span>
+          )}
         </div>
-        {(() => {
-          const addLabel = inBucket ? <>✓ נוסף לסל המסלול</> : <>+ הוספה מהירה למסלול</>;
-          return (
-            <button onClick={handleBucketToggle}
-              aria-label={bucketStyle.ariaLabel}
-              style={{ marginTop: 10, width: '100%', padding: '7px', border: bucketStyle.border, borderRadius: 10, background: bucketStyle.bg, color: bucketStyle.color, fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, transition: 'all 0.15s' }}>
-              {addLabel}
-            </button>
-          );
-        })()}
-        {bucketLock.PromptComponent}
+      </Link>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, justifyContent: 'flex-start' }}>
+        <button type="button" onClick={handleFavToggle} aria-label={fav ? `הסר את ${poi.name} ממועדפים` : `הוסף את ${poi.name} למועדפים`} aria-pressed={fav} style={iconBtn}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill={fav ? '#ef4444' : 'none'} stroke={fav ? '#ef4444' : '#64748b'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" /></svg>
+        </button>
+        <button type="button" onClick={handleBucketToggle} aria-label={inBucket ? `הסר את ${poi.name} מסל המסלול` : `הוסף את ${poi.name} לסל המסלול`} aria-pressed={inBucket}
+          style={{ ...iconBtn, ...(inBucket ? { background: '#0d9e6e', borderColor: '#0d9e6e', color: '#fff' } : { color: '#0d9e6e' }) }}>
+          {inBucket
+            ? <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
+            : <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>}
+        </button>
+        {user?.is_admin && onDelete && (
+          <button type="button" onClick={async () => { if (await askConfirm({ message: `למחוק את "${poi.name}"?`, confirmText: 'מחיקה', danger: true })) onDelete(poi.id); }}
+            aria-label={`מחק את ${poi.name}`} style={{ ...iconBtn, borderColor: '#fecaca', color: '#dc2626' }}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6" /><path d="M14 11v6" /></svg>
+          </button>
+        )}
       </div>
-    </button>
+      {favLock.PromptComponent}
+      {bucketLock.PromptComponent}
+    </article>
   );
 });
 
