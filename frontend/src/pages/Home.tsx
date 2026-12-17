@@ -287,7 +287,8 @@ export default function Home() {
       {/* ── Hero ── */}
       <div style={{ position: 'relative', height: 280, overflow: 'hidden', width: '100%' }}>
         <img
-          src="https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=800"
+          // The Red Canyon near Eilat (the app's own seed photo, 800px): it was snowy Alps from Unsplash
+          src="/hero-red-canyon.jpg"
           alt=""
           aria-hidden="true"
           fetchPriority="high"
