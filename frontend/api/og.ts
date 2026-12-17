@@ -7,7 +7,8 @@
  */
 import { injectOg, minimalHtml, placeOg, tripOg, type OgInfo } from './_lib/og.js';
 
-const API_TIMEOUT_MS = 2500;
+// Generous: a backend cold start can take a few seconds, and preview bots wait longer than that.
+const API_TIMEOUT_MS = 5000;
 
 function apiBase(origin: string): string {
   const env = (process.env.OG_API_URL || process.env.VITE_API_URL || '').replace(/\/$/, '');
