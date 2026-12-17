@@ -291,6 +291,12 @@ export interface Trip {
   is_shared?: boolean;
   /** Published to the community feed. */
   is_public?: boolean;
+  /** The owner's user id. */
+  user_id?: number | null;
+  /** Link sharing is on; the link also needs share_key. */
+  link_shared?: boolean;
+  /** Key for the share link (/TripDetail?id=…&s=…); only the trip's people receive it. */
+  share_key?: string | null;
   stops: TripStop[];
 }
 
@@ -593,7 +599,7 @@ export interface FavoriteLocation {
 }
 
 export interface ShareTripResult {
-  shared: boolean; xp_awarded: boolean; xp: XpResult | null;
+  shared: boolean; share_key: string; xp_awarded: boolean; xp: XpResult | null;
 }
 
 // ── Mapper helpers ─────────────────────────────────────────────────────────
@@ -650,6 +656,7 @@ function mapTrip(r: any): Trip {
     total_duration_hours: Number.parseFloat(r.total_duration_hours) || 0,
     total_distance_km: r.total_distance_km, difficulty: r.difficulty,
     group_type: r.group_type, style: r.style, is_shared: r.is_shared === true, is_public: r.is_public === true,
+    user_id: r.user_id ?? null, link_shared: r.link_shared === true, share_key: r.share_key ?? null,
     stops: (r.stops || []).map((s: any) => ({
       poi_name: s.poi_name || s.location_name || '', arrival_time: s.arrival_time || '',
       duration_minutes: s.duration_minutes || 60, smart_insight: s.smart_insight, reason: s.reason ?? null,
@@ -981,13 +988,18 @@ export const api = {
 
   trips: {
     list: async (): Promise<Trip[]> => (await apiFetch<{ data: any[] }>('/routes')).data.map(mapTrip),
-    get: async (id: string): Promise<Trip> => mapTrip((await apiFetch<{ data: any }>(`/routes/${id}`)).data),
+    /** `key` is the `s` of a shared link: it lets people outside the trip open it. */
+    get: async (id: string, key?: string | null): Promise<Trip> =>
+      mapTrip((await apiFetch<{ data: any }>(`/routes/${id}${key ? `?s=${encodeURIComponent(key)}` : ''}`)).data),
     create: async (data: Partial<Trip> & { region_id?: number }): Promise<Trip> => mapTrip((await apiFetch<{ data: any }>('/routes', { method: 'POST', body: JSON.stringify(data) })).data),
     update: async (id: string, data: Partial<Trip>): Promise<Trip> =>
       mapTrip((await apiFetch<{ data: any }>(`/routes/${id}`, { method: 'PATCH', body: JSON.stringify(data) })).data),
     delete: async (id: string): Promise<void> => { await apiFetch(`/routes/${id}`, { method: 'DELETE' }); },
     share: async (id: string): Promise<ShareTripResult> =>
       (await apiFetch<{ data: ShareTripResult }>(`/routes/${id}/share`, { method: 'POST' })).data,
+    /** Owner only: links sent so far stop working. Returns the key for the next link. */
+    unshare: async (id: string): Promise<{ share_key: string }> =>
+      (await apiFetch<{ data: { share_key: string } }>(`/routes/${id}/share`, { method: 'DELETE' })).data,
     /** Finished in live mode: one-time completion XP. */
     complete: async (id: string, stopsDone: number): Promise<{ xp_awarded: boolean; xp: XpResult | null }> =>
       (await apiFetch<{ data: { xp_awarded: boolean; xp: XpResult | null } }>(`/routes/${id}/complete`, { method: 'POST', body: JSON.stringify({ stops_done: stopsDone }) })).data,

@@ -5,7 +5,10 @@ vi.mock('@/lib/db/raw-client', () => ({
 }))
 
 import { rawDb } from '@/lib/db/raw-client'
-import { getRoutes, getRouteById, createRoute, deleteRoute, canViewRoute } from './route-service'
+import { getRoutes, getRouteById, createRoute, deleteRoute, canViewRoute, withShareKey, withoutShareVersion } from './route-service'
+import { shareKey } from './share-link'
+
+process.env.JWT_SECRET ??= 'test-secret'
 
 const mockDb = rawDb as unknown as { query: ReturnType<typeof vi.fn> }
 
@@ -193,13 +196,30 @@ describe('stop poi_name fallback branches', () => {
 })
 
 describe('canViewRoute', () => {
-  const priv = { id: 1, user_id: 5, is_public: false, share_count: 0 }
+  const priv = { id: 1, user_id: 5, is_public: false, link_shared: false, share_version: 1 }
+  const shared = { ...priv, link_shared: true }
 
-  it('opens published, shared and ownerless routes to anyone', async () => {
+  it('opens published and ownerless routes to anyone', async () => {
     expect(await canViewRoute({ ...priv, is_public: true }, null)).toBe(true)
-    expect(await canViewRoute({ ...priv, share_count: 2 }, null)).toBe(true)
     expect(await canViewRoute({ ...priv, user_id: undefined }, null)).toBe(true)
     expect(mockDb.query).not.toHaveBeenCalled()
+  })
+
+  it('opens a shared route to anyone with the link key', async () => {
+    expect(await canViewRoute(shared, null, shareKey(1, 1))).toBe(true)
+    expect(mockDb.query).not.toHaveBeenCalled()
+  })
+
+  it('keeps a shared route closed without the key, or with another route\'s key', async () => {
+    // The old hole: shared routes were readable by counting ids.
+    expect(await canViewRoute(shared, null)).toBe(false)
+    expect(await canViewRoute(shared, null, shareKey(2, 1))).toBe(false)
+    expect(await canViewRoute(shared, null, 'x'.repeat(22))).toBe(false)
+  })
+
+  it('rejects a key from before "stop sharing" and any key while sharing is off', async () => {
+    expect(await canViewRoute({ ...shared, share_version: 2 }, null, shareKey(1, 1))).toBe(false)
+    expect(await canViewRoute(priv, null, shareKey(1, 1))).toBe(false)
   })
 
   it('lets the owner and admins see a private route without a lookup', async () => {
@@ -218,5 +238,16 @@ describe('canViewRoute', () => {
     mockDb.query.mockResolvedValueOnce({ rows: [{ '?column?': 1 }] })
     expect(await canViewRoute(priv, { id: 9 })).toBe(true)
     expect(mockDb.query.mock.calls[0][1]).toEqual([1, 9])
+  })
+})
+
+describe('share key in responses', () => {
+  it('gives the route\'s people the key and never the version', () => {
+    const out = withShareKey({ id: 1, share_version: 3, name: 'x' })
+    expect(out).toEqual({ id: 1, name: 'x', share_key: shareKey(1, 3) })
+  })
+
+  it('gives everyone else neither', () => {
+    expect(withoutShareVersion({ id: 1, share_version: 3, name: 'x' })).toEqual({ id: 1, name: 'x' })
   })
 })

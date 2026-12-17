@@ -4,7 +4,7 @@
 // Feature: Google Maps-style photo markers on map.
 
 import { useState, useEffect, useMemo, useRef } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import RouteMap from "../components/RouteMap";
 import StopPopup from "../components/StopPopup";
 import { fromMinutes, googleMapsRouteUrl, toMinutes } from "../utils/routeSchedule";
@@ -17,6 +17,7 @@ import { useAuth } from "../context/AuthContext";
 import { getSavedTrip, isTripSaved, refreshSavedTrip, removeSavedTrip, saveTripOffline } from "../utils/offlineTrips";
 import { toast } from "sonner";
 import Glyph from '../components/Glyph';
+import { shareLink, tripShareUrl } from "../utils/share";
 
 // ── Share icon helper ─────────────────────────────────────────────────────────
 
@@ -42,6 +43,8 @@ export default function TripDetail() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const tripId = searchParams.get("id") || "";
+  /** The key from a shared link (?s=…): opens the trip for people outside it. */
+  const linkKey = searchParams.get("s");
   const [trip, setTrip] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [sharing, setSharing] = useState(false);
@@ -61,8 +64,11 @@ export default function TripDetail() {
   const [fromOffline, setFromOffline] = useState<string | null>(null);
   /** Bumped when a collaborator's suggestion is added, to reload the stops. */
   const [reloadKey, setReloadKey] = useState(0);
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const userId = user && !("isGuest" in user) ? Number(user.id) || null : null;
+  const location = useLocation();
+  /** Where "back" goes: a visitor from a shared link has no trips list to return to. */
+  const backTo = userId ? "/MyTrips" : "/";
   const [savedOffline, setSavedOffline] = useState(() => isTripSaved(tripId));
   const [saveProgress, setSaveProgress] = useState<number | null>(null);
   const stopLocationIds = useMemo(
@@ -72,7 +78,7 @@ export default function TripDetail() {
 
   useEffect(() => {
     if (!tripId) { setLoading(false); return; }
-    api.trips.get(tripId)
+    api.trips.get(tripId, linkKey)
       .then(data => { setTrip(data); refreshSavedTrip(data); setLoading(false); })
       .catch(() => {
         const saved = getSavedTrip(tripId);
@@ -86,25 +92,50 @@ export default function TripDetail() {
         // some other trip of the user's.
         setLoading(false);
       });
-  }, [tripId, reloadKey]);
+  }, [tripId, linkKey, reloadKey]);
 
-  const handleShare = async () => {
+  const handleShare = () => {
     if (sharing || !tripId) return;
+    const title = trip?.name || "מסלול בראוטר";
+    // Only the trip's people get share_key from the server; they turn the link on (and earn XP).
+    // Anyone else who opened a shared link just passes that same link on.
+    const passOn = !userId || (!trip?.share_key && !!linkKey);
+    if (passOn) { void shareLink({ title, url: tripShareUrl(tripId, linkKey) }); return; }
     setSharing(true);
-    try {
-      const result = await api.trips.share(tripId);
-      if (result.xp_awarded && result.xp) setShareXp(result.xp);
-      setShared(true);
-      if (navigator.share) {
-        await navigator.share({ title: trip?.name || 'המסלול שלי', text: trip?.description || '', url: globalThis.location.href }).catch(() => { });
-      } else {
-        navigator.clipboard.writeText(globalThis.location.href).catch(() => { });
-      }
-    } catch (err) {
-      console.error("Share failed:", err);
-    } finally {
-      setSharing(false);
+    if (trip?.share_key) {
+      // Open the share sheet first, inside the tap (see utils/share.ts); the server share runs alongside.
+      void shareLink({ title, url: tripShareUrl(tripId, trip.share_key) });
     }
+    api.trips.share(tripId)
+      .then(result => {
+        if (result.xp_awarded && result.xp) setShareXp(result.xp);
+        setShared(true);
+        // A copy saved before share links had keys: the key arrives only now. Safari may refuse
+        // the share sheet this late, and then shareLink copies the link instead.
+        if (!trip?.share_key) void shareLink({ title, url: tripShareUrl(tripId, result.share_key) });
+        setTrip((t: any) => t && ({ ...t, link_shared: true, share_key: result.share_key }));
+      })
+      .catch(err => {
+        console.error("Share failed:", err);
+        // Without the server share the link shows "not found" to whoever opens it.
+        toast.error("לא הצלחנו לפתוח את המסלול לצפייה. נסו לשתף שוב.");
+      })
+      .finally(() => setSharing(false));
+  };
+
+  const [stopping, setStopping] = useState(false);
+  const handleStopSharing = () => {
+    if (stopping || !tripId) return;
+    if (!globalThis.confirm("להפסיק לשתף? מי שקיבל את הקישור לא יוכל לפתוח את המסלול יותר.")) return;
+    setStopping(true);
+    api.trips.unshare(tripId)
+      .then(({ share_key }) => {
+        setTrip((t: any) => t && ({ ...t, link_shared: false, share_key }));
+        setShared(false);
+        toast.success("השיתוף הופסק. קישורים שנשלחו כבר לא נפתחים.");
+      })
+      .catch(() => toast.error("לא הצלחנו להפסיק את השיתוף. נסו שוב."))
+      .finally(() => setStopping(false));
   };
 
   const handleOfflineToggle = async () => {
@@ -127,16 +158,31 @@ export default function TripDetail() {
     }
   };
 
-  if (loading) return <div style={{ padding: 40, textAlign: "center", color: "#94a3b8" }}>טוען...</div>;
+  if (loading || authLoading) return <div style={{ padding: 40, textAlign: "center", color: "#94a3b8" }}>טוען...</div>;
 
   if (!trip) return (
     <div style={{ padding: 40, textAlign: "center", color: "#94a3b8" }}>
       <div style={{ fontSize: 40, marginBottom: 12 }}><Glyph e="🗺️" /></div>
       <div style={{ fontWeight: 700 }}>המסלול לא נמצא</div>
-      <button onClick={() => navigate("/MyTrips")}
-        style={{ marginTop: 16, background: "#0d9e6e", color: "#fff", border: "none", borderRadius: 12, padding: "10px 24px", cursor: "pointer", fontFamily: "Heebo, sans-serif", fontWeight: 700 }}>
-        חזרה למסלולים
-      </button>
+      {userId ? (
+        <button onClick={() => navigate(backTo)}
+          style={{ marginTop: 16, background: "#0d9e6e", color: "#fff", border: "none", borderRadius: 12, padding: "10px 24px", cursor: "pointer", fontFamily: "Heebo, sans-serif", fontWeight: 700 }}>
+          חזרה למסלולים
+        </button>
+      ) : (
+        <>
+          {/* A private trip answers "not found" too: its owner or a member may just need to sign in. */}
+          <div style={{ fontSize: 13, marginTop: 6 }}>אם המסלול שלכם או שהזמינו אתכם אליו, התחברו כדי לראות אותו.</div>
+          <button onClick={() => navigate("/Login", { state: { from: location } })}
+            style={{ marginTop: 16, background: "#0d9e6e", color: "#fff", border: "none", borderRadius: 12, padding: "10px 24px", cursor: "pointer", fontFamily: "Heebo, sans-serif", fontWeight: 700 }}>
+            התחברות
+          </button>
+          <button onClick={() => navigate(backTo)}
+            style={{ display: "block", margin: "10px auto 0", background: "none", color: "#0d9e6e", border: "none", cursor: "pointer", fontFamily: "Heebo, sans-serif", fontWeight: 700 }}>
+            לדף הבית
+          </button>
+        </>
+      )}
     </div>
   );
 
@@ -153,7 +199,7 @@ export default function TripDetail() {
         {/* Header */}
         <div style={{ background: "linear-gradient(160deg, #0d9e6e 0%, #0bba7e 100%)", width: "100%" }}>
           <div style={{ maxWidth: 600, margin: "0 auto", padding: "48px 20px 40px", display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-            <button onClick={() => navigate("/MyTrips")}
+            <button onClick={() => navigate(backTo)}
               style={{ background: "rgba(255,255,255,0.2)", border: "none", borderRadius: 12, padding: "8px 12px", cursor: "pointer", color: "#fff", fontSize: 13, fontFamily: "Heebo, sans-serif" }}>
               ← חזרה
             </button>
@@ -226,7 +272,7 @@ export default function TripDetail() {
           )}
 
           {/* Plan together — needs the server, so not on the offline copy */}
-          {!fromOffline && (
+          {!fromOffline && userId && (
             <TripCollabPanel tripId={trip.id} tripName={trip.name} currentUserId={userId}
               stopLocationIds={stopLocationIds}
               onRouteChanged={() => setReloadKey(k => k + 1)}
@@ -301,7 +347,7 @@ export default function TripDetail() {
           <div style={{ display: "flex", gap: 12 }}>
             <button onClick={handleShare} disabled={sharing}
               style={{ width: 56, height: 56, border: shared ? "2px solid #0d9e6e" : "2px solid #e2e8f0", borderRadius: 16, background: shared ? "#f0fdf8" : "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all 0.2s ease" }}
-              title="שתפו מסלול וקבלו XP">
+              title={userId ? "שתפו מסלול וקבלו XP" : "שתפו את המסלול"}>
               {getShareIcon(sharing, shared)}
             </button>
             <button
@@ -337,6 +383,14 @@ export default function TripDetail() {
             <div style={{ marginTop: 10, textAlign: "center", fontSize: 13, color: "#0d9e6e", fontWeight: 700 }}>
               מסלול שותף! {shareXp ? `+${shareXp.new_xp} XP` : ""}
             </div>
+          )}
+
+          {/* The owner can take the link back: links sent so far stop opening. */}
+          {userId != null && userId === trip.user_id && trip.link_shared && (
+            <button onClick={handleStopSharing} disabled={stopping}
+              style={{ display: "block", margin: "12px auto 0", background: "none", border: "none", color: "#64748b", fontSize: 13, fontWeight: 700, textDecoration: "underline", cursor: stopping ? "wait" : "pointer", fontFamily: "Heebo, sans-serif" }}>
+              {stopping ? "מפסיק לשתף…" : "הפסקת שיתוף הקישור"}
+            </button>
           )}
         </div>
       </div>

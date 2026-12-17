@@ -6,7 +6,7 @@ import Glyph from '../components/Glyph';
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL ?? '';
 
 /** Pages a guest can open; keep in sync with the allowGuest routes in App.tsx. */
-const GUEST_PATHS = new Set(['/', '/Home', '/Explore', '/MapView', '/POIDetail', '/Reports', '/Leaderboard', '/CommunityVideos', '/trips']);
+const GUEST_PATHS = new Set(['/', '/Home', '/Explore', '/MapView', '/POIDetail', '/Reports', '/Leaderboard', '/CommunityVideos', '/trips', '/TripDetail']);
 
 export default function Login() {
   const navigate = useNavigate();

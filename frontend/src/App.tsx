@@ -170,6 +170,8 @@ function AppRoutes() {
         <Route path="/plans/:id" element={<Wrap name="PlanDetail"><PlanDetail /></Wrap>} />
         <Route path="/plans" element={<RequireAuth><Wrap name="Plans"><Plans /></Wrap></RequireAuth>} />
         <Route path="/profile/:id" element={<Wrap name="UserProfile"><PublicUserProfile /></Wrap>} />
+        {/* Shared trip links (WhatsApp): the server shows a shared trip to anyone, a private one only to its people */}
+        <Route path="/TripDetail" element={<Wrap name="TripDetail"><TripDetail /></Wrap>} />
         <Route path="/my-places" element={<RequireAuth><Wrap name="MyPlaces"><MyPlaces /></Wrap></RequireAuth>} />
         <Route path="/my-places/:id/edit" element={<RequireAuth><Wrap name="EditMyPlace"><EditMyPlace /></Wrap></RequireAuth>} />
 
@@ -186,7 +188,6 @@ function AppRoutes() {
         {/* ── Registered users only ────────────────────────── */}
         {/* Public: anyone can explore the planner; the page asks for sign-in before generating. */}
         <Route path="/TripPlanner" element={<RequireAuth reason={PLANNER_LOGIN_REASON}><Wrap name="TripPlanner"><TripPlanner /></Wrap></RequireAuth>} />
-        <Route path="/TripDetail" element={<RequireAuth><Wrap name="TripDetail"><TripDetail /></Wrap></RequireAuth>} />
         <Route path="/TripLive" element={<RequireAuth><Wrap name="TripLive"><TripLive /></Wrap></RequireAuth>} />
         <Route path="/TripRecap" element={<RequireAuth><Wrap name="TripRecap"><TripRecap /></Wrap></RequireAuth>} />
         <Route path="/Profile" element={<RequireAuth><Wrap name="Profile"><Profile /></Wrap></RequireAuth>} />
