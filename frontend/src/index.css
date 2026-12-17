@@ -77,6 +77,8 @@ body {
   color: #1a2e2a !important;
   white-space: nowrap !important;
   pointer-events: none !important;
+  /* White halo so names stay readable over the basemap's own labels and roads */
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 6px #fff, 0 0 6px #fff;
 }
 .region-label::before { display: none !important; }
 
