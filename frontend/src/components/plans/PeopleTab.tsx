@@ -5,6 +5,7 @@ import { api, type PlanMember, type PlanState, type Rsvp } from '../../api';
 import { C, btn, card, chip, input, linkBtn, roleLabel } from './ui';
 import { Avatar } from './Avatar';
 import type { Act } from './types';
+import { askConfirm } from '../../utils/confirm';
 
 const RSVP: { value: Rsvp; label: string; color: string }[] = [
   { value: 'yes', label: 'מגיע/ה', color: C.accent },
@@ -92,7 +93,7 @@ export default function PeopleTab({ state, act, busy, onLeft }: Readonly<{ state
               )}
               {canRemove(m) && (
                 <button type="button" style={{ ...linkBtn, color: C.red }} aria-label={`הסרת ${m.name}`} disabled={busy === `rm${m.id}`}
-                  onClick={() => { if (confirm(`להסיר את ${m.name} מהתוכנית?`)) act(`rm${m.id}`, () => api.plans.removeMember(plan.id, m.id)); }}>הסרה</button>
+                  onClick={async () => { if (await askConfirm({ message: `להסיר את ${m.name} מהתוכנית?`, confirmText: 'הסרה', danger: true })) act(`rm${m.id}`, () => api.plans.removeMember(plan.id, m.id)); }}>הסרה</button>
               )}
             </li>
           ))}
@@ -102,7 +103,7 @@ export default function PeopleTab({ state, act, busy, onLeft }: Readonly<{ state
       {me.role !== 'owner' && (
         <div style={{ textAlign: 'center' }}>
           <button type="button" style={linkBtn}
-            onClick={() => { if (confirm('לצאת מהתוכנית?')) act('leave', () => api.plans.leave(plan.id), { done: onLeft }); }}>
+            onClick={async () => { if (await askConfirm({ message: 'לצאת מהתוכנית?', confirmText: 'יציאה' })) act('leave', () => api.plans.leave(plan.id), { done: onLeft }); }}>
             יציאה מהתוכנית
           </button>
         </div>

@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { api, type PlanBuildResult, type PlanState } from '../../api';
 import { C, btn, card, formatDay, primaryBtn, showError } from './ui';
 import Glyph from '../Glyph';
+import { askConfirm } from '../../utils/confirm';
 
 const MAX_PLACES = 7;
 const STEPS = ['בודקים מזג אוויר ובטיחות…', 'מסדרים את הסדר והשעות…', 'כותבים את ההסבר לקבוצה…'];
@@ -37,7 +38,7 @@ export default function PlanRouteCard({ state, reload }: Readonly<{ state: PlanS
   }, [building]);
 
   const build = async () => {
-    if (route && !confirm('לבנות מסלול חדש? המסלול הקודם יישאר אצלכם בטיולים שלי.')) return;
+    if (route && !(await askConfirm({ title: 'לבנות מסלול חדש?', message: 'המסלול הקודם יישאר אצלכם בטיולים שלי.', confirmText: 'בנייה' }))) return;
     setBuilding(true);
     setResult(null);
     try {

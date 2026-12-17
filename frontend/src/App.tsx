@@ -79,6 +79,7 @@ import { FavoritesProvider } from './context/FavoritesContext';
 import GuestBanner from './components/GuestBanner';
 import OnboardingTour, { useShouldShowTour } from './components/OnboardingTour';
 import InstallPrompt from './components/InstallPrompt';
+import { ConfirmHost } from './components/ConfirmDialog';
 import { setAuthToken } from './api';
 import { syncAccountUiState } from './utils/uiState';
 import './index.css';
@@ -222,6 +223,7 @@ export default function App() {
           <Router>
             <AppRoutes />
           </Router>
+          <ConfirmHost />
           <Toaster
             position="bottom-center"
             toastOptions={{

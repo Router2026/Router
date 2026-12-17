@@ -14,6 +14,7 @@ import {
   api, type GoogleSyncPart, type GoogleSyncResult, type GoogleSyncScope, type GoogleSyncStatus, type POI,
 } from '../api';
 import { useAuth } from '../context/AuthContext';
+import { askConfirm } from '../utils/confirm';
 
 const GREEN = '#0d9e6e';
 const font = 'Heebo, sans-serif';
@@ -130,7 +131,7 @@ export default function AdminGoogleSync() {
     if (!parts.length) return;
     if (afterId === 0) {
       const n = estimate == null ? 'מספר לא ידוע של' : estimate.toLocaleString('he-IL');
-      if (!globalThis.confirm(`לרענן ${n} מקומות מול Google?\nכל מקום הוא קריאה בתשלום ל-Google Places.`)) return;
+      if (!(await askConfirm({ title: `לרענן ${n} מקומות מול Google?`, message: 'כל מקום הוא קריאה בתשלום ל-Google Places.', confirmText: 'רענון' }))) return;
       setTotals(ZERO);
       setLog([]);
     }
