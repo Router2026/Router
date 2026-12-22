@@ -6,6 +6,7 @@ vi.mock('@/lib/db/raw-client', () => ({
 
 import { rawDb } from '@/lib/db/raw-client'
 import { getRoutes, getRouteById, createRoute, deleteRoute, canViewRoute, withShareKey, withoutShareVersion } from './route-service'
+import { routeNameProblem } from './route-name'
 import { shareKey } from './share-link'
 
 process.env.JWT_SECRET ??= 'test-secret'
@@ -249,5 +250,19 @@ describe('share key in responses', () => {
 
   it('gives everyone else neither', () => {
     expect(withoutShareVersion({ id: 1, share_version: 3, name: 'x' })).toEqual({ id: 1, name: 'x' })
+  })
+})
+
+describe('routeNameProblem', () => {
+  it('rejects missing, blank and one-letter names', () => {
+    expect(routeNameProblem(undefined)).not.toBeNull()
+    expect(routeNameProblem('   ')).not.toBeNull()
+    expect(routeNameProblem(' א ')).not.toBeNull()
+  })
+  it('rejects names over the limit', () => {
+    expect(routeNameProblem('א'.repeat(121))).not.toBeNull()
+  })
+  it('accepts a normal name, ignoring outer spaces', () => {
+    expect(routeNameProblem('  טיול בגליל  ')).toBeNull()
   })
 })

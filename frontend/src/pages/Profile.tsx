@@ -163,7 +163,7 @@ export default function Profile() {
       <div style={{ maxWidth: 600, margin: '0 auto', padding: '16px 20px' }}>
         {/* Stats */}
         <div style={{ background: '#fff', borderRadius: 16, padding: '16px 20px', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', marginBottom: 14 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8, textAlign: 'center' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, textAlign: 'center' }}>
             {[
               { label: 'דיווחים', value: profile?.reports_count ?? recentReports.length, emoji: '📊' },
               { label: 'ביקורות', value: profile?.reviews_count ?? recentReviews.length, emoji: '⭐' },
@@ -171,7 +171,7 @@ export default function Profile() {
               { label: 'מסלולים', value: profile?.trips_count ?? 0, emoji: '🗺️' },
             ].map(stat => (
               <div key={stat.label}>
-                <div style={{ fontSize: 22, fontWeight: 800, color: '#1a2e2a' }}>{stat.emoji} {stat.value}</div>
+                <div style={{ fontSize: 20, fontWeight: 800, color: '#1a2e2a' }}>{stat.emoji} {stat.value}</div>
                 <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>{stat.label}</div>
               </div>
             ))}

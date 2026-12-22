@@ -19,6 +19,8 @@ import { toast } from "sonner";
 import Glyph from '../components/Glyph';
 import { shareLink, tripShareUrl } from "../utils/share";
 import { askConfirm } from '../utils/confirm';
+import { ArrowRight, Pencil } from 'lucide-react';
+import { ROUTE_NAME_MAX, routeNameError } from '../utils/validation';
 
 // ── Share icon helper ─────────────────────────────────────────────────────────
 
@@ -70,6 +72,7 @@ export default function TripDetail() {
   const location = useLocation();
   /** Where "back" goes: a visitor from a shared link has no trips list to return to. */
   const backTo = userId ? "/MyTrips" : "/";
+  const [editing, setEditing] = useState(false);
   const [savedOffline, setSavedOffline] = useState(() => isTripSaved(tripId));
   const [saveProgress, setSaveProgress] = useState<number | null>(null);
   const stopLocationIds = useMemo(
@@ -187,6 +190,7 @@ export default function TripDetail() {
     </div>
   );
 
+  const isOwner = userId != null && userId === trip.user_id && !fromOffline;
   const stopsWithCoords = (trip.stops || []).filter((s: any) => s.latitude && s.longitude);
   const stopKey = (s: any, i: number) => s.location_id ?? `${i}-${s.poi_name}`;
   const mapsUrl = googleMapsRouteUrl(stopsWithCoords.map((s: any) => ({ lat: s.latitude, lng: s.longitude })));
@@ -201,17 +205,28 @@ export default function TripDetail() {
         <div style={{ background: "linear-gradient(160deg, #0d9e6e 0%, #0bba7e 100%)", width: "100%" }}>
           <div style={{ maxWidth: 600, margin: "0 auto", padding: "48px 20px 40px", display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
             <button onClick={() => navigate(backTo)}
-              style={{ background: "rgba(255,255,255,0.2)", border: "none", borderRadius: 12, padding: "8px 12px", cursor: "pointer", color: "#fff", fontSize: 13, fontFamily: "Heebo, sans-serif" }}>
-              ← חזרה
+              style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "rgba(255,255,255,0.2)", border: "none", borderRadius: 12, padding: "8px 12px", cursor: "pointer", color: "#fff", fontSize: 13, fontFamily: "Heebo, sans-serif" }}>
+              <ArrowRight size={15} aria-hidden /> חזרה
             </button>
             <div style={{ textAlign: "right" }}>
               <h1 style={{ color: "#fff", fontSize: 22, fontWeight: 800, marginBottom: 4 }}>{trip.name}</h1>
               {trip.region && <p style={{ color: "rgba(255,255,255,0.8)", fontSize: 13 }}>{trip.region}</p>}
+              {isOwner && !editing && (
+                <button type="button" onClick={() => setEditing(true)}
+                  style={{ marginTop: 8, display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(255,255,255,0.2)", border: "none", borderRadius: 10, padding: "6px 10px", cursor: "pointer", color: "#fff", fontSize: 12, fontWeight: 700, fontFamily: "Heebo, sans-serif" }}>
+                  <Pencil size={13} aria-hidden /> עריכת שם ותיאור
+                </button>
+              )}
             </div>
           </div>
         </div>
 
         <div style={{ maxWidth: 600, margin: "0 auto", padding: "20px 16px", paddingBottom: 100 }}>
+
+          {editing && (
+            <TripEditForm trip={trip} onCancel={() => setEditing(false)}
+              onSaved={(t) => { setTrip((cur: any) => cur && ({ ...cur, name: t.name, description: t.description })); refreshSavedTrip({ ...trip, name: t.name, description: t.description }); setEditing(false); }} />
+          )}
 
           {fromOffline && (
             <div role="status" style={{ background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 14, padding: "10px 14px", marginBottom: 16, fontSize: 13, color: "#92400e", textAlign: "right", lineHeight: 1.5 }}>
@@ -397,5 +412,58 @@ export default function TripDetail() {
       </div>
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </>
+  );
+}
+/** Owner-only form to rename a saved route and change its description. */
+function TripEditForm({ trip, onCancel, onSaved }: { trip: any; onCancel: () => void; onSaved: (t: { name: string; description: string | null }) => void }) {
+  const [name, setName] = useState<string>(trip.name ?? "");
+  const [description, setDescription] = useState<string>(trip.description ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { nameRef.current?.focus(); }, []);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const problem = routeNameError(name);
+    if (problem) { setError(problem); nameRef.current?.focus(); return; }
+    setSaving(true);
+    setError(null);
+    try {
+      const fields = { name: name.trim(), description: description.trim() || null };
+      await api.trips.update(String(trip.id), fields as any);
+      toast.success("המסלול עודכן");
+      onSaved(fields);
+    } catch (err: any) {
+      setError(err?.message || "השמירה נכשלה, נסו שוב");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const field = { width: "100%", boxSizing: "border-box" as const, border: "1.5px solid #e2e8f0", borderRadius: 12, padding: "10px 12px", fontSize: 14, fontFamily: "Heebo, sans-serif", direction: "rtl" as const };
+  return (
+    <form onSubmit={submit} noValidate aria-label="עריכת המסלול"
+      style={{ background: "#fff", borderRadius: 16, padding: "16px 20px", marginBottom: 16, boxShadow: "0 2px 12px rgba(0,0,0,0.06)", textAlign: "right" }}>
+      <label htmlFor="trip-edit-name" style={{ display: "block", fontSize: 13, fontWeight: 700, color: "#1a2e2a", marginBottom: 6 }}>שם המסלול *</label>
+      <input id="trip-edit-name" ref={nameRef} value={name} maxLength={ROUTE_NAME_MAX}
+        onChange={e => { setName(e.target.value); if (error) setError(null); }}
+        aria-invalid={!!error} aria-describedby={error ? "trip-edit-error" : undefined}
+        style={{ ...field, borderColor: error ? "#dc2626" : "#e2e8f0" }} />
+      <label htmlFor="trip-edit-desc" style={{ display: "block", fontSize: 13, fontWeight: 700, color: "#1a2e2a", margin: "12px 0 6px" }}>תיאור</label>
+      <textarea id="trip-edit-desc" value={description} maxLength={1000} rows={3}
+        onChange={e => setDescription(e.target.value)} style={{ ...field, resize: "vertical" }} />
+      {error && <div id="trip-edit-error" role="alert" style={{ color: "#dc2626", fontSize: 13, marginTop: 8 }}>{error}</div>}
+      <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+        <button type="submit" disabled={saving}
+          style={{ flex: 1, background: "#0d9e6e", color: "#fff", border: "none", borderRadius: 12, padding: "10px 16px", cursor: saving ? "wait" : "pointer", fontWeight: 700, fontFamily: "Heebo, sans-serif" }}>
+          {saving ? "שומר..." : "שמירה"}
+        </button>
+        <button type="button" onClick={onCancel} disabled={saving}
+          style={{ background: "#f1f5f9", color: "#334155", border: "none", borderRadius: 12, padding: "10px 16px", cursor: "pointer", fontWeight: 700, fontFamily: "Heebo, sans-serif" }}>
+          ביטול
+        </button>
+      </div>
+    </form>
   );
 }

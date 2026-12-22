@@ -3,6 +3,8 @@ import { supabase } from "@/lib/db/supabase";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { checkRateLimit, clientIp } from "@/lib/auth/rate-limit";
 
+const EMAIL_RE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
+
 export async function POST(req: NextRequest) {
   try {
     // 3 reset requests per email per hour — prevents email flooding
@@ -13,8 +15,11 @@ export async function POST(req: NextRequest) {
     }
 
     const { email } = await req.json();
-    if (!email)
+    if (!email || typeof email !== "string")
       return NextResponse.json(errorResponse("Email required", "VALIDATION_ERROR"), { status: 400 });
+    // A malformed address is a typo, not an account question: say so instead of "sent".
+    if (!EMAIL_RE.test(email.trim()) || email.length > 254)
+      return NextResponse.json(errorResponse("Invalid email address", "VALIDATION_ERROR"), { status: 400 });
 
     // Fire-and-forget: always returns `sent: true` regardless of whether the email
     // exists — this prevents account enumeration via the response.

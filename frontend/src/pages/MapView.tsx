@@ -12,13 +12,14 @@
 //  5. useMemo for client-side filter + categories derivation.
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { MapContainer, TileLayer, Polygon, Tooltip, useMap, useMapEvents } from 'react-leaflet';
+import { MapContainer, Polygon, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { type POI, type Region } from '../api';
 import { escapeHtml } from '../utils/helper';
-import { useRegions, useLocationsByRegion } from '../hooks/useLocations';
+import { useRegions, useLocationsByRegion, REGION_MAP_LIMIT } from '../hooks/useLocations';
+import { BaseTileLayer } from '../utils/mapTiles';
 import { useTripBucket } from '../context/TripBucketContext';
 import TripBucketFab from '../components/TripBucketFab';
 import RatingBadges from '../components/RatingBadges';
@@ -383,6 +384,8 @@ export default function MapView() {
     [allPois],
   );
 
+  // The region list stops at REGION_MAP_LIMIT, so a full page means there are more places than shown.
+  const capped = allPois.length >= REGION_MAP_LIMIT;
   const activeFilterCount = calcActiveFilterCount(selCats, selDiffs, hasWater, hasShade, accessible);
 
   // פונקציה מסודרת לאיפוס התצוגה במפה
@@ -414,16 +417,23 @@ export default function MapView() {
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 17, fontWeight: 800, color: '#1a2e2a' }}>{selectedRegion.name}</div>
               <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 1 }}>
-                {isLoading ? 'טוען...' : `${pois.length} אתרים`}
+                {isLoading ? 'טוען...' : !capped ? `${pois.length} אתרים`
+                  : activeFilterCount ? `${pois.length} מתוך ${REGION_MAP_LIMIT} המדורגים ביותר`
+                  : `${REGION_MAP_LIMIT} האתרים המדורגים ביותר`}
                 {activeFilterCount > 0 ? ` (${activeFilterCount} פילטרים)` : ''}
               </div>
+              {capped && !isLoading && (
+                <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                  המפה מציגה עד {REGION_MAP_LIMIT} אתרים לאזור. לכל האתרים: <a href="/Explore" onClick={e => { e.preventDefault(); navigate('/Explore'); }} style={{ color: '#0d9e6e', fontWeight: 700 }}>חיפוש</a>
+                </div>
+              )}
             </div>
             <button onClick={() => setFilterOpen(!filterOpen)} style={{ background: activeFilterCount > 0 ? '#0d9e6e' : '#f1f5f9', border: 'none', borderRadius: 10, padding: '6px 12px', cursor: 'pointer', fontSize: 13, color: activeFilterCount > 0 ? '#fff' : '#64748b', fontFamily: 'Heebo, sans-serif', fontWeight: 600, position: 'relative' }}>
               {activeFilterCount > 0 && <span style={{ position: 'absolute', top: -6, right: -6, width: 18, height: 18, borderRadius: '50%', background: '#ef4444', color: '#fff', fontSize: 10, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{activeFilterCount}</span>}
               סינון
             </button>
             <button onClick={resetView} style={{ background: '#f1f5f9', border: 'none', borderRadius: 10, padding: '6px 12px', cursor: 'pointer', fontSize: 13, color: '#64748b', fontFamily: 'Heebo, sans-serif', fontWeight: 600 }}>
-              ← כל האזורים
+              כל האזורים
             </button>
           </>
         ) : !isError && (
@@ -442,11 +452,8 @@ export default function MapView() {
       <MapContainer center={urlLat && urlLng ? [urlLat, urlLng] : [31.5, 35]} zoom={urlZoom || 7} minZoom={7} maxZoom={18}
         maxBounds={[[29, 34], [33.8, 36.3]]} maxBoundsViscosity={0.85}
         style={{ width: '100%', height: '100%', zIndex: 1 }} zoomControl={false}>
-        <TileLayer
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          maxZoom={19}
-        />
+        {/* The shared basemap: the OSM tile server blocks apps, so this map used to load broken tiles. */}
+        <BaseTileLayer />
         <PanController target={panTarget} />
         <MapStateTracker onChange={handleMapState} />
 

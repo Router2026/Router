@@ -21,6 +21,8 @@ export interface PublicProfile {
   reports_count:    number;
   reviews_count:    number;
   trips_count:      number;
+  /** Places the user added to the community map, any status: the same rows /my-places lists. */
+  places_count:     number;
   created_at:       Date;
 }
 
@@ -44,7 +46,8 @@ const XP_EXPR = `COALESCE(u.xp_points, 0)`;
 // profile counts the rows themselves.
 const LIVE_COUNTS = `(SELECT COUNT(*)::int FROM routes r WHERE r.user_id = u.id) AS trips_count,
             (SELECT COUNT(*)::int FROM reviews rv WHERE rv.user_id = u.id) AS reviews_count,
-            (SELECT COUNT(*)::int FROM community_reports cr WHERE cr.user_id = u.id) AS reports_count`;
+            (SELECT COUNT(*)::int FROM community_reports cr WHERE cr.user_id = u.id) AS reports_count,
+            (SELECT COUNT(*)::int FROM community_pois cp WHERE cp.user_id = u.id) AS places_count`;
 
 function rowToProfile(row: Record<string, unknown>): PublicProfile {
   const xp = Number.parseInt(row.xp as string, 10) || (row.xp_points as number) || 0;
@@ -66,6 +69,7 @@ function rowToProfile(row: Record<string, unknown>): PublicProfile {
     reports_count:    (row.reports_count    as number)  || 0,
     reviews_count:    (row.reviews_count    as number)  || 0,
     trips_count:      (row.trips_count      as number)  || 0,
+    places_count:     (row.places_count     as number)  || 0,
     created_at:       row.created_at        as Date,
   };
 }

@@ -16,6 +16,7 @@ import IconText from '../components/IconText';
 import DateField from '../components/DateField';
 import TimeField from '../components/TimeField';
 import { REGION_ICONS } from '../utils/regionIcons';
+import { askConfirm } from '../utils/confirm';
 
 /** Today in Israel, "YYYY-MM-DD": the earliest trip date the form accepts. */
 const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date());
@@ -51,6 +52,31 @@ const STOP_COUNTS = ['3', '5', '7'];
 interface Answers { region: string; groupType: string; styles: string[]; startTime: string; endTime: string; stops: string; date: string }
 const STEPS = ['אזור', 'הרכב', 'סגנון', 'פרטים'];
 
+/**
+ * The questions in progress, kept on this device so a refresh or a closed tab doesn't lose them.
+ * A day old at most; cleared once the day is planned and saved, or by "start over".
+ */
+const WIZARD_KEY = 'router:tripPlanner.wizard';
+const WIZARD_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+type WizardDraft = Answers & { step: number; savedAt: number };
+
+function readWizard(): WizardDraft | null {
+  try {
+    const raw = localStorage.getItem(WIZARD_KEY);
+    if (!raw) return null;
+    const d = JSON.parse(raw) as Partial<WizardDraft>;
+    if (typeof d.savedAt !== 'number' || Date.now() - d.savedAt > WIZARD_MAX_AGE_MS) return null;
+    if (typeof d.region !== 'string' || typeof d.groupType !== 'string' || !Array.isArray(d.styles)) return null;
+    return d as WizardDraft;
+  } catch { return null; }
+}
+function writeWizard(d: WizardDraft | null) {
+  try {
+    if (d) localStorage.setItem(WIZARD_KEY, JSON.stringify(d));
+    else localStorage.removeItem(WIZARD_KEY);
+  } catch { /* not kept; the wizard still works */ }
+}
+
 
 export default function TripPlanner() {
   const navigate = useNavigate();
@@ -79,10 +105,16 @@ export default function TripPlanner() {
   const [tweakRunning, setTweakRunning] = useState<PlanTweak | null>(null);
   const [savingTrip, setSavingTrip] = useState(false);
 
-  // Restore the wizard after returning from the login page, or the answers behind a kept result.
+  /** True when the questions came back from a saved draft (shows "continuing where you left off"). */
+  const [restored, setRestored] = useState(false);
+
+  // Restore the wizard: after the login page, the answers behind a kept result, or the draft kept
+  // on this device (a refresh or a closed tab used to send the user back to question 1, empty).
   useEffect(() => {
-    const draft = takeDraft() ?? (answers ? { ...answers, step: STEPS.length - 1 } : null);
+    const kept = readWizard();
+    const draft = takeDraft() ?? (answers ? { ...answers, step: STEPS.length - 1 } : null) ?? kept;
     if (!draft) return;
+    if (draft === kept && (kept.region || kept.groupType || kept.styles.length)) setRestored(true);
     setStep(draft.step);
     setRegion(draft.region);
     setGroupType(draft.groupType);
@@ -93,6 +125,36 @@ export default function TripPlanner() {
     if (draft.date) setDate(draft.date);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, []);
+
+  // Keep the questions on every change (skipped while nothing is chosen yet).
+  useEffect(() => {
+    if (result) return;
+    if (!region && !groupType && styles.length === 0 && step === 0) return;
+    writeWizard({ step, region, groupType, styles, startTime, endTime, stops, date, savedAt: Date.now() });
+  }, [step, region, groupType, styles, startTime, endTime, stops, date, result]);
+
+  const startOver = () => {
+    writeWizard(null);
+    setRestored(false);
+    setStep(0); setRegion(''); setGroupType(''); setStyles([]); setStops('5');
+    setStartTime(initialSchedule.startTime); setEndTime(initialSchedule.endTime); setDate(initialSchedule.date);
+  };
+
+  /** Header back: one question back; on the first question, leave (asking first if answers would be dropped). */
+  const handleBack = async () => {
+    if (result) { navigate(-1); return; }
+    if (step > 0) { setStep(step - 1); return; }
+    if (region) {
+      const leave = await askConfirm({
+        title: 'לצאת מהתכנון?',
+        message: 'הבחירות שלך נשמרות במכשיר הזה ליום אחד, ואפשר להמשיך מאיפה שעצרת.',
+        confirmText: 'יציאה',
+        cancelText: 'להישאר',
+      });
+      if (!leave) return;
+    }
+    navigate(-1);
+  };
 
   // Cancel an in-flight request if the user leaves the page.
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -223,6 +285,7 @@ export default function TripPlanner() {
       setEdited(null);
       setLastRequest(null);
       setAnswers(null);
+      writeWizard(null);
       toast.success('המסלול נשמר ב"הטיולים שלי"');
       navigate(`/TripDetail?id=${saved.id}`);
     } catch (e) {
@@ -253,8 +316,8 @@ export default function TripPlanner() {
           maxWidth: 600, margin: '0 auto', position: 'relative',
           paddingTop: 48, paddingBottom: 64, paddingLeft: 20, paddingRight: 20, textAlign: 'center'
         }}>
-          {/* Back button */}
-          <button onClick={() => navigate(-1)} style={{
+          {/* Back button: one question back (see handleBack) */}
+          <button type="button" onClick={() => void handleBack()} aria-label={step > 0 && !result ? 'לשאלה הקודמת' : 'יציאה מהתכנון'} style={{
             position: 'absolute', top: 16, right: 16,
             background: 'rgba(255,255,255,0.2)', border: 'none',
             borderRadius: 12, padding: '8px 12px', cursor: 'pointer', color: '#fff',
@@ -340,6 +403,15 @@ export default function TripPlanner() {
             })}
           </div>
 
+          {restored && (
+            <div role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: 12, padding: '10px 14px', marginBottom: 14, direction: 'rtl', fontSize: 14, color: '#065f46', fontWeight: 600 }}>
+              <span>ממשיכים מאיפה שעצרת</span>
+              <button type="button" onClick={startOver} style={{ background: 'none', border: 'none', color: '#047857', fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', textDecoration: 'underline' }}>
+                התחלה מחדש
+              </button>
+            </div>
+          )}
+
           {/* Free-text alternative: the same agents, from a sentence */}
           {step === 0 && (
             <button
@@ -372,9 +444,13 @@ export default function TripPlanner() {
               <>
                 <h2 style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>לאן נוסעים?</h2>
                 <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, textAlign: 'center' }}>בחרו את האזור לטיול</p>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 16 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 16 }} aria-busy={REGIONS.length === 0}>
+                  {/* Placeholders while the regions load, so the question never shows with no answers. */}
+                  {REGIONS.length === 0 && Array.from({ length: 8 }, (_, i) => (
+                    <div key={i} aria-hidden="true" style={{ height: 106, borderRadius: 16, background: 'linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%)', backgroundSize: '200% 100%', animation: 'shimmer 1.4s infinite' }} />
+                  ))}
                   {REGIONS.map(r => (
-                    <button key={r.id} onClick={() => setRegion(r.id)} style={{
+                    <button key={r.id} type="button" aria-pressed={region === r.id} onClick={() => setRegion(r.id)} style={{
                       border: `2px solid ${region === r.id ? '#0d9e6e' : '#f1f5f9'}`,
                       borderRadius: 16, padding: '20px 12px', background: region === r.id ? '#f0fdf8' : '#fff',
                       cursor: 'pointer', display: 'flex', flexDirection: 'column',
@@ -396,7 +472,7 @@ export default function TripPlanner() {
                 <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, textAlign: 'center' }}>זה יעזור לנו להתאים את המסלול</p>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 16 }}>
                   {GROUP_TYPES.map(g => (
-                    <button key={g.id} onClick={() => setGroupType(g.id)} style={{
+                    <button key={g.id} type="button" aria-pressed={groupType === g.id} onClick={() => setGroupType(g.id)} style={{
                       border: `2px solid ${groupType === g.id ? '#0d9e6e' : '#f1f5f9'}`,
                       borderRadius: 16, padding: '28px 12px', background: groupType === g.id ? '#f0fdf8' : '#fff',
                       cursor: 'pointer', display: 'flex', flexDirection: 'column',
@@ -420,7 +496,7 @@ export default function TripPlanner() {
                   {STYLES.map(st => {
                     const active = styles.includes(st.id);
                     return (
-                      <button key={st.id} onClick={() => toggleStyle(st.id)} style={{
+                      <button key={st.id} type="button" aria-pressed={styles.includes(st.id)} onClick={() => toggleStyle(st.id)} style={{
                         border: `2px solid ${active ? '#0d9e6e' : '#f1f5f9'}`,
                         borderRadius: 16, padding: '24px 12px', background: active ? '#f0fdf8' : '#fff',
                         cursor: 'pointer', display: 'flex', flexDirection: 'column',

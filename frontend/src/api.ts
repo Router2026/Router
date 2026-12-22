@@ -457,7 +457,7 @@ export interface UserProfile {
   xp_points: number; xp?: number; level: string; level_number?: number;
   is_admin?: boolean; bio?: string; avatar_url?: string; cover_image?: string;
   favorite_regions?: string[]; instagram?: string; website?: string;
-  reports_count?: number; reviews_count?: number; trips_count?: number;
+  reports_count?: number; reviews_count?: number; trips_count?: number; places_count?: number;
 }
 
 export interface AppStats {
@@ -716,6 +716,7 @@ function mapUser(r: any): UserProfile {
     reports_count: r.reports_count || 0,
     reviews_count: r.reviews_count || 0,
     trips_count: r.trips_count || 0,
+    places_count: r.places_count || 0,
   };
 }
 

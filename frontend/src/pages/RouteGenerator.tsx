@@ -350,7 +350,7 @@ export default function RouteGenerator() {
   const buildRoutePayload = () => {
     const minutes = Math.max(0, toMinutesSafe(schedule.endTime) - toMinutesSafe(schedule.startTime));
     return {
-      name: routeName.trim() || `מסלול ב${regionName}`,
+      name: routeName.trim(),
       description: schedule.planned ? (plan?.overview || plan?.route_description || undefined) : undefined,
       why: schedule.planned ? (plan?.why || null) : null,
       region: regionName || undefined,

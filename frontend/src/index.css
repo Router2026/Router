@@ -97,3 +97,7 @@ body {
 
 /* App confirm dialog (components/ConfirmDialog.tsx) */
 dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
+
+/* Skeleton shimmer for loading placeholders */
+@keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; } }

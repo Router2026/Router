@@ -3,11 +3,12 @@
  * why it's built this way (for agent-planned routes), and the save / navigate / publish actions.
  */
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import RouteMap from './RouteMap';
 import TimeField from './TimeField';
 import { googleMapsRouteUrl, type Schedule } from '../utils/routeSchedule';
 import { Car, ChevronLeft, Compass, Lightbulb, MapPin, Pencil, X } from 'lucide-react';
+import { ROUTE_NAME_MAX, routeNameError } from '../utils/validation';
 
 export const TRIP_TYPES = [['יחיד', 'יחיד'], ['זוג', 'זוג'], ['משפחה', 'משפחה'], ['חברים', 'חברים']] as const;
 export const TRIP_STYLES = ['טבע', 'היסטוריה', 'מים', 'נוף', 'מסלולים', 'חופים', 'גיאולוגיה', 'יין ואוכל'] as const;
@@ -30,6 +31,7 @@ function Chip({ active, color = C.accent, onClick, children }: Readonly<{ active
     </button>
   );
 }
+
 
 export default function RouteReview({
   schedule, start, overview, why, warnings, safetyFooter, distanceKm,
@@ -60,7 +62,20 @@ export default function RouteReview({
   onPublish: () => void;
 }>) {
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
   const { stops } = schedule;
+
+  /** A saved route needs a real name (a blank one used to become "מסלול ב..."). */
+  const checkName = (): boolean => {
+    const err = routeNameError(routeName);
+    setNameError(err);
+    if (err) {
+      nameRef.current?.focus();
+      nameRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    return !err;
+  };
   const mapsUrl = googleMapsRouteUrl(stops.map(s => ({ lat: s.poi.latitude, lng: s.poi.longitude })), start);
 
   return (
@@ -77,9 +92,13 @@ export default function RouteReview({
             </button>
           )}
         </div>
-        <label htmlFor="route-name" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>שם המסלול</label>
-        <input id="route-name" value={routeName} onChange={e => onRouteName(e.target.value)} placeholder="שם המסלול..."
-          style={{ width: '100%', border: 'none', borderBottom: `2px dashed ${C.line}`, outline: 'none', fontSize: 19, fontWeight: 800, color: C.ink, textAlign: 'right', fontFamily: 'Heebo, sans-serif', background: 'transparent', padding: '4px 0', boxSizing: 'border-box' }} />
+        <label htmlFor="route-name" style={{ display: 'block', fontSize: 12, fontWeight: 700, color: C.muted, marginBottom: 2 }}>שם המסלול *</label>
+        <input id="route-name" ref={nameRef} value={routeName} maxLength={ROUTE_NAME_MAX}
+          onChange={e => { onRouteName(e.target.value); if (nameError) setNameError(null); }}
+          placeholder="למשל: מעיינות בגליל עם הילדים"
+          aria-invalid={!!nameError} aria-describedby={nameError ? 'route-name-error' : undefined}
+          style={{ width: '100%', border: 'none', borderBottom: `2px dashed ${nameError ? '#dc2626' : C.line}`, outline: 'none', fontSize: 19, fontWeight: 800, color: C.ink, textAlign: 'right', fontFamily: 'Heebo, sans-serif', background: 'transparent', padding: '4px 0', boxSizing: 'border-box' }} />
+        {nameError && <div id="route-name-error" role="alert" style={{ fontSize: 12, color: '#dc2626', fontWeight: 700, marginTop: 4 }}>{nameError}</div>}
         {overview && <p style={{ fontSize: 14, color: '#334155', lineHeight: 1.7, margin: '10px 0 0' }}>{overview}</p>}
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', textAlign: 'center', marginTop: 14, gap: 4 }}>
@@ -217,7 +236,7 @@ export default function RouteReview({
 
       {/* Actions */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <button type="button" onClick={onSave} disabled={saving || stops.length === 0}
+        <button type="button" onClick={() => { if (checkName()) onSave(); }} disabled={saving || stops.length === 0}
           style={{ width: '100%', padding: '16px', border: 'none', borderRadius: 18, background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: '#fff', fontSize: 16, fontWeight: 800, cursor: saving ? 'default' : 'pointer', fontFamily: 'Heebo, sans-serif', opacity: saving ? 0.7 : 1, boxShadow: '0 8px 24px rgba(13,158,110,0.25)' }}>
           {saving ? 'שומר...' : 'שמור מסלול'}
         </button>
@@ -228,7 +247,7 @@ export default function RouteReview({
               נווט בכל המסלול
             </a>
           )}
-          <button type="button" onClick={onPublish} disabled={saving}
+          <button type="button" onClick={() => { if (checkName()) onPublish(); }} disabled={saving}
             style={{ flex: 1, padding: '13px', border: '2px solid #7c3aed', borderRadius: 16, background: '#faf5ff', color: '#7c3aed', fontSize: 14, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
             פרסם לכולם
           </button>

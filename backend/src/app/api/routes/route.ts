@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRoutes, createRoute } from "@/lib/routes/route-service";
 import { getUserFromRequest } from "@/lib/auth/tokens";
+import { routeNameProblem } from "@/lib/routes/route-name";
 import { successResponse, errorResponse } from "@/lib/api/response";
 
 export async function GET(req: NextRequest) {
@@ -23,6 +24,9 @@ export async function POST(req: NextRequest) {
     const user = await getUserFromRequest(req);
     if (!user) return NextResponse.json(errorResponse("יש להתחבר כדי לשמור מסלול", "AUTH_REQUIRED"), { status: 401 });
     const body = await req.json();
+    const nameProblem = routeNameProblem(body?.name);
+    if (nameProblem) return NextResponse.json(errorResponse(nameProblem, "VALIDATION_ERROR"), { status: 400 });
+    body.name = body.name.trim();
     // The owner always comes from the token, never from the body.
     const data = await createRoute({ ...body, user_id: user.id });
     return NextResponse.json(successResponse(data), { status: 201 });

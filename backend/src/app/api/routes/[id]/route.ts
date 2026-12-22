@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRouteById, deleteRoute, updateRoute, canViewRoute, isRoutePerson, withShareKey, withoutShareVersion } from "@/lib/routes/route-service";
 import { getUserFromRequest } from "@/lib/auth/tokens";
+import { routeNameProblem } from "@/lib/routes/route-name";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { invalidatePublicTripsCache } from "@/lib/public-trips/feed-cache";
 
@@ -69,6 +70,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if ("error" in authz) return authz.error;
 
     const body = await req.json();
+    if (body?.name !== undefined) {
+      const nameProblem = routeNameProblem(body.name);
+      if (nameProblem) return NextResponse.json(errorResponse(nameProblem, "VALIDATION_ERROR"), { status: 400 });
+      body.name = body.name.trim();
+    }
     const updated = await updateRoute(authz.routeId, body);
     invalidatePublicTripsCache();
     return NextResponse.json(successResponse(withShareKey(updated)));

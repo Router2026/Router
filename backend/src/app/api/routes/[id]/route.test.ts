@@ -68,9 +68,17 @@ describe("PATCH /api/routes/:id", () => {
     expect(mockUpdate).not.toHaveBeenCalled();
 
     mockUser.mockResolvedValue({ id: 7, is_admin: false });
-    mockUpdate.mockResolvedValue({ id: 5, name: "x" });
-    expect((await PATCH(req("PATCH", { name: "x" }), params("5"))).status).toBe(200);
-    expect(mockUpdate).toHaveBeenCalledWith(5, { name: "x" });
+    mockUpdate.mockResolvedValue({ id: 5, name: "טיול" });
+    expect((await PATCH(req("PATCH", { name: " טיול " }), params("5"))).status).toBe(200);
+    expect(mockUpdate).toHaveBeenCalledWith(5, { name: "טיול" });
+  });
+
+  it("rejects a blank rename but allows a description-only change", async () => {
+    mockUser.mockResolvedValue({ id: 7, is_admin: false });
+    expect((await PATCH(req("PATCH", { name: "  " }), params("5"))).status).toBe(400);
+    expect(mockUpdate).not.toHaveBeenCalled();
+    mockUpdate.mockResolvedValue({ id: 5, name: "טיול" });
+    expect((await PATCH(req("PATCH", { description: "חדש" }), params("5"))).status).toBe(200);
   });
 });
 
