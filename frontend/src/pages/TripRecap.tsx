@@ -12,6 +12,7 @@ import XpToast from '../components/XpToast';
 import { getSavedTrip } from '../utils/offlineTrips';
 import { WATER_CATEGORIES, clearPendingRecap, getPendingRecap, loadProgress, toLiveStops } from '../utils/liveTrip';
 import Glyph from '../components/Glyph';
+import PageSkeleton from '../components/PageSkeleton';
 
 const C = { ink: '#1a2e2a', muted: '#64748b', faint: '#94a3b8', accent: '#0d9e6e', soft: '#f0fdf8', deep: '#065f46', star: '#f59e0b', line: '#e2e8f0' };
 const card: React.CSSProperties = { background: '#fff', borderRadius: 16, padding: '16px 18px', marginBottom: 14, boxShadow: '0 2px 12px rgba(0,0,0,0.06)', textAlign: 'right' };
@@ -106,7 +107,7 @@ export default function TripRecap() {
 
   const skip = () => { clearPendingRecap(tripId); navigate('/MyTrips'); };
 
-  if (loading) return <div style={{ padding: 40, textAlign: 'center', color: C.faint }}>טוען...</div>;
+  if (loading) return <PageSkeleton />;
   if (!trip) return <div style={{ padding: 40, textAlign: 'center', color: C.faint }}>המסלול לא נמצא</div>;
 
   const answered = Object.values(answers).some(a => a.rating > 0 || a.water);

@@ -300,7 +300,7 @@ function MiniMap({ poi }: { poi: POI }) {
         </div>
         <div style={{ fontSize: 15, fontWeight: 800, color: '#1a2e2a' }}><IconText icon={MapIcon} size={16} color="#0d9e6e">מפת ניווט</IconText></div>
       </div>
-      <div style={{ height: 220, position: 'relative' }}>
+      <div className="poi-minimap" style={{ height: 220, position: 'relative' }}>
         <MapContainer center={poiCoords} zoom={12} style={{ height: '100%', width: '100%' }} zoomControl={false} scrollWheelZoom={false}>
           <BaseTileLayer />
           <Marker position={poiCoords} />
@@ -580,21 +580,20 @@ function POIDetailSkeleton() {
 
 // ── Error state ───────────────────────────────────────────────────────────────
 
-function POIDetailError({ message, onBack, onRetry }: { message: string; onBack: () => void; onRetry: () => void }) {
+function POIDetailError({ title = 'לא ניתן לטעון את המקום', message, onBack, onRetry, onExplore }: {
+  title?: string; message: string; onBack: () => void; onRetry?: () => void; onExplore?: () => void;
+}) {
+  const primary = { background: '#0d9e6e', color: '#fff', border: 'none', borderRadius: 12, padding: '10px 20px', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontWeight: 700 } as const;
+  const secondary = { ...primary, background: '#f1f5f9', color: '#475569' } as const;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100vh', color: '#94a3b8', gap: 12, padding: '0 24px', textAlign: 'center' }}>
+    <div role="alert" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '70vh', color: '#64748b', gap: 12, padding: '0 24px', textAlign: 'center' }}>
       <TriangleAlert size={44} color="#94a3b8" strokeWidth={1.5} aria-hidden="true" />
-      <div style={{ fontWeight: 800, fontSize: 18, color: '#1a2e2a' }}>לא ניתן לטעון את המקום</div>
-      <div style={{ fontSize: 13, color: '#94a3b8', maxWidth: 280 }}>{message}</div>
+      <h1 style={{ fontWeight: 800, fontSize: 18, color: '#1a2e2a', margin: 0 }}>{title}</h1>
+      <div style={{ fontSize: 14, color: '#64748b', maxWidth: 300 }}>{message}</div>
       <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
-        <button onClick={onRetry}
-          style={{ background: '#0d9e6e', color: '#fff', border: 'none', borderRadius: 12, padding: '10px 20px', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontWeight: 700 }}>
-          נסו שוב
-        </button>
-        <button onClick={onBack}
-          style={{ background: '#f1f5f9', color: '#475569', border: 'none', borderRadius: 12, padding: '10px 20px', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontWeight: 700 }}>
-          חזרה
-        </button>
+        {onRetry && <button type="button" onClick={onRetry} style={primary}>נסו שוב</button>}
+        {onExplore && <button type="button" onClick={onExplore} style={primary}>לחיפוש אתרים</button>}
+        <button type="button" onClick={onBack} style={secondary}>חזרה</button>
       </div>
     </div>
   );
@@ -724,25 +723,23 @@ export default function POIDetail() {
 
   // ── Render guards ──────────────────────────────────────────────────────────
 
+  // Opened from a shared link there may be no in-app history: "back" then goes home.
+  const goBack = () => ((globalThis.history?.state as { idx?: number } | null)?.idx ? navigate(-1) : navigate('/'));
+
   if (!poiId || Number.isNaN(poiIdNum)) {
     return (
-      <POIDetailError
-        message="מזהה מקום לא תקין"
-        onBack={() => navigate(-1)}
-        onRetry={() => navigate(-1)}
-      />
+      <POIDetailError title="המקום לא נמצא" message="הקישור למקום לא תקין." onBack={goBack} onExplore={() => navigate('/Explore')} />
     );
   }
 
   if (isLoading) return <POIDetailSkeleton />;
 
   if (isError || !poi) {
-    return (
-      <POIDetailError
-        message={(error as Error)?.message ?? 'שגיאה בטעינת המקום. אנא נסו שוב.'}
-        onBack={() => navigate(-1)}
-        onRetry={() => refetch()}
-      />
+    const status = (error as { status?: number } | null)?.status;
+    return status === 404 ? (
+      <POIDetailError title="המקום לא נמצא" message="ייתכן שהמקום הוסר, או שהקישור שגוי." onBack={goBack} onExplore={() => navigate('/Explore')} />
+    ) : (
+      <POIDetailError message="בעיה בטעינת המקום. בדקו את החיבור ונסו שוב." onBack={goBack} onRetry={() => refetch()} />
     );
   }
 
@@ -801,7 +798,7 @@ export default function POIDetail() {
             calc(var(--safe-top) + 12px) padding applied to their container. */}
         <div style={{ position: 'relative', height: 'calc(350px + var(--safe-top))', width: '100%', marginTop: 'calc(-1 * var(--safe-top))' }}>
           <HeroImage poi={poi} media={media} />
-          <div style={{ maxWidth: 600, margin: '0 auto', height: '100%', position: 'relative' }}>
+          <div className="poi-column" style={{ maxWidth: 600, margin: '0 auto', height: '100%', position: 'relative' }}>
             <div style={{ position: 'absolute', top: 0, left: 0, right: 0, padding: 'calc(var(--safe-top) + 12px) 16px 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 12 }}>
               <div style={{ display: 'flex', gap: 10 }}>
                 <button onClick={() => { void shareLink({ title: poi.name, url: `${globalThis.location.origin}/POIDetail?id=${poi.id}` }); }}
@@ -840,7 +837,7 @@ export default function POIDetail() {
         </div>
 
         {/* Main content */}
-        <div style={{ maxWidth: 600, margin: '0 auto', padding: '0 16px', marginTop: -20, position: 'relative', zIndex: 20, paddingBottom: 100 }}>
+        <div className="poi-column" style={{ maxWidth: 600, margin: '0 auto', padding: '0 16px', marginTop: -20, position: 'relative', zIndex: 20, paddingBottom: 100 }}>
           {/* Info card */}
           <div style={{ background: '#fff', borderRadius: 16, boxShadow: '0 8px 32px rgba(0,0,0,0.08)', padding: '24px 20px', marginBottom: 16 }}>
             <div style={{ marginBottom: 16, direction: 'rtl' }}>

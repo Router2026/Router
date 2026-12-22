@@ -54,7 +54,7 @@ export default function Layout({ children, currentPageName }: Readonly<{ childre
   }, [currentPageName, location.pathname, location.search]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', width: '100%', ...(showNav ? {} : { '--fab-bottom': 'calc(24px + var(--safe-bottom))' }) } as React.CSSProperties}>
+    <div className={showNav ? 'app-shell has-nav' : 'app-shell'} style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', width: '100%', ...(showNav ? {} : { '--fab-bottom': 'calc(24px + var(--safe-bottom))' }) } as React.CSSProperties}>
       {/* Skip to main content — keyboard accessibility */}
       <a
         ref={skipRef}
@@ -66,16 +66,17 @@ export default function Layout({ children, currentPageName }: Readonly<{ childre
         דלג לתוכן הראשי
       </a>
 
-      <main id="main-content" tabIndex={-1} style={{ flex: 1, paddingBottom: showNav ? 72 : 0, paddingTop: 'var(--safe-top)', width: '100%', overflowX: 'hidden', outline: 'none' }}>
+      <main id="main-content" className="app-main" tabIndex={-1} style={{ flex: 1, paddingBottom: showNav ? 72 : 0, paddingTop: 'var(--safe-top)', width: '100%', overflowX: 'hidden', outline: 'none' }}>
         {children}
       </main>
 
       {showNav && (
         <nav
           aria-label="ניווט ראשי"
+          className="app-nav"
           style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 2000, background: '#fff', borderTop: '1px solid #e8f5f1', boxShadow: '0 -4px 20px rgba(13,158,110,0.08)', paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-around', alignItems: 'center', maxWidth: 640, margin: '0 auto', padding: '6px 0 4px' }}>
+          <div className="app-nav-inner" style={{ display: 'flex', justifyContent: 'space-around', alignItems: 'center', maxWidth: 640, margin: '0 auto', padding: '6px 0 4px' }}>
             {NAV_ITEMS.map(({ label, value, tourId, Icon, path }) => {
               const active = isTabActive(value, location.pathname);
               // These nav items are locked for guest users: the link goes to sign-in, then back here

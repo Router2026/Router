@@ -21,6 +21,7 @@ import { shareLink, tripShareUrl } from "../utils/share";
 import { askConfirm } from '../utils/confirm';
 import { ArrowRight, Pencil } from 'lucide-react';
 import { ROUTE_NAME_MAX, routeNameError } from '../utils/validation';
+import PageSkeleton from '../components/PageSkeleton';
 
 // ── Share icon helper ─────────────────────────────────────────────────────────
 
@@ -162,7 +163,7 @@ export default function TripDetail() {
     }
   };
 
-  if (loading || authLoading) return <div style={{ padding: 40, textAlign: "center", color: "#94a3b8" }}>טוען...</div>;
+  if (loading || authLoading) return <PageSkeleton />;
 
   if (!trip) return (
     <div style={{ padding: 40, textAlign: "center", color: "#94a3b8" }}>
@@ -203,12 +204,12 @@ export default function TripDetail() {
 
         {/* Header */}
         <div style={{ background: "linear-gradient(160deg, #0d9e6e 0%, #0bba7e 100%)", width: "100%" }}>
-          <div style={{ maxWidth: 600, margin: "0 auto", padding: "48px 20px 40px", display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+          <div style={{ maxWidth: 600, margin: "0 auto", padding: "48px 20px 40px", display: "flex", gap: 16, alignItems: "flex-start" }}>
             <button onClick={() => navigate(backTo)}
-              style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "rgba(255,255,255,0.2)", border: "none", borderRadius: 12, padding: "8px 12px", cursor: "pointer", color: "#fff", fontSize: 13, fontFamily: "Heebo, sans-serif" }}>
+              style={{ flexShrink: 0, display: "inline-flex", alignItems: "center", gap: 4, background: "rgba(255,255,255,0.2)", border: "none", borderRadius: 12, padding: "8px 12px", cursor: "pointer", color: "#fff", fontSize: 13, fontFamily: "Heebo, sans-serif" }}>
               <ArrowRight size={15} aria-hidden /> חזרה
             </button>
-            <div style={{ textAlign: "right" }}>
+            <div style={{ textAlign: "right", flex: 1, minWidth: 0 }}>
               <h1 style={{ color: "#fff", fontSize: 22, fontWeight: 800, marginBottom: 4 }}>{trip.name}</h1>
               {trip.region && <p style={{ color: "rgba(255,255,255,0.8)", fontSize: 13 }}>{trip.region}</p>}
               {isOwner && !editing && (
@@ -298,6 +299,9 @@ export default function TripDetail() {
           {/* Stops */}
           <div style={{ background: "#fff", borderRadius: 16, padding: "16px 20px", marginBottom: 16, boxShadow: "0 2px 12px rgba(0,0,0,0.06)" }}>
             <h2 style={{ fontSize: 18, fontWeight: 800, color: "#1a2e2a", marginBottom: 16, textAlign: "right" }}>עצירות במסלול</h2>
+            {!(trip.stops || []).length && (
+              <p style={{ margin: 0, fontSize: 14, color: "#64748b", textAlign: "right" }}>אין עדיין עצירות במסלול הזה.</p>
+            )}
             {(trip.stops || []).map((stop: any, index: number) => (
               <div key={stop.location_id ?? stop.poi_name ?? index} role="button" tabIndex={0}
                 onClick={() => { if (stopsWithCoords.includes(stop)) focusStop(stopKey(stop, stopsWithCoords.indexOf(stop))); }}

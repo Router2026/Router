@@ -59,7 +59,7 @@ export default function StopPopup({ stop, index }: Readonly<{ stop: PopupStop; i
 
   return (
     <div style={{ width: 260, direction: 'rtl', textAlign: 'right', fontFamily: 'Heebo, sans-serif' }}>
-      {image && <img src={image} alt="" style={{ width: '100%', height: 120, objectFit: 'cover', display: 'block' }} />}
+      {image && <img src={image} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: 120, objectFit: 'cover', display: 'block' }} />}
       <div style={{ padding: '10px 12px 12px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <span style={{ minWidth: 22, height: 22, borderRadius: 11, background: C.accent, color: '#fff', fontSize: 12, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{index + 1}</span>

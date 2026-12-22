@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Camera, Car, ChevronLeft, Droplets, Landmark, Leaf, Map as MapIcon,
+  Camera, Car, ChevronLeft, ChevronRight, Droplets, Landmark, Leaf, Map as MapIcon,
   MapPin, Megaphone, Mountain, Route, Telescope, Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -134,39 +134,36 @@ function PhotoBadge({ Icon, children }: Readonly<{ Icon: LucideIcon; children: R
 
 // ── Horizontal scroll row ────────────────────────────────────────────────────
 function HScrollRow({ children }: Readonly<{ children: React.ReactNode }>) {
+  const ref = useRef<HTMLDivElement>(null);
+  // RTL: later cards sit to the left, so "next" scrolls left (negative).
+  const page = (dir: 1 | -1) => ref.current?.scrollBy({ left: -dir * ref.current.clientWidth * 0.8, behavior: 'smooth' });
   return (
-    <div
-      className="pretty-scroll"
-      style={{
-        display: 'flex',
-        gap: 12,
-        overflowX: 'auto',
-        // overflow-x:auto also clips vertically — leave room for the card shadow and hover lift.
-        paddingTop: 6,
-        paddingBottom: 12,
-        WebkitOverflowScrolling: 'touch',
-        paddingRight: 16,
-        paddingLeft: 16,
-        scrollbarWidth: 'thin',
-        scrollbarColor: '#cbd5e1 transparent'
-      }}
-    >
-      <style>{`
-        .pretty-scroll::-webkit-scrollbar {
-          height: 6px;
-        }
-        .pretty-scroll::-webkit-scrollbar-track {
-          background: transparent;
-        }
-        .pretty-scroll::-webkit-scrollbar-thumb {
-          background: #cbd5e1;
-          border-radius: 10px;
-        }
-        .pretty-scroll::-webkit-scrollbar-thumb:hover {
-          background: #94a3b8;
-        }
-      `}</style>
-      {children}
+    <div style={{ position: 'relative' }}>
+      <button type="button" className="hscroll-arrow" aria-label="הקודם" onClick={() => page(-1)} style={{ right: 4 }}>
+        <ChevronRight size={18} aria-hidden="true" />
+      </button>
+      <button type="button" className="hscroll-arrow" aria-label="הבא" onClick={() => page(1)} style={{ left: 4 }}>
+        <ChevronLeft size={18} aria-hidden="true" />
+      </button>
+      <div
+        ref={ref}
+        className="pretty-scroll"
+        style={{
+          display: 'flex',
+          gap: 12,
+          overflowX: 'auto',
+          // overflow-x:auto also clips vertically — leave room for the card shadow and hover lift.
+          paddingTop: 6,
+          paddingBottom: 12,
+          WebkitOverflowScrolling: 'touch',
+          paddingRight: 16,
+          paddingLeft: 16,
+          scrollbarWidth: 'thin',
+          scrollbarColor: '#cbd5e1 transparent'
+        }}
+      >
+        {children}
+      </div>
     </div>
   );
 }
@@ -313,7 +310,7 @@ export default function Home() {
         </a>
         {/* Dark-to-green scrim: lets the photo show through instead of a flat green wash. */}
         <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(6,40,30,0.35) 0%, rgba(6,78,59,0.78) 100%)' }} />
-        <div style={{ maxWidth: 600, margin: '0 auto', position: 'relative', zIndex: 2, padding: '50px 24px 0', textAlign: 'right' }}>
+        <div className="wide-on-desktop" style={{ maxWidth: 600, margin: '0 auto', position: 'relative', zIndex: 2, padding: '50px 24px 0', textAlign: 'right' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
             <img src="/icons/icon-192.png" alt="" width={44} height={44}
               style={{ width: 44, height: 44, borderRadius: '50%', flexShrink: 0, border: '2px solid rgba(255,255,255,0.85)', boxShadow: '0 4px 14px rgba(0,0,0,0.2)' }} />
@@ -331,10 +328,10 @@ export default function Home() {
         </div>
       </div>
 
-      <div style={{ maxWidth: 600, margin: '0 auto', paddingBottom: 120 }}>
+      <div className="wide-on-desktop" style={{ maxWidth: 600, margin: '0 auto', paddingBottom: 120 }}>
 
         {/* ── Main Action Cards ── */}
-        <div data-tour="home-plan" style={{ padding: '0 16px', marginTop: -30, position: 'relative', zIndex: 10, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 28 }}>
+        <div data-tour="home-plan" className="home-actions" style={{ padding: '0 16px', marginTop: -30, position: 'relative', zIndex: 10, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 28 }}>
           {/* Members only, like the other planners: guests go to sign-in and come back here. */}
           <button onClick={() => openMembersOnly('/TripPlanner', 'כדי לתכנן מסלול עם AI צריך להתחבר. אחרי ההתחברות נחזיר אותך לתכנון.')}
             aria-label={isLoggedIn ? 'תכנון מסלול AI' : 'תכנון מסלול AI (דורש התחברות)'} {...lift} style={{ ...mainCard, position: 'relative' }}>

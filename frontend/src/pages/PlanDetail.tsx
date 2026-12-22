@@ -17,6 +17,7 @@ import { C, GROUP_TYPES, STAGES, btn, card, chip, formatDay, input, kindMeta, la
 import { AvatarStack } from '../components/plans/Avatar';
 import Glyph from '../components/Glyph';
 import { askConfirm } from '../utils/confirm';
+import PageSkeleton from '../components/PageSkeleton';
 
 const REFRESH_MS = 15_000;
 
@@ -84,7 +85,7 @@ export default function PlanDetail() {
   };
 
   if (status === 'loading') {
-    return <div style={{ padding: 60, textAlign: 'center', color: C.faint, fontFamily: 'Heebo, sans-serif' }}>טוען...</div>;
+    return <PageSkeleton />;
   }
   if (status === 'missing' || !state) {
     return (

@@ -15,7 +15,11 @@ export const queryClient = new QueryClient({
     queries: {
       staleTime: 5 * 60 * 1000,       // data stays fresh 5 min — no refetch on navigate
       gcTime: 15 * 60 * 1000,      // keep unused data in memory 15 min
-      retry: 1,
+      // One retry for network and server errors; a 4xx (not found, forbidden) won't change on retry.
+      retry: (failures, err) => {
+        const status = (err as { status?: number } | null)?.status;
+        return !(status && status >= 400 && status < 500) && failures < 1;
+      },
       refetchOnWindowFocus: false,     // don't re-hit the server when user alt-tabs
     },
   },

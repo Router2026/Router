@@ -435,7 +435,7 @@ export default function AdminPlaces() {
             {selectMode && (
                 <div role="region" aria-label="פעולות על המקומות שנבחרו" style={{
                     // Above Layout's fixed bottom nav (72px + safe area), which also sits at zIndex 2000.
-                    position: 'fixed', bottom: 'calc(72px + var(--safe-bottom))', left: 0, right: 0, zIndex: 2000, background: '#0f172a', color: '#fff',
+                    position: 'fixed', bottom: 'calc(var(--nav-h) + var(--safe-bottom))', left: 0, right: 'var(--rail-w, 0px)', zIndex: 2000, background: '#0f172a', color: '#fff',
                     padding: '12px 16px', boxShadow: '0 -6px 24px rgba(0,0,0,0.2)', direction: 'rtl', fontFamily: 'Heebo, sans-serif',
                 }}>
                     <div style={{ maxWidth: 1100, margin: '0 auto', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>

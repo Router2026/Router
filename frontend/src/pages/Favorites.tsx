@@ -11,6 +11,7 @@ import FavoriteButton from '../components/FavoriteButton';
 import Glyph from '../components/Glyph';
 import RatingBadges from '../components/RatingBadges';
 import { ratingFromRow } from '../utils/ratings';
+import PageSkeleton from '../components/PageSkeleton';
 
 const DIFF_COLOR: Record<string, string> = {
   'קל - משפחות': '#16a34a', 'קל': '#16a34a',
@@ -75,7 +76,7 @@ export default function Favorites() {
       {/* List */}
       <div style={{ maxWidth: 680, margin: '0 auto', padding: '20px 16px' }}>
         {loading && (
-          <div style={{ textAlign: 'center', padding: 60, color: '#94a3b8' }}>טוען...</div>
+          <PageSkeleton header={false} />
         )}
         {!loading && !favorites.length && (
           <div style={{ textAlign: 'center', padding: 60 }}>

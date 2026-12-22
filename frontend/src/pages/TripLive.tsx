@@ -12,6 +12,7 @@ import {
   markSkipped, minuteOfDay, emptyProgress, recordPendingRecap, saveProgress, sunsetAt, toLiveStops, undoLast, type LiveProgress,
 } from '../utils/liveTrip';
 import Glyph from '../components/Glyph';
+import PageSkeleton from '../components/PageSkeleton';
 
 const C = { ink: '#1a2e2a', muted: '#64748b', faint: '#94a3b8', accent: '#0d9e6e', soft: '#f0fdf8', deep: '#065f46', amber: '#b45309', amberBg: '#fffbeb', red: '#b91c1c', redBg: '#fef2f2' };
 const card: React.CSSProperties = { background: '#fff', borderRadius: 16, padding: '16px 20px', marginBottom: 14, boxShadow: '0 2px 12px rgba(0,0,0,0.06)', textAlign: 'right' };
@@ -118,7 +119,7 @@ export default function TripLive() {
   const sunset = anchor ? sunsetAt(now, anchor.lat!, anchor.lng!) : null;
   const sunsetMin = sunset ? minuteOfDay(sunset) : null;
 
-  if (loading) return <div style={{ padding: 40, textAlign: 'center', color: C.faint }}>טוען...</div>;
+  if (loading) return <PageSkeleton />;
   if (!trip) {
     return (
       <div style={{ padding: 40, textAlign: 'center', color: C.faint }}>

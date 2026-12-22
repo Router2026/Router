@@ -200,7 +200,7 @@ export default function AdminImportPlaces() {
       </div>
 
       {rows.length > 0 && (
-        <div style={{ position: 'fixed', bottom: 'calc(72px + var(--safe-bottom))', left: 0, right: 0, zIndex: 1999, background: '#fff', borderTop: '1px solid #e2e8f0', padding: '12px 16px', boxShadow: '0 -4px 16px rgba(0,0,0,0.06)' }}>
+        <div style={{ position: 'fixed', bottom: 'calc(var(--nav-h) + var(--safe-bottom))', left: 0, right: 'var(--rail-w, 0px)', zIndex: 1999, background: '#fff', borderTop: '1px solid #e2e8f0', padding: '12px 16px', boxShadow: '0 -4px 16px rgba(0,0,0,0.06)' }}>
           <div style={{ maxWidth: 900, margin: '0 auto', display: 'flex', alignItems: 'center', gap: 12 }}>
             <span style={{ fontSize: 13, color: '#64748b' }}>נבחרו {chosen.length} מתוך {rows.length}</span>
             <button type="button" onClick={addPlaces} disabled={!chosen.length || saving || reading} style={{ ...primary(!!chosen.length && !saving && !reading), marginRight: 'auto' }}>

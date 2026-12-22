@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, type PlanKind, type PlanSummary } from '../api';
 import { C, KINDS, btn, card, formatDay, input, kindMeta, label, primaryBtn, showError, stageLabel } from '../components/plans/ui';
 import Glyph from '../components/Glyph';
+import PageSkeleton from '../components/PageSkeleton';
 
 export default function Plans() {
   const navigate = useNavigate();
@@ -42,7 +43,7 @@ export default function Plans() {
         {creating && <CreatePlan onCancel={() => openCreate(false)} onCreated={id => navigate(`/plans/${id}`)} />}
 
         {failed && <div role="alert" style={{ ...card, textAlign: 'center', color: C.muted }}>לא הצלחנו לטעון את התוכניות. נסו לרענן.</div>}
-        {!plans && !failed && <div style={{ ...card, textAlign: 'center', color: C.faint }}>טוען...</div>}
+        {!plans && !failed && <PageSkeleton header={false} cards={2} />}
 
         {plans && plans.length === 0 && !creating && (
           <div style={{ ...card, textAlign: 'center', padding: '32px 20px' }}>
