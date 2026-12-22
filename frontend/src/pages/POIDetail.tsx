@@ -55,6 +55,7 @@ import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import { useSeo } from '../seo';
 import { shareLink } from '../utils/share';
+import { isGeneratedDescription } from '../utils/generatedDescription';
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl;
 L.Icon.Default.mergeOptions({ iconUrl: markerIcon, iconRetinaUrl: markerIcon2x, shadowUrl: markerShadow });
 
@@ -853,7 +854,11 @@ export default function POIDetail() {
               <GoogleRatingBlock place={poi} />
             </div>
             <GooglePlaceInfo place={poi} />
-            <p style={{ fontSize: 15, color: '#475569', lineHeight: 1.8, textAlign: 'right', marginBottom: poi.description_source === 'wikipedia' ? 6 : 24 }}>{poi.description}</p>
+            {poi.description && !isGeneratedDescription(poi.description) ? (
+              <p style={{ fontSize: 15, color: '#475569', lineHeight: 1.8, textAlign: 'right', marginBottom: poi.description_source === 'wikipedia' ? 6 : 24 }}>{poi.description}</p>
+            ) : (
+              <p style={{ fontSize: 14, color: '#64748b', lineHeight: 1.7, textAlign: 'right', marginBottom: 24 }}>אין עדיין תיאור לאתר הזה. ביקרתם בו? ספרו עליו בביקורת.</p>
+            )}
             {poi.description_source === 'wikipedia' && poi.description_source_url && (
               // CC BY-SA 4.0 requires attribution with a link to the source and the license.
               <p style={{ fontSize: 12, color: '#94a3b8', textAlign: 'right', marginTop: 0, marginBottom: 24, direction: 'rtl' }}>

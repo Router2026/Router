@@ -16,6 +16,10 @@
 //                         deletion-candidates.ts + apply-deletions.ts (owner approval).    WARN
 //   category_alias        category / difficulty values that are spellings of another value. WARN
 //   default_values        how many rows carry the import defaults (difficulty "קל", 60 min). INFO
+//   generated_text        descriptions the import wrote from category + region + its flags
+//                         ("מעיין באזור נגב. יש במקום מים."). The place page hides them
+//                         (frontend utils/generatedDescription.ts, same pattern).          INFO
+//   team_ratings          Router ratings given by admin (team) accounts.                     INFO
 //
 // Fixes (each in one transaction, only with --confirm)
 //   --fix-shared-google   clears the Google rating / details (not photos) on every row of a shared
@@ -143,6 +147,18 @@ async function main() {
     const sixty = (await c.query<{ n: number }>(`SELECT COUNT(*)::int n FROM locations WHERE duration_minutes = 60`)).rows[0].n;
     console.log(`\n[INFO] default_values: difficulty "קל" on ${Math.round((easy / total) * 100)}% of rows, 60 min on ${Math.round((sixty / total) * 100)}%`);
     console.log(`       (import defaults: the app shows them only when difficulty_verified / duration_verified, migration 0033)`);
+
+    // ── generated_text ── keep in step with frontend/src/utils/generatedDescription.ts
+    const GENERATED_SQL = "^(אתר גיאולוגי|שמורת טבע|מעיין|נקודת תצפית|אתר היסטורי|יער|חוף|מסלול הליכה|נחל) באזור [^.]{2,30}\\.( רמת קושי מאתגרת\\.)?( יש במקום (מים וצל|מים|צל)\\.)?( נגיש\\.)?$";
+    const generated = (await c.query<{ n: number }>(`SELECT COUNT(*)::int n FROM locations WHERE btrim(description) ~ $1`, [GENERATED_SQL])).rows[0].n;
+    console.log(`\n[INFO] generated_text: ${generated} places have only an import-generated description (hidden on the place page)`);
+
+    // ── team_ratings ──
+    const team = (await c.query<{ n: number; places: number }>(
+      `SELECT COUNT(*)::int n, COUNT(DISTINCT r.location_id)::int places
+         FROM location_ratings r JOIN users u ON u.id = r.user_id WHERE u.is_admin`,
+    )).rows[0];
+    console.log(`\n[INFO] team_ratings: ${team.n} Router ratings on ${team.places} places come from admin accounts (owner decides whether they count)`);
 
     // ── fixes ──
     const confirm = flag("confirm");
