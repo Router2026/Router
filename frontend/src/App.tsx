@@ -148,7 +148,7 @@ function HomeOrLanding({ home, landing }: Readonly<{ home: React.ReactNode; land
 
 /** Inner app rendered inside Router so GuestBanner can use useNavigate */
 function AppRoutes() {
-  const { user, isGuest } = useAuth();
+  const { user, isGuest, isLoading } = useAuth();
   const accountId = user && !isGuest ? String(user.id) : null;
   // Which one-time screens this account already saw (tour, install prompt); guests: device only.
   const [uiStateFor, setUiStateFor] = useState<string | null>(null);
@@ -159,7 +159,8 @@ function AppRoutes() {
     return () => { live = false; };
   }, [accountId]);
   const uiReady = !accountId || uiStateFor === accountId;
-  const { show: showTour, markDone } = useShouldShowTour(uiReady);
+  // Guests came to look around: no 14-step tour on arrival (they can still open it later).
+  const { show: showTour, markDone } = useShouldShowTour(uiReady && !isLoading, !!user && !isGuest);
 
   return (
     <>

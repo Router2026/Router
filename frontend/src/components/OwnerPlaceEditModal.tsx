@@ -115,8 +115,9 @@ export default function OwnerPlaceEditModal({ poi, communityPoiId, onClose, onSa
   const [name, setName] = useState(poi.name);
   const [category, setCategory] = useState(poi.category);
   const [description, setDescription] = useState(poi.description ?? '');
-  const [difficulty, setDifficulty] = useState(poi.difficulty ?? '');
-  const [durationMinutes, setDurationMinutes] = useState(poi.duration_minutes === null || poi.duration_minutes === undefined ? '' : String(poi.duration_minutes));
+  const [difficulty, setDifficulty] = useState(poi.difficulty || poi.raw_difficulty || '');
+  const shownDuration = poi.duration_minutes ?? poi.raw_duration_minutes;
+  const [durationMinutes, setDurationMinutes] = useState(shownDuration === null || shownDuration === undefined ? '' : String(shownDuration));
   const [hasWater, setHasWater] = useState<boolean | null>(poi.has_water ?? null);
   const [hasShade, setHasShade] = useState<boolean | null>(poi.has_shade ?? null);
   const [accessible, setAccessible] = useState<boolean | null>(poi.accessible ?? null);

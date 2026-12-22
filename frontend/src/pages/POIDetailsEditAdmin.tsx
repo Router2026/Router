@@ -223,8 +223,8 @@ function EditForm({ poi, regions, onClose, onSaved, onDeleted, onMediaChanged, i
         name: poi.name,
         description: poi.description || '',
         category: poi.category,
-        difficulty: poi.difficulty || '',
-        duration_minutes: String(poi.duration_minutes ?? ''),
+        difficulty: poi.difficulty || poi.raw_difficulty || '',
+        duration_minutes: String(poi.duration_minutes ?? poi.raw_duration_minutes ?? ''),
         has_water: poi.has_water ?? false,
         has_shade: poi.has_shade ?? false,
         accessible: poi.accessible ?? false,
@@ -262,7 +262,6 @@ function EditForm({ poi, regions, onClose, onSaved, onDeleted, onMediaChanged, i
                 name: edit.name,
                 description: edit.description,
                 category: edit.category,
-                difficulty: edit.difficulty || null,
                 has_water: edit.has_water,
                 has_shade: edit.has_shade,
                 accessible: edit.accessible,
@@ -277,7 +276,12 @@ function EditForm({ poi, regions, onClose, onSaved, onDeleted, onMediaChanged, i
                 source_id: edit.source_id || undefined,
                 uploaded_by: edit.uploaded_by || null,
             };
-            if (edit.duration_minutes) payload.duration_minutes = Number.parseInt(edit.duration_minutes);
+            // Sent only when changed: saving them marks them as set by a person (shown to users,
+            // migration 0033), and an untouched import guess must not become a "fact".
+            if (edit.difficulty !== (poi.difficulty || poi.raw_difficulty || '')) payload.difficulty = edit.difficulty || null;
+            if (edit.duration_minutes && edit.duration_minutes !== String(poi.duration_minutes ?? poi.raw_duration_minutes ?? '')) {
+                payload.duration_minutes = Number.parseInt(edit.duration_minutes);
+            }
             if (edit.region_id) payload.region_id = Number.parseInt(edit.region_id);
 
             const res = await adminFetch<{ data: Partial<AdminPOI> }>(`/locations/${poi.id}`, {

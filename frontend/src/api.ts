@@ -176,8 +176,13 @@ export interface Region {
 export interface POI {
   id: string; name: string; description: string; category: string;
   region: string; region_id?: number; latitude: number; longitude: number;
-  images: string[]; main_image: string; thumbnail: string; difficulty: string;
-  duration_minutes?: number; has_water?: boolean; has_shade?: boolean;
+  images: string[]; main_image: string; thumbnail: string;
+  /** Shown difficulty: '' unless a person set it (import defaults are hidden, migration 0033). */
+  difficulty: string;
+  /** Shown visit length: undefined unless a person set it. */
+  duration_minutes?: number;
+  /** Stored values incl. import guesses — for edit forms and schedule estimates, never as a fact. */
+  raw_difficulty?: string; raw_duration_minutes?: number; has_water?: boolean; has_shade?: boolean;
   accessible?: boolean; is_featured?: boolean;
   /** Ranking score only (seeded / admin-set); 0 = none. Don't show it — show the two ratings below. */
   average_rating: number;
@@ -612,6 +617,21 @@ function numOrNull(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * Difficulty / visit length as shown: only what a person set (the API's *_verified flags).
+ * Rows without the flags (older shapes) keep their values.
+ */
+export function shownDetails(r: Record<string, unknown>): Pick<POI, 'difficulty' | 'duration_minutes' | 'raw_difficulty' | 'raw_duration_minutes'> {
+  const rawDifficulty = (r.difficulty as string) || '';
+  const rawDuration = typeof r.duration_minutes === 'number' ? r.duration_minutes : undefined;
+  return {
+    difficulty: r.difficulty_verified === false ? '' : rawDifficulty,
+    duration_minutes: r.duration_verified === false ? undefined : rawDuration,
+    raw_difficulty: rawDifficulty || undefined,
+    raw_duration_minutes: rawDuration,
+  };
+}
+
 function mapLocation(r: any): POI {
   const mainImage: string = r.main_image || '';
   let images: string[];
@@ -624,9 +644,10 @@ function mapLocation(r: any): POI {
     region_id: r.region_id, latitude: Number.parseFloat(r.latitude),
     longitude: Number.parseFloat(r.longitude),
     images,
-    main_image: mainImage, thumbnail: mainImage, difficulty: r.difficulty || '',
+    main_image: mainImage, thumbnail: mainImage,
+    ...shownDetails(r),
     // Seasonal water (dry most of the year) doesn't get the "מים" tag anywhere in the app.
-    duration_minutes: r.duration_minutes, has_water: !!r.has_water && !r.water_seasonal,
+    has_water: !!r.has_water && !r.water_seasonal,
     has_shade: r.has_shade, accessible: r.accessible,
     is_featured: r.is_featured ?? false,
     average_rating: Number.parseFloat(r.average_rating) || 0,

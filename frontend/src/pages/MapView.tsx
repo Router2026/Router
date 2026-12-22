@@ -495,7 +495,8 @@ export default function MapView() {
                 : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0d9e6e" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
               }
             </button>
-            {selectedPOI.main_image && (
+            {/* A photo that fails takes its box with it (no empty frame, no credit over nothing). */}
+            {selectedPOI.main_image && failedImage !== selectedPOI.main_image && (
               <div style={{ height: 140, position: 'relative' }}>
                 <img src={selectedPOI.main_image} alt={selectedPOI.name}
                   loading="lazy" decoding="async"

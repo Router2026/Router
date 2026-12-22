@@ -25,11 +25,12 @@ export default function RatingBadges({ place, tone = 'light', size = 12, style }
   if (tone === 'dark') {
     const value = google ? place.google_rating! : place.user_rating!;
     return (
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, background: 'rgba(0,0,0,0.55)', borderRadius: 6, padding: '2px 6px', fontSize: size - 1, color: '#fff', fontWeight: 600, ...style }}
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, background: 'rgba(0,0,0,0.62)', borderRadius: 6, padding: '2px 6px', fontSize: size - 1, color: '#fff', fontWeight: 600, ...style }}
+        aria-label={google ? `דירוג Google ${place.google_rating!.toFixed(1)}` : `דירוג משתמשי Router ${place.user_rating!.toFixed(1)}`}
         title={google ? `דירוג Google · ${place.google_rating_count ?? 0} מדרגים` : `דירוג משתמשי Router · ${place.user_rating_count} מדרגים`}>
         <Star size={size - 1} fill="#fbbf24" color="#fbbf24" aria-hidden="true" />
         {value.toFixed(1)}
-        <span style={{ opacity: 0.8, fontWeight: 500 }}>{google ? 'Google' : 'Router'}</span>
+        <span style={{ fontWeight: 600 }}>{google ? 'Google' : 'Router'}</span>
       </span>
     );
   }

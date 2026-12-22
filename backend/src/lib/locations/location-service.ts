@@ -215,17 +215,17 @@ export function rowToLocationSlim(row: Record<string, unknown>): Location {
   };
 }
 
-// ── Explore default order: the ratings people see ─────────────────────────────
-// Google and Router-user ratings pooled by vote count, with RATING_PRIOR_VOTES votes of
-// RATING_PRIOR added (a Bayesian average), so "5.0 from 1 vote" doesn't outrank "4.6 from 800".
+// ── Explore default order: the rating each card shows ────────────────────────
+// Cards show Google's rating when there is one, else Router users' (RatingBadges). The list is
+// sorted by that same number (one decimal, as shown), then by how many people rated, so the order
+// on screen always reads high → low: a 5.0 never appears below a 4.8. (It used to be a Bayesian
+// blend of both ratings, which the cards don't show, so the order looked wrong.)
 // NULL when the place has neither rating (the same rule as the cards' hasGoogle / hasUsers).
-export const RATING_PRIOR = 3.5;
-export const RATING_PRIOR_VOTES = 5;
-const GOOGLE_VOTES = `(CASE WHEN COALESCE(l.google_rating, 0) > 0 THEN GREATEST(COALESCE(l.google_rating_count, 1), 1) ELSE 0 END)`;
-const USER_VOTES = `(CASE WHEN l.user_rating_avg IS NOT NULL THEN COALESCE(l.user_rating_count, 0) ELSE 0 END)`;
-export const RATING_SORT_SQL = `(CASE WHEN ${GOOGLE_VOTES} + ${USER_VOTES} = 0 THEN NULL ELSE
-    (COALESCE(l.google_rating, 0) * ${GOOGLE_VOTES} + COALESCE(l.user_rating_avg, 0) * ${USER_VOTES}
-     + ${RATING_PRIOR} * ${RATING_PRIOR_VOTES}) / (${GOOGLE_VOTES} + ${USER_VOTES} + ${RATING_PRIOR_VOTES}) END)`;
+const SHOWN_RATING_SQL = `(CASE WHEN COALESCE(l.google_rating, 0) > 0 THEN l.google_rating
+       WHEN l.user_rating_avg IS NOT NULL AND COALESCE(l.user_rating_count, 0) > 0 THEN l.user_rating_avg END)`;
+const SHOWN_VOTES_SQL = `(CASE WHEN COALESCE(l.google_rating, 0) > 0 THEN COALESCE(l.google_rating_count, 0)
+       ELSE COALESCE(l.user_rating_count, 0) END)`;
+export const RATING_ORDER_SQL = `ROUND(${SHOWN_RATING_SQL}::numeric, 1) DESC NULLS LAST, ${SHOWN_VOTES_SQL} DESC`;
 
 // Card image: the place's own main image, else its first gallery image, else the newest
 // community photo (a place with no picture of its own but with user photos used to show
@@ -345,7 +345,7 @@ export async function getLocations(query: LocationQuery): Promise<LocationWithDi
   let distanceSelect = "";
   // By the ratings the cards show (Google, Router users), weighted by votes; unrated places last,
   // in ranking-score order. l.id last: a total order, so offset pages never repeat or skip rows.
-  let orderBy = `ORDER BY ${RATING_SORT_SQL} DESC NULLS LAST, l.average_rating DESC NULLS LAST, l.name, l.id`;
+  let orderBy = `ORDER BY ${RATING_ORDER_SQL}, l.average_rating DESC NULLS LAST, l.name, l.id`;
 
   if (hasCoords) {
     params.push(query.user_lng!);   // MakePoint(lng, lat)
@@ -432,7 +432,7 @@ export async function getFilteredCount(query: Omit<LocationQuery, "limit" | "off
 // ── getLocationMeta (filter dropdown data) ────────────────────────────────────
 
 export async function getLocationMeta(): Promise<LocationMeta> {
-  const cacheKey = "locations:meta";
+  const cacheKey = "locations:meta:v2";
   const cached = cacheGet<LocationMeta>(cacheKey);
   if (cached) return cached;
 

@@ -766,12 +766,12 @@ export function openOnboardingTour() {
  * hidden, so a signed-in user who finished it on another device never sees it flash.
  */
 // eslint-disable-next-line react-refresh/only-export-components
-export function useShouldShowTour(ready = true) {
+export function useShouldShowTour(ready = true, auto = true) {
   const [show, setShow] = useState(false);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (ready && !tourDoneHere()) setShow(true);
-  }, [ready]);
+    if (auto && ready && !tourDoneHere()) setShow(true);
+  }, [ready, auto]);
   useEffect(() => {
     const open = () => setShow(true);
     globalThis.addEventListener(OPEN_EVENT, open);
