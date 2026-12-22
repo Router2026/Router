@@ -1362,13 +1362,17 @@ export async function geocodeCity(query: string): Promise<GeocodedCity | null> {
       addressdetails: '1',
       'accept-language': 'he,en',
     });
+    // Never leave "מחפש יישוב..." up: give Nominatim 5 s, then carry on without a town.
     const res = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, {
       headers: { 'User-Agent': 'RouterApp/1.0' },
+      signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) return null;
     const results = await res.json();
     if (!results.length) return null;
     const r = results[0];
+    // Only towns and areas count; a street or a shop that happens to match is not "a town near".
+    if (r.class !== 'place' && r.class !== 'boundary') return null;
     // Prefer city/town/village display name
     const displayName =
       r.address?.city ||

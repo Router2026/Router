@@ -10,7 +10,16 @@ import {
 } from "@/lib/embeddings";
 import { rowToLocationSlim, type LocationWithDistance } from "@/lib/locations/location-service";
 import { normalizeName } from "@/lib/ai-route/text";
-import { buildHybridSql, buildNameSql, NAME_TIER, significantNameWords, type AttributeMode } from "./hybrid";
+import {
+  buildHybridSql,
+  buildKnownWordsSql,
+  buildNameSql,
+  MAX_VECTOR_DISTANCE,
+  NAME_TIER,
+  significantNameWords,
+  UNKNOWN_WORDS_MAX_VECTOR_DISTANCE,
+  type AttributeMode,
+} from "./hybrid";
 import { detectAttributes, type AttributeKey } from "./attributes";
 import { detectRegions } from "./regions";
 import { GroqQueryTranslator, needsTranslation, type QueryTranslator } from "./translate";
@@ -88,7 +97,7 @@ export async function searchLocations(input: SearchInput, deps: SearchDeps = get
   const limit = Math.min(Math.max(input.limit ?? 20, 1), MAX_SEARCH_LIMIT);
 
   // Normalize optional fields so `undefined` and `null` / `[]` share one cache entry.
-  const resultKey = `search:v1:${JSON.stringify({
+  const resultKey = `search:v2:${JSON.stringify({
     query,
     r: input.regions?.length ? input.regions : null,
     c: input.categories?.length ? input.categories : null,
@@ -133,11 +142,15 @@ export async function searchLocations(input: SearchInput, deps: SearchDeps = get
     return output;
   }
 
-  // 3. Embed the query; on failure fall back to full-text only.
+  // 3. Does the query use any word the catalogue knows? Gibberish doesn't; for it only a very
+  //    close semantic match may come back (in practice: nothing), instead of the 50 nearest.
+  const attributes = detectAttributes(query, translated ? searchedAs : null);
+  const knownWords = attributes.length > 0 || boostedRegions.length > 0 || (await hasKnownWords(searchedAs, deps));
+
+  // 4. Embed the query; on failure fall back to full-text only.
   const vector = await embedQuery(searchedAs, deps);
 
-  // 4. Fused retrieval.
-  const attributes = detectAttributes(query, translated ? searchedAs : null);
+  // 5. Fused retrieval.
   const { sql, params } = buildHybridSql({
     ftsText: searchedAs,
     vector,
@@ -150,6 +163,7 @@ export async function searchLocations(input: SearchInput, deps: SearchDeps = get
     requiredAttributes: input.requiredAttributes,
     near: input.near,
     verifiedCoordsOnly: input.verifiedCoordsOnly,
+    maxVectorDistance: knownWords ? MAX_VECTOR_DISTANCE : UNKNOWN_WORDS_MAX_VECTOR_DISTANCE,
     // Over-fetch so duplicates removed below don't leave the page short.
     limit: limit + DEDUPE_HEADROOM,
   });
@@ -164,6 +178,13 @@ export async function searchLocations(input: SearchInput, deps: SearchDeps = get
   // Don't cache degraded results — the next request should retry the semantic path.
   if (vector) deps.cache.set(resultKey, output, RESULT_CACHE_TTL_S);
   return output;
+}
+
+async function hasKnownWords(text: string, deps: SearchDeps): Promise<boolean> {
+  const q = buildKnownWordsSql(text);
+  if (!q) return false;
+  const { rows } = await deps.db.query(q.sql, q.params);
+  return rows.length > 0;
 }
 
 /** Up to this many significant words, one whole-word name hit is enough to treat the query as a name. */

@@ -153,6 +153,8 @@ async function executeFetch(params: FetchPageParams): Promise<FetchPageResult | 
 // relevance-ranked page — there is no offset pagination for relevance results.
 
 const SEMANTIC_LIMIT = 50;
+/** Offered when a search finds nothing. */
+const EMPTY_SUGGESTIONS = ['עין גדי', 'מפל', 'תצפית', 'מעיין מוצל'];
 /** Relevance results shown at first; the rest behind "הצג עוד". */
 const SEMANTIC_PAGE = 20;
 
@@ -558,6 +560,9 @@ export default function Explore() {
     sessionStorage.setItem(EXPLORE_STATE_KEY, JSON.stringify(state));
   }, [search, selRegions, selCats, selDiffs, hasWater, hasShade, accessible, sortByProximity, userCoords]);
 
+  /** How the server matched the last free-text search ('name' = the query names places). */
+  const lastSearchModeRef = useRef<SemanticMeta['mode'] | null>(null);
+
   // ── Core fetch ────────────────────────────────────────────────────────────
   // Reads fetchModeRef synchronously at call time so it always reflects the
   // intent of whichever code path triggered it.
@@ -597,6 +602,7 @@ export default function Explore() {
 
       if (pageNum === 0) {
         semanticActiveRef.current = false;
+        lastSearchModeRef.current = null;
         setSemanticMeta(null);
       }
 
@@ -608,6 +614,7 @@ export default function Explore() {
             buildSemanticQuery(queryOpts), controller.signal,
           );
           semanticActiveRef.current = true;
+          lastSearchModeRef.current = meta.mode;
           setSemanticMeta(meta);
           setTotalCount(semanticPois.length);
           setPois(semanticPois);
@@ -698,9 +705,13 @@ export default function Explore() {
       // array directly, so we inspect it here instead of misusing setState as a
       // synchronous read mechanism (which is undefined behaviour — React batches
       // updates and the updater function is not guaranteed to run immediately).
-      const strongMatch = (normalResults ?? []).some(
-        p => p.name === term || p.name.startsWith(term + ' '),
-      );
+      // A place name wins: "נחל דן" is the reserve, not "places near kibbutz Dan". Only when the
+      // server found no place by name do we try the words as a town ("קרוב ל...").
+      // A town typed exactly ("חיפה") still means "places near the town".
+      const lowered = term.toLowerCase();
+      const namedPlaces = lastSearchModeRef.current === 'name';
+      const strongMatch = (normalResults ?? []).some(p => p.name.toLowerCase() === lowered)
+        || (!namedPlaces && (normalResults ?? []).some(p => p.name.toLowerCase().includes(lowered)));
 
       if (strongMatch) {
         cityResultRef.current = null;
@@ -708,14 +719,20 @@ export default function Explore() {
         return;
       }
 
-      // Attempt geocoding
+      // Attempt geocoding (the label is always cleared, also when a newer search cancels this one)
       setCitySearching(true);
-      const result = await geocodeCity(term);
+      let result: GeocodedCity | null = null;
+      try {
+        result = await geocodeCity(term);
+      } catch {
+        result = null;
+      } finally {
+        if (!cancelled) setCitySearching(false);
+      }
       if (cancelled) return;
 
-      setCitySearching(false);
-
-      if (!result) {
+      // When places matched by name, only a town with exactly that name may replace them.
+      if (!result || (namedPlaces && result.name.trim().toLowerCase() !== lowered)) {
         cityResultRef.current = null;
         setCityResult(null);
         return;
@@ -739,7 +756,7 @@ export default function Explore() {
 
     run();
 
-    return () => { cancelled = true; };
+    return () => { cancelled = true; setCitySearching(false); };
     // fetchPage identity changes when filters change, which correctly triggers
     // a re-run of this effect even in city mode — fixing Bug 2.
   }, [debouncedSearch, fetchPage, userCoords]);
@@ -960,11 +977,22 @@ export default function Explore() {
             הצג עוד ({hiddenCount})
           </button>
         )}
-        {!loading && displayedPois.length === 0 && (
-          <div style={{ textAlign: 'center', padding: '60px 20px', color: '#94a3b8', gridColumn: '1 / -1' }}>
+        {!loading && !error && displayedPois.length === 0 && (
+          <div role="status" style={{ textAlign: 'center', padding: '48px 20px', color: '#475569', gridColumn: '1 / -1' }}>
             <div style={{ fontSize: 40, marginBottom: 12 }}><Glyph e="🔍" /></div>
-            <div style={{ fontWeight: 700 }}>
-              {cityResult ? `לא נמצאו אתרים בקרבת ${cityResult.name}` : 'לא נמצאו אתרים תואמים לחיפוש שלך'}
+            <div style={{ fontWeight: 800, fontSize: 17, color: '#1a2e2a' }}>
+              {cityResult ? `לא נמצאו אתרים בקרבת ${cityResult.name}` : debouncedSearch.trim() ? `לא מצאנו אתרים עבור "${debouncedSearch.trim()}"` : 'לא נמצאו אתרים שמתאימים לסינון'}
+            </div>
+            <div style={{ fontSize: 14, marginTop: 6 }}>
+              {activeFilterCount > 0 ? 'אפשר לנקות חלק מהמסננים, ' : ''}לבדוק את האיות, או לנסות אחד מאלה:
+            </div>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap', marginTop: 14 }}>
+              {EMPTY_SUGGESTIONS.map(sug => (
+                <button key={sug} type="button" onClick={() => setSearch(sug)}
+                  style={{ background: '#fff', border: '1.5px solid #0d9e6e', color: '#0d9e6e', borderRadius: 16, padding: '6px 14px', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
+                  {sug}
+                </button>
+              ))}
             </div>
           </div>
         )}
