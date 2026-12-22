@@ -865,6 +865,21 @@ export const api = {
     forgotPassword: async (email: string): Promise<void> => {
       await apiFetch('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
     },
+    /**
+     * Signed-in: change the password (the current one is checked by the server). The change ends
+     * every session, so the answer carries a new one for this device (null if it couldn't be made).
+     */
+    changePassword: async (current_password: string, new_password: string): Promise<{ token: string | null; refresh_token: string | null }> =>
+      (await apiFetch<{ data: { token: string | null; refresh_token: string | null } }>('/auth/change-password', {
+        method: 'POST', body: JSON.stringify({ current_password, new_password }),
+      })).data,
+    /** Signed-in: email a confirmation link to the new address. Nothing changes until it is opened. */
+    changeEmail: async (password: string, new_email: string): Promise<void> => {
+      await apiFetch('/auth/change-email', { method: 'POST', body: JSON.stringify({ password, new_email }) });
+    },
+    /** The link from the change-email message: applies the change and returns the new address. */
+    confirmEmailChange: async (token: string): Promise<{ email: string }> =>
+      (await apiFetch<{ data: { email: string } }>('/auth/confirm-email-change', { method: 'POST', body: JSON.stringify({ token }) })).data,
     resetPassword: async (access_token: string, password: string): Promise<void> => {
       await apiFetch('/auth/reset-password', {
         method: 'POST', body: JSON.stringify({ access_token, password }),

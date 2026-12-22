@@ -23,7 +23,8 @@ interface AuthState {
 interface AuthContextValue extends AuthState {
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, fullName: string, username: string) => Promise<{ requiresVerification: true }>;
-  loginWithToken: (token: string) => Promise<void>;
+  /** Signs in with a token the server issued; a refresh token from the same sign-in may come with it. */
+  loginWithToken: (token: string, refreshToken?: string | null) => Promise<void>;
   loginAsGuest: () => void;
   upgradeGuest: () => void;
   logout: () => void;
@@ -127,10 +128,11 @@ export function AuthProvider({ children }: Readonly<{ children: React.ReactNode 
     return await api.auth.register(email, password, fullName, username);
   }, []);
 
-  const loginWithToken = useCallback(async (token: string) => {
+  const loginWithToken = useCallback(async (token: string, refreshToken?: string | null) => {
     localStorage.setItem(TOKEN_KEY, token); // NOSONAR S5808
     localStorage.removeItem(GUEST_KEY);
-    localStorage.removeItem(REFRESH_KEY);
+    if (refreshToken) localStorage.setItem(REFRESH_KEY, refreshToken); // NOSONAR S5808
+    else localStorage.removeItem(REFRESH_KEY);
     localStorage.removeItem(CACHED_USER_KEY);
     const user = await api.auth.me(token);
     setState({ user, token, isLoggedIn: true, isGuest: false, isLoading: false });

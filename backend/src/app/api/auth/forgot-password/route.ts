@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/db/supabase";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { checkRateLimit, clientIp } from "@/lib/auth/rate-limit";
+import { EMAIL_RE } from "@/lib/auth/rules";
 
-const EMAIL_RE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 
 export async function POST(req: NextRequest) {
   try {

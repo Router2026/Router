@@ -21,6 +21,10 @@ import Login from './pages/Login';
 import Landing from './pages/Landing';
 
 const Pricing         = lazy(() => import('./pages/Pricing'));
+const About           = lazy(() => import('./pages/About'));
+const AccessibilityStatement = lazy(() => import('./pages/AccessibilityStatement'));
+const DeleteAccount   = lazy(() => import('./pages/DeleteAccount'));
+const ConfirmEmailChange = lazy(() => import('./pages/ConfirmEmailChange'));
 const Explore         = lazy(() => import('./pages/Explore'));
 const MapView         = lazy(() => import('./pages/MapView'));
 const TripPlanner     = lazy(() => import('./pages/TripPlanner'));
@@ -185,6 +189,10 @@ function AppRoutes() {
         <Route path="/disclaimer" element={<Wrap name="LegalDisclaimer"><LegalDisclaimer /></Wrap>} />
         <Route path="/welcome" element={<Wrap name="Landing"><Landing /></Wrap>} />
         <Route path="/pricing" element={<Wrap name="Pricing"><Pricing /></Wrap>} />
+        <Route path="/about" element={<Wrap name="About"><About /></Wrap>} />
+        <Route path="/accessibility" element={<Wrap name="AccessibilityStatement"><AccessibilityStatement /></Wrap>} />
+        <Route path="/delete-account" element={<Wrap name="DeleteAccount"><DeleteAccount /></Wrap>} />
+        <Route path="/confirm-email" element={<Wrap name="ConfirmEmailChange"><ConfirmEmailChange /></Wrap>} />
 
         {/* ── Fully public (no auth needed) ────────────────── */}
         <Route path="/trips" element={<Wrap name="Trips"><PublicTrips /></Wrap>} />

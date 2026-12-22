@@ -3,10 +3,9 @@ import { rawDb } from "@/lib/db/raw-client";
 import { supabase } from "@/lib/db/supabase";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { checkRateLimit, clientIp } from "@/lib/auth/rate-limit";
+import { EMAIL_RE, PASSWORD_RE } from "@/lib/auth/rules";
 
 const USERNAME_RE = /^\w{3,20}$/;
-// Minimum 8 characters with at least one letter and one number/symbol
-const PASSWORD_RE = /^(?=.*[a-zA-Z])(?=.*[\d!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]).{8,}$/;
 
 export async function POST(req: NextRequest) {
   try {
@@ -22,6 +21,8 @@ export async function POST(req: NextRequest) {
     const { email, password, full_name, username } = await req.json();
     if (!email || !password || !full_name || !username)
       return NextResponse.json(errorResponse("Email, password, full name, and username are required", "VALIDATION_ERROR"), { status: 400 });
+    if (typeof email !== "string" || !EMAIL_RE.test(email.trim()))
+      return NextResponse.json(errorResponse("Invalid email address", "VALIDATION_ERROR"), { status: 400 });
     if (!PASSWORD_RE.test(password))
       return NextResponse.json(errorResponse("Password must be at least 8 characters and include a letter plus a number or symbol", "VALIDATION_ERROR"), { status: 400 });
     if (!USERNAME_RE.test(username))

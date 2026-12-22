@@ -1,16 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/db/supabase";
 import { successResponse, errorResponse } from "@/lib/api/response";
+import { isValidPassword } from "@/lib/auth/rules";
 
-const MIN_PASSWORD_LENGTH = 8;
 
 export async function POST(req: NextRequest) {
   try {
     const { access_token, password } = await req.json();
     if (!access_token || !password)
       return NextResponse.json(errorResponse("Token and password required", "VALIDATION_ERROR"), { status: 400 });
-    if (password.length < MIN_PASSWORD_LENGTH)
-      return NextResponse.json(errorResponse(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`, "VALIDATION_ERROR"), { status: 400 });
+    // Same rule as sign-up: 8+ characters, a Latin letter, and a digit or symbol.
+    if (!isValidPassword(password))
+      return NextResponse.json(errorResponse("Password must be at least 8 characters and include a letter plus a number or symbol", "VALIDATION_ERROR"), { status: 400 });
 
     // Verify the Supabase reset token — getUser() validates signature + expiry server-side.
     // Never decode the JWT manually here; that skips signature verification entirely.

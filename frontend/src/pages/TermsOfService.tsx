@@ -1,12 +1,13 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { InfoPage, infoLink } from '../components/InfoPage';
+import { CONTACT_EMAIL } from '../utils/constants';
 import Glyph from '../components/Glyph';
 
 const BRAND = 'Router';
 
 
 export default function TermsOfService() {
-  const navigate = useNavigate();
 
   const section = (title: string, children: React.ReactNode) => (
     <section style={{ marginBottom: 28 }}>
@@ -20,21 +21,7 @@ export default function TermsOfService() {
   );
 
   return (
-    <div dir="rtl" style={{ minHeight: '100vh', background: '#f8fafc', fontFamily: 'Heebo, sans-serif' }}>
-      {/* Header */}
-      <div style={{ background: 'linear-gradient(135deg, #0d9e6e 0%, #0bba7e 100%)', padding: '24px 20px 20px', color: '#fff' }}>
-        <button
-          onClick={() => navigate(-1)}
-          aria-label="חזרה"
-          style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 10, padding: '6px 14px', color: '#fff', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 14, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}
-        >
-          ← חזרה
-        </button>
-        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800 }}>תנאי שירות</h1>
-        <p style={{ margin: '6px 0 0', fontSize: 13, opacity: 0.85 }}>עודכן לאחרונה: יוני 2025</p>
-      </div>
-
-      <div style={{ maxWidth: 680, margin: '0 auto', padding: '28px 20px 60px' }}>
+    <InfoPage title="תנאי שימוש" updated="דצמבר 2026">
 
         {/* Disclaimer banner */}
         <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 12, padding: '14px 16px', marginBottom: 28, display: 'flex', gap: 10, alignItems: 'flex-start' }}>
@@ -46,7 +33,7 @@ export default function TermsOfService() {
 
         {section('1. קבלת התנאים', (
           <p>
-            בשימוש באפליקציה {BRAND}, אתם מסכימים לתנאי שירות אלה. אם אינכם מסכימים לכל התנאים, אנא הימנעו משימוש בשירות.
+            בשימוש באפליקציה {BRAND}, אתם מסכימים לתנאי שימוש אלה. אם אינכם מסכימים לכל התנאים, אנא הימנעו משימוש בשירות.
           </p>
         ))}
 
@@ -87,10 +74,10 @@ export default function TermsOfService() {
 
         {section('7. יצירת קשר', (
           <p>
-            לשאלות בנוגע לתנאי שירות אלה, ניתן לפנות אלינו דרך עמוד הפרופיל באפליקציה.
+            לשאלות בנוגע לתנאי שימוש אלה, כתבו לנו ל־<a href={`mailto:${CONTACT_EMAIL}`} style={infoLink} dir="ltr">{CONTACT_EMAIL}</a>{' '}
+            או ראו את <Link to="/about" style={infoLink}>עמוד אודות וצור קשר</Link>.
           </p>
         ))}
-      </div>
-    </div>
+    </InfoPage>
   );
 }

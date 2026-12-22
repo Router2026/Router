@@ -18,8 +18,10 @@ function fromB64url(s: string): Uint8Array {
 
 // ── JWT (HS256) ───────────────────────────────────────────────────────────
 
+/** Signs an HS256 token. Default lifetime 30 days; one-off links pass a shorter `ttlSeconds`. */
 export async function signJWT(
   payload: Record<string, unknown>,
+  ttlSeconds = 60 * 60 * 24 * 30,
 ): Promise<string> {
   const header = Buffer.from(
     JSON.stringify({ alg: "HS256", typ: "JWT" }),
@@ -28,7 +30,7 @@ export async function signJWT(
     JSON.stringify({
       ...payload,
       iat: Math.floor(Date.now() / 1000),
-      exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 30,
+      exp: Math.floor(Date.now() / 1000) + ttlSeconds,
     }),
   ).toString("base64url");
   const key = await crypto.subtle.importKey(
@@ -162,8 +164,10 @@ export async function getUserFromRequest(
           is_admin: (rows[0].is_admin as boolean) ?? false,
         };
     }
-    // Fallback to legacy custom JWT
+    // Fallback to legacy custom JWT. One-off tokens (e.g. an email-change link) carry a
+    // `purpose` and are never sign-in tokens.
     const payload = await verifyJWT(token);
+    if (payload.purpose !== undefined || typeof payload.id !== "number") return null;
     return {
       id: payload.id as number,
       email: payload.email as string,

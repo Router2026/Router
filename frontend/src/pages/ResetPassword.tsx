@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
 import Glyph from '../components/Glyph';
+import { passwordProblem, PASSWORD_HINT } from '../utils/validation';
 
 async function submitReset(
   accessToken: string,
@@ -13,7 +14,8 @@ async function submitReset(
   setLoading: (v: boolean) => void,
   setSuccess: (v: boolean) => void,
 ) {
-  if (password.length < 6) { setError('הסיסמה חייבת להכיל לפחות 6 תווים'); return; }
+  const problem = passwordProblem(password);
+  if (problem) { setError(problem); return; }
   if (password !== confirm) { setError('הסיסמאות אינן תואמות'); return; }
   setError(null);
   setLoading(true);
@@ -111,7 +113,7 @@ export default function ResetPassword() {
           <div style={{ marginBottom: 4 }}>
             <label htmlFor="rp-new-password" style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#64748b', textAlign: 'right', marginBottom: 6 }}>סיסמה חדשה *</label>
             <div style={{ position: 'relative' }}>
-              <input id="rp-new-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="לפחות 6 תווים"
+              <input id="rp-new-password" value={password} onChange={e => setPassword(e.target.value)} placeholder={PASSWORD_HINT} autoComplete="new-password"
                 type={showPass ? 'text' : 'password'} style={{ ...inputBase, paddingLeft: 44 }}
                 onFocus={e => (e.target.style.borderColor = '#0d9e6e')} onBlur={e => (e.target.style.borderColor = '#e2e8f0')} />
               <button onClick={() => setShowPass(!showPass)} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8', padding: 4 }}>

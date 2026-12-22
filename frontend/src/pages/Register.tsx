@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { api, type AppStats, type Region } from '../api';
 import Glyph from '../components/Glyph';
 import { toast } from 'sonner';
+import { isValidEmail, passwordProblem, MIN_PASSWORD_LENGTH, PASSWORD_HINT } from '../utils/validation';
 
 function StrengthBar({ password }: { password: string }) {
   const score = [/.{6,}/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter(r => r.test(password)).length;
@@ -39,11 +40,22 @@ function validateIdentity(fullName: string, username: string, usernameStatus: Us
 }
 
 function validateCredentials(email: string, password: string, confirm: string, agreedToTerms: boolean): string | null {
-  if (!email.trim() || !email.includes('@')) return 'אנא הכניסו כתובת אימייל תקינה';
-  if (password.length < 6) return 'הסיסמה חייבת להכיל לפחות 6 תווים';
+  if (!isValidEmail(email)) return 'אנא הכניסו כתובת אימייל תקינה';
+  const pw = passwordProblem(password);
+  if (pw) return pw;
   if (password !== confirm) return 'הסיסמאות אינן תואמות';
-  if (!agreedToTerms) return 'יש לאשר את מדיניות הפרטיות כדי להמשיך';
+  if (!agreedToTerms) return 'יש לאשר את תנאי השימוש ומדיניות הפרטיות כדי להמשיך';
   return null;
+}
+
+/** The server's English errors, in Hebrew. */
+function registerErrorMessage(e: unknown): string {
+  const code = (e as { code?: string })?.code;
+  if (code === 'CONFLICT') return 'האימייל או שם המשתמש כבר רשומים. אפשר להתחבר או לאפס סיסמה.';
+  if (code === 'RATE_LIMITED') return 'יותר מדי ניסיונות הרשמה. נסו שוב בעוד שעה.';
+  if (code === 'VALIDATION_ERROR') return 'חלק מהפרטים לא תקינים. בדקו את האימייל, שם המשתמש והסיסמה.';
+  const msg = (e as Error)?.message;
+  return msg && /[\u0590-\u05FF]/.test(msg) ? msg : 'ההרשמה נכשלה. נסו שוב בעוד רגע.';
 }
 
 function getUsernameStatusIcon(usernameStatus: UsernameStatus): string {
@@ -80,6 +92,9 @@ export default function Register() {
   const [username, setUsername] = useState('');
   const [usernameStatus, setUsernameStatus] = useState<UsernameStatus>('idle');
   const [email, setEmail] = useState('');
+  // The email field is marked once the user leaves it with a malformed address, not while typing.
+  const [emailTouched, setEmailTouched] = useState(false);
+  const emailInvalid = emailTouched && !!email.trim() && !isValidEmail(email);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [showPass, setShowPass] = useState(false);
@@ -124,7 +139,7 @@ export default function Register() {
       await register(email.trim(), password, fullName.trim(), username.trim().toLowerCase());
       setSuccess(true);
     } catch (e) {
-      setError((e as Error).message);
+      setError(registerErrorMessage(e));
       setLoading(false);
     }
   };
@@ -230,18 +245,23 @@ export default function Register() {
           <div style={{ marginBottom: 12 }}>
             <label htmlFor="register-email" style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#64748b', textAlign: 'right', marginBottom: 6 }}>אימייל *</label>
             <input id="register-email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" type="email"
-              style={{ ...inputBase, direction: 'ltr', textAlign: 'left' }}
-              onFocus={e => (e.target.style.borderColor = '#0d9e6e')} onBlur={e => (e.target.style.borderColor = '#e2e8f0')} />
+              autoComplete="email" inputMode="email"
+              aria-invalid={emailInvalid} aria-describedby={emailInvalid ? 'register-email-error' : undefined}
+              style={{ ...inputBase, direction: 'ltr', textAlign: 'left', borderColor: emailInvalid ? '#ef4444' : '#e2e8f0' }}
+              onFocus={e => { if (!emailInvalid) e.target.style.borderColor = '#0d9e6e'; }}
+              onBlur={e => { setEmailTouched(true); e.target.style.borderColor = email.trim() && !isValidEmail(email) ? '#ef4444' : '#e2e8f0'; }} />
+            {emailInvalid && <div id="register-email-error" style={{ fontSize: 12, color: '#dc2626', fontWeight: 700, textAlign: 'right', marginTop: 4 }}>כתובת האימייל לא נראית תקינה. לדוגמה: <span dir="ltr">name@example.com</span></div>}
           </div>
 
           {/* Password */}
           <div style={{ marginBottom: 4 }}>
             <label htmlFor="register-password" style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#64748b', textAlign: 'right', marginBottom: 6 }}>סיסמה *</label>
             <div style={{ position: 'relative' }}>
-              <input id="register-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="לפחות 6 תווים"
+              <input id="register-password" value={password} onChange={e => setPassword(e.target.value)} placeholder={`לפחות ${MIN_PASSWORD_LENGTH} תווים`}
+                autoComplete="new-password" aria-describedby="register-password-hint"
                 type={showPass ? 'text' : 'password'} style={{ ...inputBase, paddingLeft: 44, direction: 'ltr', textAlign: 'left' }}
                 onFocus={e => (e.target.style.borderColor = '#0d9e6e')} onBlur={e => (e.target.style.borderColor = '#e2e8f0')} />
-              <button onClick={() => setShowPass(!showPass)} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8', padding: 4 }}>
+              <button type="button" onClick={() => setShowPass(!showPass)} aria-label={showPass ? 'הסתרת הסיסמה' : 'הצגת הסיסמה'} aria-pressed={showPass} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8', padding: 4 }}>
                 {showPass
                   ? <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" /><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" /><line x1="1" y1="1" x2="23" y2="23" /></svg>
                   : <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
@@ -250,13 +270,14 @@ export default function Register() {
             </div>
           </div>
 
+          <div id="register-password-hint" style={{ fontSize: 11, color: '#64748b', textAlign: 'right', marginTop: 4 }}>{PASSWORD_HINT}</div>
           <StrengthBar password={password} />
 
           {/* Confirm */}
           <div style={{ marginBottom: 20 }}>
             <label htmlFor="register-confirm" style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#64748b', textAlign: 'right', marginBottom: 6 }}>אימות סיסמה *</label>
             <div style={{ position: 'relative' }}>
-              <input id="register-confirm" value={confirm} onChange={e => setConfirm(e.target.value)} placeholder="הכניסו סיסמה שוב"
+              <input id="register-confirm" autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} placeholder="הכניסו סיסמה שוב"
                 type={showPass ? 'text' : 'password'}
                 style={{ ...inputBase, paddingRight: 44, borderColor: confirmBorderColor }}
                 onFocus={e => { if (!confirm || confirm === password) { e.target.style.borderColor = '#0d9e6e'; } }}
@@ -268,23 +289,21 @@ export default function Register() {
 
           {/* Privacy policy agreement */}
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 20, direction: 'rtl' }}>
-            <button type="button"
+            <button type="button" role="checkbox" aria-checked={agreedToTerms} aria-labelledby="register-consent"
               onClick={() => setAgreedToTerms(v => !v)}
               style={{ flexShrink: 0, width: 22, height: 22, borderRadius: 6, border: `2px solid ${agreedToTerms ? '#0d9e6e' : '#cbd5e1'}`, background: agreedToTerms ? '#0d9e6e' : '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.15s', marginTop: 1, cursor: 'pointer', padding: 0 }}>
               {agreedToTerms && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>}
             </button>
-            <span style={{ fontSize: 13, color: '#374151', lineHeight: 1.6 }}>
-              <span>קראתי ואני מסכים/ה ל</span>
-              <a href="/privacy.html" target="_blank" rel="noopener noreferrer"
-                style={{ color: '#0d9e6e', fontWeight: 700, textDecoration: 'underline' }}>
-                מדיניות הפרטיות
-              </a>
-              {' '}של Router
+            <span id="register-consent" style={{ fontSize: 13, color: '#374151', lineHeight: 1.6 }}>
+              קראתי ואני מסכים/ה ל<a href="/terms" target="_blank" rel="noopener noreferrer"
+                style={{ color: '#0d7a56', fontWeight: 700, textDecoration: 'underline' }}>תנאי השימוש</a>{' '}
+              ול<a href="/privacy.html" target="_blank" rel="noopener noreferrer"
+                style={{ color: '#0d7a56', fontWeight: 700, textDecoration: 'underline' }}>מדיניות הפרטיות</a> של Router
             </span>
           </div>
 
           {error && (
-            <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 12, padding: '12px 16px', color: '#dc2626', fontSize: 13, fontWeight: 600, marginBottom: 16, textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+            <div role="alert" style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 12, padding: '12px 16px', color: '#dc2626', fontSize: 13, fontWeight: 600, marginBottom: 16, textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
               <span><Glyph e="⚠️" /></span> {error}
             </div>
           )}

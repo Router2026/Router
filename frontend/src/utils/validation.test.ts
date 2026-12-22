@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { isValidEmail, withTimeout, routeNameError, ROUTE_NAME_MAX } from './validation';
+import { isValidEmail, withTimeout, routeNameError, ROUTE_NAME_MAX, passwordProblem } from './validation';
 
 describe('isValidEmail', () => {
   it('accepts normal addresses', () => {
@@ -32,5 +32,16 @@ describe('routeNameError', () => {
     expect(routeNameError('א')).not.toBeNull()
     expect(routeNameError('א'.repeat(ROUTE_NAME_MAX + 1))).not.toBeNull()
     expect(routeNameError('  טיול בגליל ')).toBeNull()
+  })
+})
+
+describe('passwordProblem', () => {
+  it('matches the server sign-up rule', () => {
+    expect(passwordProblem('abc12')).not.toBeNull()        // too short
+    expect(passwordProblem('12345678')).not.toBeNull()     // no Latin letter
+    expect(passwordProblem('שלוםשלום1')).not.toBeNull()    // Hebrew letters only
+    expect(passwordProblem('abcdefgh')).not.toBeNull()     // no digit or symbol
+    expect(passwordProblem('abcdefg1')).toBeNull()
+    expect(passwordProblem('abcdefg!')).toBeNull()
   })
 })

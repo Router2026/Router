@@ -9,6 +9,21 @@ export function isValidEmail(raw: string): boolean {
 /** Minimum password length for new passwords (sign-up, reset, change). */
 export const MIN_PASSWORD_LENGTH = 8;
 
+/** Hint shown under new-password fields. */
+export const PASSWORD_HINT = `לפחות ${MIN_PASSWORD_LENGTH} תווים, כולל אות באנגלית ומספר או סימן`;
+
+/**
+ * Why a new password is refused, or null. Mirrors the server's sign-up rule exactly
+ * (backend/src/app/api/auth/register/route.ts PASSWORD_RE: 8+ characters, a Latin letter, and a
+ * digit or one of its symbols), so the user gets the reason in Hebrew before submitting.
+ */
+export function passwordProblem(pw: string): string | null {
+  if (pw.length < MIN_PASSWORD_LENGTH) return `הסיסמה חייבת להכיל לפחות ${MIN_PASSWORD_LENGTH} תווים`;
+  if (!/[a-zA-Z]/.test(pw)) return 'הסיסמה צריכה לכלול לפחות אות אחת באנגלית';
+  if (!/[\d!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(pw)) return 'הסיסמה צריכה לכלול מספר או סימן (למשל ! או ?)';
+  return null;
+}
+
 /** Rejects a promise that takes longer than `ms` (the request itself keeps no UI waiting). */
 export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
