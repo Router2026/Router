@@ -19,7 +19,7 @@ export default function TripConditions({ conditions }: Readonly<{ conditions: Ro
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
         <CloudSun size={20} color="#0284c7" aria-hidden="true" />
         <div style={{ fontSize: 15, fontWeight: 800, color: '#1a2e2a' }}>מזג אוויר ותנאים</div>
-        <div style={{ fontSize: 12, color: '#94a3b8', marginInlineStart: 'auto' }}>{formatDay(date)}</div>
+        <div style={{ fontSize: 12, color: '#64748b', marginInlineStart: 'auto' }}>{formatDay(date)}</div>
       </div>
 
       {calm && (

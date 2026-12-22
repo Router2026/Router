@@ -538,9 +538,9 @@ export default function TripPlanner() {
                   {/* RTL row: start on the right, end on the left */}
                   {([['התחלה', 'tp-start', startTime, setStartTime], ['סיום', 'tp-end', endTime, setEndTime]] as const).map(([label, idPrefix, value, set], i) => (
                     <React.Fragment key={idPrefix}>
-                      {i === 1 && <div aria-hidden="true" style={{ color: '#94a3b8', fontWeight: 800, paddingTop: 20 }}>—</div>}
+                      {i === 1 && <div aria-hidden="true" style={{ color: '#64748b', fontWeight: 800, paddingTop: 20 }}>—</div>}
                       <div style={{ flex: 1 }}>
-                        <div style={{ fontSize: 12, color: '#94a3b8', fontWeight: 600, textAlign: 'center', marginBottom: 4 }}>{label}</div>
+                        <div style={{ fontSize: 12, color: '#64748b', fontWeight: 600, textAlign: 'center', marginBottom: 4 }}>{label}</div>
                         <TimeField label={`שעת ${label}`} idPrefix={idPrefix} value={value} onChange={set} style={{
                           padding: '10px 12px', border: '2px solid #e2e8f0', borderRadius: 12,
                           background: '#f8fafc', color: '#334155',

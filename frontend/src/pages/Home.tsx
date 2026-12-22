@@ -320,7 +320,7 @@ export default function Home() {
           <div style={{ background: '#fff', borderRadius: R_CARD, padding: '10px 10px 10px 16px', display: 'flex', alignItems: 'center', gap: 10, boxShadow: '0 8px 32px rgba(0,0,0,0.15)' }}>
             <input value={search} onChange={e => setSearch(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') handleSearchNavigate(); }}
-              placeholder="חפשו מסלול, אתר, אזור..."
+              placeholder="חפשו מסלול, אתר, אזור..." aria-label="חיפוש מסלול, אתר או אזור" type="search" enterKeyHint="search"
               style={{ flex: 1, border: 'none', outline: 'none', fontSize: 15, fontFamily: 'Heebo, sans-serif', color: TEXT, background: 'transparent', textAlign: 'right', paddingRight: 6 }} />
             <button onClick={handleSearchNavigate}
               style={{ background: PRIMARY, border: 'none', borderRadius: 10, padding: '8px 16px', cursor: 'pointer', color: '#fff', fontWeight: 700, fontSize: 14, fontFamily: 'Heebo, sans-serif' }}>חפשו</button>
@@ -390,7 +390,7 @@ export default function Home() {
             </HScrollRow>
           )}
           {!featuredLoading && featured.length === 0 && (
-            <p style={{ padding: '0 16px', color: '#94a3b8', fontSize: 13, textAlign: 'center' }}>
+            <p style={{ padding: '0 16px', color: '#64748b', fontSize: 13, textAlign: 'center' }}>
               אין מקומות מומלצים כרגע
             </p>
           )}
@@ -458,7 +458,7 @@ export default function Home() {
                   </div>
                   <div style={{ padding: '10px 14px 12px' }}>
                     <div style={{ fontSize: 14, fontWeight: 700, color: TEXT }}>{region.name}</div>
-                    <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2, display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <div style={{ fontSize: 11, color: '#64748b', marginTop: 2, display: 'flex', alignItems: 'center', gap: 4 }}>
                       <MapIcon size={11} aria-hidden="true" /> צפייה במפה
                     </div>
                   </div>

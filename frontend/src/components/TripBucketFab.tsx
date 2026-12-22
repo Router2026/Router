@@ -16,7 +16,7 @@ export default function TripBucketFab() {
       onClick={openSheet}
       className="fab-bucket"
       data-tour="trip-bucket-fab"
-      aria-label={`Trip Bucket — ${count} item${count === 1 ? '' : 's'}`}
+      aria-label={count === 1 ? 'סל המסלול: מקום אחד' : `סל המסלול: ${count} מקומות`}
       style={{
         zIndex: 1500,
         width: 56,

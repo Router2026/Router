@@ -44,7 +44,7 @@ export default function Invite() {
     <div style={{ minHeight: '100vh', background: 'linear-gradient(160deg, #0d9e6e 0%, #0bba7e 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, direction: 'rtl', fontFamily: 'Heebo, sans-serif' }}>
       <div style={{ background: '#fff', borderRadius: 16, padding: '28px 22px', width: '100%', maxWidth: 420, textAlign: 'center', boxShadow: '0 12px 40px rgba(0,0,0,0.15)' }}>
         {status === 'loading' || isLoading ? (
-          <div style={{ color: '#94a3b8' }}>טוען...</div>
+          <div style={{ color: '#64748b' }}>טוען...</div>
         ) : status === 'invalid' || !preview ? (
           <>
             <div style={{ fontSize: 40 }}><Glyph e="🔗" /></div>
@@ -57,7 +57,7 @@ export default function Invite() {
             <div style={{ fontSize: 40 }}><Glyph e="👥" /></div>
             <div style={{ fontSize: 14, color: '#64748b', marginTop: 4 }}>{preview.owner_name} מזמין/ה אתכם לתכנן ביחד</div>
             <h1 style={{ fontSize: 22, fontWeight: 800, color: '#1a2e2a', margin: '6px 0 4px' }}>{preview.name}</h1>
-            <div style={{ fontSize: 13, color: '#94a3b8', marginBottom: 18 }}>
+            <div style={{ fontSize: 13, color: '#64748b', marginBottom: 18 }}>
               {[preview.region, `${preview.stops} עצירות`].filter(Boolean).join(' · ')}
             </div>
             <p style={{ fontSize: 14, color: '#334155', lineHeight: 1.6, marginBottom: 18 }}>אחרי ההצטרפות תוכלו להציע מקומות לטיול ולהצביע על ההצעות של כולם.</p>

@@ -55,7 +55,7 @@ const ReportCard = memo(function ReportCard({ report, voted, onUpvote }: Readonl
     <div style={{ background: '#fff', borderRadius: 16, marginBottom: 12, boxShadow: '0 2px 12px rgba(0,0,0,0.05)', overflow: 'hidden', border: '1px solid #f0f0f0' }}>
       <div style={{ padding: '16px 16px 12px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
-          <time dateTime={report.created_date} style={{ fontSize: 12, color: '#94a3b8' }}>{formatReportAge(report.created_date)}</time>
+          <time dateTime={report.created_date} style={{ fontSize: 12, color: '#64748b' }}>{formatReportAge(report.created_date)}</time>
           <div style={{ display: 'flex', gap: 6 }}>
             <span style={{ background: typeStyle.bg, color: typeStyle.color, borderRadius: 8, padding: '3px 10px', fontSize: 11, fontWeight: 800 }}>{report.report_type}</span>
             <span style={{ background: '#f8fafc', color: SEVERITY_COLORS[report.severity] || '#64748b', borderRadius: 8, padding: '3px 10px', fontSize: 11, fontWeight: 700 }}>{report.severity}</span>
@@ -73,7 +73,7 @@ const ReportCard = memo(function ReportCard({ report, voted, onUpvote }: Readonl
           </svg>
           {report.upvotes}
         </button>
-        <span style={{ fontSize: 12, color: '#94a3b8' }}>מאת {report.reporter_name}</span>
+        <span style={{ fontSize: 12, color: '#64748b' }}>מאת {report.reporter_name}</span>
       </div>
     </div>
   );
@@ -201,7 +201,7 @@ export default function Reports() {
             {older.length > 0 && (
               <>
                 <h2 style={sectionTitle}>דיווחים ישנים יותר</h2>
-                <p style={{ fontSize: 12, color: '#94a3b8', margin: '-4px 0 10px', textAlign: 'right' }}>
+                <p style={{ fontSize: 12, color: '#64748b', margin: '-4px 0 10px', textAlign: 'right' }}>
                   ייתכן שהמצב בשטח השתנה מאז. כדאי לבדוק לפני היציאה.
                 </p>
                 <div style={{ opacity: 0.75 }}>
@@ -212,7 +212,7 @@ export default function Reports() {
               </>
             )}
             {filtered.length === 0 && !loading && (
-              <div style={{ textAlign: 'center', padding: 40, color: '#94a3b8' }}>
+              <div style={{ textAlign: 'center', padding: 40, color: '#64748b' }}>
                 <div style={{ fontSize: 40, marginBottom: 12 }}><Glyph e="📭" /></div>
                 <div style={{ fontWeight: 700 }}>אין דיווחים בקטגוריה זו</div>
               </div>

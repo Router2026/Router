@@ -51,7 +51,9 @@ export async function removeFavorite(userId: number, locationId: number): Promis
 export async function getUserFavorites(userId: number): Promise<FavoriteLocation[]> {
   const { rows } = await rawDb.query<FavoriteLocation>(
     `SELECT f.*, l.name, l.category, r.name AS region_name,
-            l.latitude, l.longitude, l.main_image, l.difficulty, l.average_rating,
+            l.latitude, l.longitude, l.main_image,
+            -- The import default isn't a fact: only a checked difficulty is sent (migration 0033).
+            CASE WHEN l.difficulty_verified THEN l.difficulty END AS difficulty, l.average_rating,
             l.google_rating, l.google_rating_count, l.user_rating_avg, l.user_rating_count
      FROM favorites f
      JOIN locations l ON l.id = f.location_id

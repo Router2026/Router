@@ -101,7 +101,7 @@ export default function TripDetail() {
 
   const handleShare = () => {
     if (sharing || !tripId) return;
-    const title = trip?.name || "מסלול בראוטר";
+    const title = trip?.name || "מסלול ב־Router";
     // Only the trip's people get share_key from the server; they turn the link on (and earn XP).
     // Anyone else who opened a shared link just passes that same link on.
     const passOn = !userId || (!trip?.share_key && !!linkKey);
@@ -166,7 +166,7 @@ export default function TripDetail() {
   if (loading || authLoading) return <PageSkeleton />;
 
   if (!trip) return (
-    <div style={{ padding: 40, textAlign: "center", color: "#94a3b8" }}>
+    <div style={{ padding: 40, textAlign: "center", color: "#64748b" }}>
       <div style={{ fontSize: 40, marginBottom: 12 }}><Glyph e="🗺️" /></div>
       <div style={{ fontWeight: 700 }}>המסלול לא נמצא</div>
       {userId ? (
@@ -239,16 +239,16 @@ export default function TripDetail() {
           <div style={{ background: "#fff", borderRadius: 16, padding: "16px 20px", marginBottom: 16, boxShadow: "0 2px 12px rgba(0,0,0,0.06)", display: "flex", justifyContent: "space-around", direction: "rtl" }}>
             <div style={{ textAlign: "center" }}>
               <div style={{ fontSize: 18, fontWeight: 800, color: "#1a2e2a" }}>{trip.total_duration_hours}</div>
-              <div style={{ fontSize: 12, color: "#94a3b8" }}>שעות</div>
+              <div style={{ fontSize: 12, color: "#64748b" }}>שעות</div>
             </div>
             <div style={{ textAlign: "center" }}>
               <div style={{ fontSize: 18, fontWeight: 800, color: "#1a2e2a" }}>{trip.stops?.length || 0}</div>
-              <div style={{ fontSize: 12, color: "#94a3b8" }}>עצירות</div>
+              <div style={{ fontSize: 12, color: "#64748b" }}>עצירות</div>
             </div>
             {trip.difficulty && (
               <div style={{ textAlign: "center" }}>
                 <div style={{ fontSize: 16, fontWeight: 800, color: "#1a2e2a" }}>{trip.difficulty}</div>
-                <div style={{ fontSize: 12, color: "#94a3b8" }}>קושי</div>
+                <div style={{ fontSize: 12, color: "#64748b" }}>קושי</div>
               </div>
             )}
           </div>
@@ -317,7 +317,7 @@ export default function TripDetail() {
                     <bdi dir="ltr" style={{ fontSize: 11, fontWeight: 800, color: "#0d9e6e", background: "#f0fdf8", padding: "2px 6px", borderRadius: 6, fontVariantNumeric: "tabular-nums" }}>
                       {stop.arrival_time ? `${stop.arrival_time}–${fromMinutes(toMinutes(stop.arrival_time) + (stop.duration_minutes || 60))}` : ""}
                     </bdi>
-                    <span style={{ fontSize: 11, color: "#94a3b8" }}>{stop.duration_minutes} דק'</span>
+                    <span style={{ fontSize: 11, color: "#64748b" }}>{stop.duration_minutes} דק'</span>
                   </div>
                   <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
                     {stop.main_image && (
@@ -325,7 +325,7 @@ export default function TripDetail() {
                     )}
                     <div style={{ flex: 1, minWidth: 0, textAlign: "right" }}>
                       <div style={{ fontWeight: 800, fontSize: 15, color: "#1a2e2a" }}>{stop.poi_name}</div>
-                      {stop.category && <div style={{ fontSize: 12, color: "#94a3b8" }}>{stop.category}</div>}
+                      {stop.category && <div style={{ fontSize: 12, color: "#64748b" }}>{stop.category}</div>}
                     </div>
                   </div>
                   {stop.location_id && (
@@ -337,7 +337,7 @@ export default function TripDetail() {
                         פרטים על המקום
                       </button>
                       {stopsWithCoords.includes(stop) && (
-                        <span style={{ fontSize: 12, color: "#94a3b8", alignSelf: "center" }}>לחצו על הכרטיס להצגה במפה</span>
+                        <span style={{ fontSize: 12, color: "#64748b", alignSelf: "center" }}>לחצו על הכרטיס להצגה במפה</span>
                       )}
                     </div>
                   )}

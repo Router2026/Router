@@ -26,7 +26,7 @@ export default function RecapReminder() {
         לדרג
       </button>
       <button type="button" onClick={dismiss} aria-label="סגירת התזכורת"
-        style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: 18, cursor: 'pointer', padding: 4 }}>✕</button>
+        style={{ background: 'none', border: 'none', color: '#64748b', fontSize: 18, cursor: 'pointer', padding: 4 }}>✕</button>
     </div>
   );
 }

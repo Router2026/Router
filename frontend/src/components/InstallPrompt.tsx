@@ -89,7 +89,7 @@ export default function InstallPrompt({ ready = true, blocked = false }: Readonl
             </button>
             <div style={{ textAlign: 'right' }}>
               <div style={{ fontSize: 15, fontWeight: 800, color: '#1a2e2a', marginBottom: 2 }}>הוסף למסך הבית</div>
-              <div style={{ fontSize: 13, color: '#64748b', lineHeight: 1.5 }}>כדי להתקין את ראוטר כאפליקציה:</div>
+              <div style={{ fontSize: 13, color: '#64748b', lineHeight: 1.5 }}>כדי להתקין את Router כאפליקציה:</div>
             </div>
           </div>
 
@@ -108,7 +108,7 @@ export default function InstallPrompt({ ready = true, blocked = false }: Readonl
             ))}
           </div>
 
-          <div style={{ fontSize: 11, color: '#94a3b8', textAlign: 'center' }}>
+          <div style={{ fontSize: 11, color: '#64748b', textAlign: 'center' }}>
             פועל ב-Safari — Chrome ב-iOS אינו תומך בהתקנה
           </div>
         </div>
@@ -125,10 +125,10 @@ export default function InstallPrompt({ ready = true, blocked = false }: Readonl
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
           </button>
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 15, fontWeight: 800, color: '#1a2e2a' }}>הוסף ראוטר למסך הבית</div>
+            <div style={{ fontSize: 15, fontWeight: 800, color: '#1a2e2a' }}>הוסיפו את Router למסך הבית</div>
             <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>גישה מהירה, גם ללא אינטרנט</div>
           </div>
-          <img src="/icons/icon-192.png" alt="ראוטר" style={{ width: 44, height: 44, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }} />
+          <img src="/icons/icon-192.png" alt="Router" style={{ width: 44, height: 44, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }} />
         </div>
 
         <button onClick={handleInstall} style={{ width: '100%', padding: '12px', border: 'none', borderRadius: 14, background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: '#fff', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', boxShadow: '0 4px 14px rgba(13,158,110,0.3)' }}>

@@ -416,7 +416,7 @@ export default function MapView() {
             <div style={{ width: 12, height: 12, borderRadius: '50%', background: selectedRegion.color, flexShrink: 0 }} />
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 17, fontWeight: 800, color: '#1a2e2a' }}>{selectedRegion.name}</div>
-              <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 1 }}>
+              <div style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}>
                 {isLoading ? 'טוען...' : !capped ? `${pois.length} אתרים`
                   : activeFilterCount ? `${pois.length} מתוך ${REGION_MAP_LIMIT} המדורגים ביותר`
                   : `${REGION_MAP_LIMIT} האתרים המדורגים ביותר`}
@@ -439,7 +439,7 @@ export default function MapView() {
         ) : !isError && (
           <div style={{ width: '100%', textAlign: 'center' }}>
             <div style={{ fontSize: 16, fontWeight: 800, color: '#1a2e2a' }}>בחרו אזור לצפייה באתרים</div>
-            <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>לחצו על אזור במפה או בתפריט התחתון</div>
+            <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>לחצו על אזור במפה או בתפריט התחתון</div>
           </div>
         )}
       </div>
@@ -522,7 +522,7 @@ export default function MapView() {
                 <RatingBadges place={selectedPOI} size={13} />
                 <div style={{ fontSize: 17, fontWeight: 800, color: '#1a2e2a' }}>{selectedPOI.name}</div>
               </div>
-              <div style={{ fontSize: 12, color: '#94a3b8', textAlign: 'right', marginBottom: 14 }}>{selectedPOI.category}</div>
+              <div style={{ fontSize: 12, color: '#64748b', textAlign: 'right', marginBottom: 14 }}>{selectedPOI.category}</div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
                 <button onClick={() => navigate(`/POIDetail?id=${selectedPOI.id}`)} style={{ width: '100%', padding: '10px', border: 'none', borderRadius: 12, background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>פרטים נוספים</button>
                 <a href={`https://www.google.com/maps/dir/?api=1&destination=${selectedPOI.latitude},${selectedPOI.longitude}`} target="_blank" rel="noopener noreferrer"

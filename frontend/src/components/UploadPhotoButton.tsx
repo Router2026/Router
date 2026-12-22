@@ -254,8 +254,8 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
                   style={{ width: '100%', height: 120, border: '2px dashed #cbd5e1', borderRadius: 12, background: '#f8fafc', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, color: '#64748b', marginBottom: 12 }}>
                   <span style={{ fontSize: 32 }}><Glyph e="📷" /></span>
                   <span style={{ fontSize: 13, fontWeight: 600, fontFamily: 'Heebo, sans-serif' }}>לחצו לבחירת תמונה או סרטון</span>
-                  <span style={{ fontSize: 11, color: '#94a3b8' }}>JPEG, PNG, WEBP, GIF · MP4, MOV, WEBM</span>
-                  <span style={{ fontSize: 11, color: '#94a3b8' }}>תמונה עד {MAX_IMAGE_MB} MB · סרטון עד {MAX_VIDEO_MB} MB</span>
+                  <span style={{ fontSize: 11, color: '#64748b' }}>JPEG, PNG, WEBP, GIF · MP4, MOV, WEBM</span>
+                  <span style={{ fontSize: 11, color: '#64748b' }}>תמונה עד {MAX_IMAGE_MB} MB · סרטון עד {MAX_VIDEO_MB} MB</span>
                 </button>
               )}
             </>
@@ -283,7 +283,7 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
                 autoFocus
                 style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1.5px solid #e2e8f0', fontSize: 14, direction: 'ltr', outline: 'none', boxSizing: 'border-box', marginBottom: 4 }}
               />
-              <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 8 }}>
+              <div style={{ fontSize: 11, color: '#64748b', marginBottom: 8 }}>
                 {urlMediaType === 'video' ? 'קישור ישיר לקובץ MP4/WEBM/MOV' : 'העלה ל-Imgur / Cloudinary ואז הדבק את הקישור הישיר'}
               </div>
             </>

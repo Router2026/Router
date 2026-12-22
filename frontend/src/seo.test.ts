@@ -39,7 +39,7 @@ describe('PAGE_SEO', () => {
 describe('applySeo', () => {
   it('sets title, description, canonical and absolute social image', () => {
     applySeo({ title: 'עין גדי', description: 'שמורת טבע', image: '/img/a.jpg' }, { pathname: '/POIDetail', search: '?id=12&tab=reviews' });
-    expect(document.title).toBe('עין גדי | ראוטר');
+    expect(document.title).toBe('עין גדי | Router');
     const meta = (sel: string) => document.head.querySelector<HTMLMetaElement>(sel)?.content;
     expect(meta('meta[name="description"]')).toBe('שמורת טבע');
     expect(meta('meta[name="robots"]')).toBe('index, follow');

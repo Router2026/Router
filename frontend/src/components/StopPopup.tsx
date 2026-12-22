@@ -76,7 +76,7 @@ export default function StopPopup({ stop, index }: Readonly<{ stop: PopupStop; i
           {features.map(f => <span key={f} style={pill}>{f}</span>)}
         </div>
 
-        {loading && <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 8 }}>טוען פרטים…</div>}
+        {loading && <div style={{ fontSize: 12, color: '#64748b', marginTop: 8 }}>טוען פרטים…</div>}
         {description && (
           <p style={{ fontSize: 12.5, color: '#334155', lineHeight: 1.55, margin: '8px 0 0', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
             {description}

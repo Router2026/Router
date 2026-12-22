@@ -125,7 +125,7 @@ function RequireAuth({ children, allowGuest = false, reason }: Readonly<{
 
   if (isLoading) {
     return (
-      <output aria-label="טוען" style={{ padding: 40, textAlign: 'center', color: '#94a3b8', fontFamily: 'Heebo, sans-serif', display: 'block' }}>
+      <output aria-label="טוען" style={{ padding: 40, textAlign: 'center', color: '#64748b', fontFamily: 'Heebo, sans-serif', display: 'block' }}>
         טוען...
       </output>
     );

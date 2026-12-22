@@ -404,7 +404,7 @@ export default function PublicTripDetail() {
       <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#0d9e6e" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" style={{ animation: 'spin 1s linear infinite' }}>
         <path d="M21 12a9 9 0 1 1-6.219-8.56" />
       </svg>
-      <div style={{ color: '#94a3b8', fontSize: 14 }}>טוען מסלול...</div>
+      <div style={{ color: '#64748b', fontSize: 14 }}>טוען מסלול...</div>
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>
   );
@@ -413,7 +413,7 @@ export default function PublicTripDetail() {
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', direction: 'rtl', fontFamily: 'Heebo, sans-serif' }}>
       <MapPinOff size={44} color="#94a3b8" strokeWidth={1.5} aria-hidden="true" />
       <div style={{ fontSize: 20, fontWeight: 700, marginTop: 12, color: '#1a2e2a' }}>המסלול לא נמצא</div>
-      <div style={{ fontSize: 14, color: '#94a3b8', marginTop: 6, marginBottom: 24 }}>ייתכן שהמסלול הוסר או שהכתובת שגויה</div>
+      <div style={{ fontSize: 14, color: '#64748b', marginTop: 6, marginBottom: 24 }}>ייתכן שהמסלול הוסר או שהכתובת שגויה</div>
       <button onClick={() => navigate('/trips')} style={{ padding: '11px 24px', borderRadius: 14, border: 'none', background: '#0d9e6e', color: '#fff', fontFamily: 'Heebo, sans-serif', cursor: 'pointer', fontWeight: 700 }}>← חזור למסלולים</button>
     </div>
   );
@@ -491,7 +491,7 @@ export default function PublicTripDetail() {
             <StarRating value={Math.round(avgRating)} readonly size={18} />
             <span style={{ fontSize: 14, color: '#64748b', fontWeight: 600 }}>
               {avgRating > 0 ? avgRating.toFixed(1) : 'אין דירוג'}
-              {ratingsCount > 0 && <span style={{ color: '#94a3b8', fontWeight: 400 }}> ({ratingsCount} דירוגים)</span>}
+              {ratingsCount > 0 && <span style={{ color: '#64748b', fontWeight: 400 }}> ({ratingsCount} דירוגים)</span>}
             </span>
           </div>
 
@@ -518,7 +518,7 @@ export default function PublicTripDetail() {
                 style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', cursor: 'pointer', background: 'none', border: 'none', padding: 0 }}>
                 {trip.creator_username}
               </button>
-              <div style={{ fontSize: 12, color: '#94a3b8' }}>{trip.creator_xp} XP · {new Date(trip.created_at).toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
+              <div style={{ fontSize: 12, color: '#64748b' }}>{trip.creator_xp} XP · {new Date(trip.created_at).toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
             </div>
             <button
               onClick={() => navigate(`/profile/${trip.user_id}`)}
@@ -701,7 +701,7 @@ export default function PublicTripDetail() {
                             <track kind="captions" />
                           </video>
                           <button onClick={() => videoInputRef.current?.click()}
-                            style={{ width: '100%', padding: '9px', border: 'none', background: '#1e293b', color: '#94a3b8', fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 13 }}>
+                            style={{ width: '100%', padding: '9px', border: 'none', background: '#1e293b', color: '#64748b', fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 13 }}>
                             <IconText icon={RefreshCw} size={13}>החלף סרטון</IconText>
                           </button>
                         </div>
@@ -752,7 +752,7 @@ export default function PublicTripDetail() {
                               )}
                               <div style={{ flex: 1, minWidth: 0 }}>
                                 <div style={{ fontSize: 14, fontWeight: 700, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{poi.name}</div>
-                                <div style={{ fontSize: 12, color: '#94a3b8' }}>{poi.category} · {poi.region}</div>
+                                <div style={{ fontSize: 12, color: '#64748b' }}>{poi.category} · {poi.region}</div>
                               </div>
                               <Plus size={20} color="#0d9e6e" aria-hidden="true" style={{ flexShrink: 0 }} />
                             </button>
@@ -765,10 +765,10 @@ export default function PublicTripDetail() {
                     <div>
                       <div style={{ fontSize: 13, fontWeight: 700, color: '#475569', marginBottom: 8 }}>
                         <span>עצירות נוכחיות</span>
-                        <span style={{ fontWeight: 400, color: '#94a3b8', marginRight: 6 }}>({editStops.length})</span>
+                        <span style={{ fontWeight: 400, color: '#64748b', marginRight: 6 }}>({editStops.length})</span>
                       </div>
                       {editStops.length === 0 && (
-                        <div style={{ textAlign: 'center', padding: '24px', color: '#94a3b8', fontSize: 14, background: '#f8fafc', borderRadius: 12 }}>
+                        <div style={{ textAlign: 'center', padding: '24px', color: '#64748b', fontSize: 14, background: '#f8fafc', borderRadius: 12 }}>
                           אין עצירות — חפשו והוסיפו מקומות למסלול
                         </div>
                       )}
@@ -782,7 +782,7 @@ export default function PublicTripDetail() {
                             )}
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ fontSize: 14, fontWeight: 700, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{stop.name}</div>
-                              <div style={{ fontSize: 11, color: '#94a3b8' }}>{stop.category}</div>
+                              <div style={{ fontSize: 11, color: '#64748b' }}>{stop.category}</div>
                             </div>
                             {/* Reorder buttons */}
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flexShrink: 0 }}>
@@ -816,7 +816,7 @@ export default function PublicTripDetail() {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
               <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a' }}>
                 גלריית תמונות מהמסלול
-                {routeImages.length > 0 && <span style={{ fontSize: 12, color: '#94a3b8', fontWeight: 500, marginRight: 6 }}>({routeImages.length})</span>}
+                {routeImages.length > 0 && <span style={{ fontSize: 12, color: '#64748b', fontWeight: 500, marginRight: 6 }}>({routeImages.length})</span>}
               </div>
               {isOwner && (
                 <>
@@ -835,7 +835,7 @@ export default function PublicTripDetail() {
                 onClick={() => routeImageInputRef.current?.click()}>
                 <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><Camera size={32} color="#94a3b8" strokeWidth={1.6} aria-hidden="true" /></div>
                 <div style={{ fontWeight: 700, color: '#374151', fontSize: 14 }}>הוסף תמונות מהמסלול</div>
-                <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>שתפו את חוויות הטיול עם הקהילה</div>
+                <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>שתפו את חוויות הטיול עם הקהילה</div>
               </button>
             )}
 
@@ -877,7 +877,7 @@ export default function PublicTripDetail() {
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
             <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a' }}>
               תמונות וסרטונים מהקהילה
-              {communityMedia.length > 0 && <span style={{ fontSize: 12, color: '#94a3b8', fontWeight: 500, marginRight: 6 }}>({communityMedia.length})</span>}
+              {communityMedia.length > 0 && <span style={{ fontSize: 12, color: '#64748b', fontWeight: 500, marginRight: 6 }}>({communityMedia.length})</span>}
             </div>
             {user && !isGuest && (
               <button onClick={() => setShowAddMedia(v => !v)}
@@ -924,7 +924,7 @@ export default function PublicTripDetail() {
 
           {/* Media grid */}
           {communityMedia.length === 0 && !showAddMedia && (
-            <div style={{ textAlign: 'center', padding: '20px 0', color: '#94a3b8', fontSize: 13 }}>
+            <div style={{ textAlign: 'center', padding: '20px 0', color: '#64748b', fontSize: 13 }}>
               {user && !isGuest ? 'היו הראשונים לשתף תמונה מהמסלול הזה!' : 'אין עדיין תמונות מהקהילה'}
             </div>
           )}
@@ -989,12 +989,12 @@ export default function PublicTripDetail() {
                   </button>
                 </div>
               )}
-              <div style={{ marginTop: 6, fontSize: 12, color: '#94a3b8' }}>
+              <div style={{ marginTop: 6, fontSize: 12, color: '#64748b' }}>
                 ממוצע: {avgRating > 0 ? avgRating.toFixed(1) : '—'}{ratingsCount > 0 && ` · ${ratingsCount} דירוגים`}
               </div>
             </div>
           ) : (
-            <div style={{ fontSize: 13, color: '#94a3b8' }}>
+            <div style={{ fontSize: 13, color: '#64748b' }}>
               <button onClick={() => navigate('/login')} style={{ color: '#0d9e6e', fontWeight: 700, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 13 }}>התחברו</button> כדי לדרג
             </div>
           )}
@@ -1014,7 +1014,7 @@ export default function PublicTripDetail() {
                   <div style={{ fontSize: 15, fontWeight: 700, color: '#0f172a' }}>{loc.name}</div>
                   <div style={{ display: 'flex', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
                     {loc.category && <span style={{ fontSize: 12, color: CAT_COLOR[loc.category] || '#64748b', fontWeight: 600 }}>{loc.category}</span>}
-                    {loc.region_name && <span style={{ fontSize: 12, color: '#94a3b8' }}>{loc.region_name}</span>}
+                    {loc.region_name && <span style={{ fontSize: 12, color: '#64748b' }}>{loc.region_name}</span>}
                   </div>
                 </div>
                 {!!loc.location_id && <div style={{ fontSize: 20, color: '#cbd5e1', alignSelf: 'center' }}>›</div>}
@@ -1061,7 +1061,7 @@ export default function PublicTripDetail() {
                   onBlur={e => e.currentTarget.style.borderColor = '#e2e8f0'}
                 />
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
-                  <div style={{ fontSize: 12, color: '#94a3b8' }}>Enter לשליחה · Shift+Enter לשורה חדשה</div>
+                  <div style={{ fontSize: 12, color: '#64748b' }}>Enter לשליחה · Shift+Enter לשורה חדשה</div>
                   <button type="button" onClick={handleComment} disabled={commentLoading || !commentText.trim()} aria-busy={commentLoading}
                     style={{ padding: '8px 20px', borderRadius: 11, border: 'none', background: commentText.trim() ? 'linear-gradient(135deg,#0d9e6e,#059669)' : '#e2e8f0', color: commentText.trim() ? '#fff' : '#94a3b8', fontFamily: 'Heebo, sans-serif', cursor: commentText.trim() ? 'pointer' : 'default', fontWeight: 700, fontSize: 13, transition: 'all 0.2s', display: 'flex', alignItems: 'center', gap: 6 }}>
                     {commentLoading ? <><Spinner size={12} /> שולח...</> : 'פרסם תגובה'}
@@ -1070,14 +1070,14 @@ export default function PublicTripDetail() {
               </div>
             </div>
           ) : (
-            <div style={{ marginBottom: 16, textAlign: 'center', padding: '14px', background: '#f8fafc', borderRadius: 13, fontSize: 14, color: '#94a3b8' }}>
+            <div style={{ marginBottom: 16, textAlign: 'center', padding: '14px', background: '#f8fafc', borderRadius: 13, fontSize: 14, color: '#64748b' }}>
               <button onClick={() => navigate('/login')} style={{ color: '#0d9e6e', fontWeight: 800, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 14 }}>התחברו</button> כדי להגיב על המסלול
             </div>
           )}
 
           {/* Comments list */}
           {comments.length === 0 && (
-            <div style={{ textAlign: 'center', padding: '28px 0', color: '#94a3b8', fontSize: 14 }}>
+            <div style={{ textAlign: 'center', padding: '28px 0', color: '#64748b', fontSize: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><MessageCircle size={36} color="#94a3b8" strokeWidth={1.6} aria-hidden="true" /></div>
               <div>אין תגובות עדיין — היו הראשונים!</div>
             </div>
@@ -1099,7 +1099,7 @@ export default function PublicTripDetail() {
                         style={{ fontSize: 13, fontWeight: 800, color: '#0f172a', cursor: 'pointer', background: 'none', border: 'none', padding: 0 }}>
                         {c.username}
                       </button>
-                      <span style={{ fontSize: 11, color: '#94a3b8' }}>{new Date(c.created_at).toLocaleDateString('he-IL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+                      <span style={{ fontSize: 11, color: '#64748b' }}>{new Date(c.created_at).toLocaleDateString('he-IL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
                       {user && (Number(user.id) === c.user_id || (user as any).is_admin) && (
                         <ConfirmDelete label="מחק תגובה" onConfirm={() => handleDeleteComment(c.id)} style={{ marginRight: 'auto' }} />
                       )}

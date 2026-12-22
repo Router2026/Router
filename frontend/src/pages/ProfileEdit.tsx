@@ -71,7 +71,7 @@ export default function ProfileEdit() {
   if (!user) return null;
   if (loadingProfile) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', color: '#94a3b8', fontFamily: 'Heebo, sans-serif' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', color: '#64748b', fontFamily: 'Heebo, sans-serif' }}>
         טוען פרופיל...
       </div>
     );
@@ -197,7 +197,7 @@ export default function ProfileEdit() {
         {/* Favorite regions */}
         <div style={cardStyle}>
           <div style={{ fontSize: 16, fontWeight: 800, color: '#1a2e2a', marginBottom: 4 }}>אזורים מועדפים</div>
-          <div style={{ fontSize: 13, color: '#94a3b8', marginBottom: 14 }}>בחרו עד 5 אזורים</div>
+          <div style={{ fontSize: 13, color: '#64748b', marginBottom: 14 }}>בחרו עד 5 אזורים</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             {REGIONS.map(r => {
               const active = form.favorite_regions.includes(r);

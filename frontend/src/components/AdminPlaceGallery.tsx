@@ -104,7 +104,7 @@ export default function AdminPlaceGallery({
         <div style={note}>השינויים נשמרים בלחיצה על שמירה.</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {images.length === 0 && (
-            <div style={{ color: '#94a3b8', fontSize: 13, textAlign: 'center', padding: '12px 0' }}>אין תמונות למקום</div>
+            <div style={{ color: '#64748b', fontSize: 13, textAlign: 'center', padding: '12px 0' }}>אין תמונות למקום</div>
           )}
           {images.map(url => (
             <div key={url} style={{ ...row, border: url === mainImage ? '2px solid #0d9e6e' : '1px solid #e2e8f0' }}>
@@ -148,7 +148,7 @@ export default function AdminPlaceGallery({
         <div style={note}>מחיקה כאן מיידית ומוחקת גם את הקובץ.</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {media.length === 0 && (
-            <div style={{ color: '#94a3b8', fontSize: 13, textAlign: 'center', padding: '12px 0' }}>אין העלאות מהקהילה</div>
+            <div style={{ color: '#64748b', fontSize: 13, textAlign: 'center', padding: '12px 0' }}>אין העלאות מהקהילה</div>
           )}
           {media.map(item => {
             const isVideo = item.media_type === 'video';

@@ -4,6 +4,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { api, type FavoriteLocation } from '../api';
 import { useAuth } from './AuthContext';
+import { toast } from 'sonner';
 
 interface FavoritesContextValue {
   favorites:      FavoriteLocation[];
@@ -54,6 +55,7 @@ export function FavoritesProvider({ children }: Readonly<{ children: React.React
       try {
         await api.favorites.remove(locationId);
       } catch {
+        toast.error('לא הצלחנו להסיר מהמועדפים. נסו שוב.');
         fetchFavorites();
       } finally {
         pendingRef.current.delete(locationId);
@@ -70,6 +72,7 @@ export function FavoritesProvider({ children }: Readonly<{ children: React.React
           prev.map(f => f.id === placeholder.id ? favorite : f)
         );
       } catch {
+        toast.error('לא הצלחנו לשמור במועדפים. נסו שוב.');
         setFavorites(prev => prev.filter(f => f.id !== placeholder.id));
       } finally {
         pendingRef.current.delete(locationId);

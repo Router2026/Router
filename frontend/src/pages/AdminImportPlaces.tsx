@@ -226,7 +226,7 @@ function ImportRow({ row, line, repeatOf, onChange, onRetry }: Readonly<{
       <input type="checkbox" aria-label={`לכלול את שורה ${line}`} checked={row.include} disabled={!canInclude}
         onChange={e => onChange({ include: e.target.checked })} style={{ marginTop: 9, width: 18, height: 18 }} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 11, color: '#94a3b8', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', direction: 'ltr', textAlign: 'right' }}>
+        <div style={{ fontSize: 11, color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', direction: 'ltr', textAlign: 'right' }}>
           {line}. {row.input}
         </div>
 

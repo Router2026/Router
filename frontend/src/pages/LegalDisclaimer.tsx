@@ -67,7 +67,7 @@ export default function LegalDisclaimer() {
           </p>
         ))}
 
-        <p style={{ fontSize: 12, color: '#94a3b8', textAlign: 'center', marginTop: 24, fontFamily: 'Heebo, sans-serif', lineHeight: 1.7 }}>
+        <p style={{ fontSize: 12, color: '#64748b', textAlign: 'center', marginTop: 24, fontFamily: 'Heebo, sans-serif', lineHeight: 1.7 }}>
           שימוש מתמשך באפליקציה מהווה הסכמה להצהרת אחריות זו.
           <br />
           לשאלות: <a href={`mailto:${CONTACT_EMAIL}`} style={infoLink} dir="ltr">{CONTACT_EMAIL}</a>

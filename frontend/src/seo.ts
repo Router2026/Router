@@ -8,7 +8,7 @@ import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 
 export const SITE_URL = ((import.meta.env.VITE_SITE_URL as string | undefined) ?? 'https://routeril.com').replace(/\/$/, '');
-export const SITE_NAME = 'ראוטר';
+export const SITE_NAME = 'Router';
 export const DEFAULT_DESCRIPTION = 'גלו אתרי טבע בישראל, תכננו מסלולים ושתפו חוויות מהשטח.';
 export const DEFAULT_IMAGE = `${SITE_URL}/pwa-icon.jpg`;
 
@@ -35,12 +35,12 @@ export const PAGE_SEO: Record<string, SeoInfo> = {
   MapView:         { title: 'מפת אתרים', description: 'מפה של אתרי טבע וטיולים בישראל לפי אזורים.' },
   POIDetail:       { title: 'אתר טבע', description: DEFAULT_DESCRIPTION },
   Reports:         { title: 'דיווחים מהשטח', description: 'דיווחים עדכניים מטיילים: מצב מסלולים, מים במעיינות, עומס וסגירות.' },
-  Leaderboard:     { title: 'טבלת המובילים', description: 'המטיילים שתרמו הכי הרבה לקהילת ראוטר.' },
+  Leaderboard:     { title: 'טבלת המובילים', description: 'המטיילים שתרמו הכי הרבה לקהילת Router.' },
   CommunityVideos: { title: 'סרטוני הקהילה', description: 'סרטונים קצרים מטיולים בישראל שצילמו חברי הקהילה.' },
   Trips:           { title: 'מסלולי הקהילה', description: 'מסלולי טיול שמטיילים פרסמו, עם עצירות, תמונות ודירוגים.' },
   TripDetail:      { title: 'מסלול', ...PRIVATE },
   TripPlanner:     { title: 'תכנון טיול', description: 'תכנון מסלול טיול יומי בישראל לפי אזור, סגנון והרכב הקבוצה.' },
-  UserProfile:     { title: 'פרופיל מטייל', description: 'המסלולים, הדיווחים והביקורות של מטייל בקהילת ראוטר.' },
+  UserProfile:     { title: 'פרופיל מטייל', description: 'המסלולים, הדיווחים והביקורות של מטייל בקהילת Router.' },
   Invite:          { title: 'הזמנה לטיול', ...PRIVATE },
   PlanJoin:        { title: 'הצטרפות לתכנון', ...PRIVATE },
   PlanDetail:      { title: 'תכנון קבוצתי', ...PRIVATE },
@@ -51,9 +51,9 @@ export const PAGE_SEO: Record<string, SeoInfo> = {
   ForgotPassword:  { title: 'שכחתי סיסמה', ...PRIVATE },
   ResetPassword:   { title: 'איפוס סיסמה', ...PRIVATE },
   ConfirmEmailChange: { title: 'אישור כתובת אימייל', ...PRIVATE },
-  TermsOfService:  { title: 'תנאי שימוש', description: 'תנאי השימוש באפליקציית ראוטר.' },
-  PrivacyPolicy:   { title: 'מדיניות פרטיות', description: 'מדיניות הפרטיות של אפליקציית ראוטר.' },
-  LegalDisclaimer: { title: 'הסתייגות משפטית', description: 'הסתייגות משפטית לגבי המידע באפליקציית ראוטר.' },
+  TermsOfService:  { title: 'תנאי שימוש', description: 'תנאי השימוש באפליקציית Router.' },
+  PrivacyPolicy:   { title: 'מדיניות פרטיות', description: 'מדיניות הפרטיות של אפליקציית Router.' },
+  LegalDisclaimer: { title: 'הסתייגות משפטית', description: 'הסתייגות משפטית לגבי המידע באפליקציית Router.' },
   MyPlaces:        { title: 'המקומות שהוספתי', ...PRIVATE },
   EditMyPlace:     { title: 'עריכת מקום', ...PRIVATE },
   TripLive:        { title: 'טיול פעיל', ...PRIVATE },

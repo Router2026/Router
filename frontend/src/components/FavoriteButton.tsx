@@ -31,8 +31,11 @@ export default function FavoriteButton({ locationId, size = 24, style }: Readonl
 
   return (
     <button
+      type="button"
       onClick={handleClick}
       title={favorited ? 'הסר מהמועדפים' : 'הוסף למועדפים'}
+      aria-label={favorited ? 'הסר מהמועדפים' : 'הוסף למועדפים'}
+      aria-pressed={favorited}
       style={{
         background: 'none', border: 'none', cursor: 'pointer',
         padding: 4, lineHeight: 1, display: 'inline-flex',
@@ -46,7 +49,7 @@ export default function FavoriteButton({ locationId, size = 24, style }: Readonl
         width={size} height={size} viewBox="0 0 24 24"
         fill={favorited ? '#ef4444' : 'none'}
         stroke={favorited ? '#ef4444' : '#94a3b8'}
-        strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"
+        strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
       >
         <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
       </svg>

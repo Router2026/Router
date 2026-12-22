@@ -54,7 +54,7 @@ export default function VerifyEmail() {
     </div>
   );
 
-  if (status === 'loading') return card('⏳', 'מאמת את החשבון שלך...', <div style={{ color: '#94a3b8' }}>רק רגע</div>);
+  if (status === 'loading') return card('⏳', 'מאמת את החשבון שלך...', <div style={{ color: '#64748b' }}>רק רגע</div>);
 
   if (status === 'expired') return card('⏰', 'הקישור פג תוקף', (
     <>
@@ -72,7 +72,7 @@ export default function VerifyEmail() {
           </button>
         </div>
       )}
-      <button onClick={() => navigate('/Login')} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: 13 }}>חזרה להתחברות</button>
+      <button onClick={() => navigate('/Login')} style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', fontSize: 13 }}>חזרה להתחברות</button>
     </>
   ));
 

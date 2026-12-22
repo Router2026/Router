@@ -26,7 +26,7 @@ function LevelBar({ xp }: Readonly<{ xp: number }>) {
   const progress = nextXp > curXp ? Math.min(((xp - curXp) / (nextXp - curXp)) * 100, 100) : 100;
   return (
     <div style={{ marginTop: 8 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#94a3b8', marginBottom: 4 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#64748b', marginBottom: 4 }}>
         <span>רמה {level}</span><span>{xp} / {nextXp} XP</span>
       </div>
       <div style={{ height: 6, borderRadius: 999, background: '#e2e8f0', overflow: 'hidden' }}>
@@ -71,10 +71,10 @@ function TripMiniCard({ trip, onClick }: Readonly<{ trip: PublicTrip; onClick: (
           {trip.average_rating ? (
             <span style={{ fontSize: 12, color: '#f59e0b', fontWeight: 700 }}>
               ★ {(trip.average_rating).toFixed(1)}
-              {trip.ratings_count ? <span style={{ color: '#94a3b8', fontWeight: 500 }}> ({trip.ratings_count} {trip.ratings_count === 1 ? 'דירוג' : 'דירוגים'})</span> : null}
+              {trip.ratings_count ? <span style={{ color: '#64748b', fontWeight: 500 }}> ({trip.ratings_count} {trip.ratings_count === 1 ? 'דירוג' : 'דירוגים'})</span> : null}
             </span>
           ) : <span />}
-          <span style={{ fontSize: 11, color: '#94a3b8' }}>
+          <span style={{ fontSize: 11, color: '#64748b' }}>
             {trip.likes_count ? `${trip.likes_count}` : ''}
           </span>
         </div>
@@ -100,7 +100,7 @@ export default function PublicUserProfile() {
 
   if (isLoading) return (
     <div style={{ minHeight: '100vh', background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', direction: 'rtl' }}>
-      <div style={{ textAlign: 'center', color: '#94a3b8' }}>
+      <div style={{ textAlign: 'center', color: '#64748b' }}>
         <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#0d9e6e" strokeWidth="3" style={{ animation: 'spin 1s linear infinite', display: 'block', margin: '0 auto 12px' }}><path d="M21 12a9 9 0 1 1-6.219-8.56" /></svg>
         טוען פרופיל...
       </div>
@@ -179,7 +179,7 @@ export default function PublicUserProfile() {
             ].map((s, i) => (
               <div key={s.label} style={{ flex: 1, textAlign: 'center', borderRight: i < 3 ? '1px solid #f1f5f9' : 'none' }}>
                 <div style={{ fontSize: 18, fontWeight: 800, color: '#0d9e6e' }}>{s.value.toLocaleString()}</div>
-                <div style={{ fontSize: 11, color: '#94a3b8', fontWeight: 600 }}>{s.label}</div>
+                <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>{s.label}</div>
               </div>
             ))}
           </div>
@@ -206,11 +206,11 @@ export default function PublicUserProfile() {
         <div style={{ marginBottom: 16 }}>
           <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
             <span>המסלולים הציבוריים</span>
-            <span style={{ fontSize: 13, color: '#94a3b8', fontWeight: 500 }}>({trips.length})</span>
+            <span style={{ fontSize: 13, color: '#64748b', fontWeight: 500 }}>({trips.length})</span>
           </div>
 
           {trips.length === 0 && (
-            <div style={{ background: '#fff', borderRadius: 16, padding: '40px 20px', textAlign: 'center', color: '#94a3b8', boxShadow: '0 2px 12px rgba(0,0,0,0.05)' }}>
+            <div style={{ background: '#fff', borderRadius: 16, padding: '40px 20px', textAlign: 'center', color: '#64748b', boxShadow: '0 2px 12px rgba(0,0,0,0.05)' }}>
               <div style={{ fontSize: 40, marginBottom: 10 }}><Glyph e="🏔️" /></div>
               <div style={{ fontWeight: 700, fontSize: 15 }}>אין מסלולים ציבוריים עדיין</div>
             </div>
@@ -228,7 +228,7 @@ export default function PublicUserProfile() {
           <div style={{ marginBottom: 16 }}>
             <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
               <span>מיקומים שהוסיף לקהילה</span>
-              <span style={{ fontSize: 13, color: '#94a3b8', fontWeight: 500 }}>({communityPois.length})</span>
+              <span style={{ fontSize: 13, color: '#64748b', fontWeight: 500 }}>({communityPois.length})</span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {communityPois.map(poi => {

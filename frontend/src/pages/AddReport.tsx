@@ -96,7 +96,7 @@ function LocationSelector({ initialName, onSelect }: Readonly<LocationSelectorPr
             onClick={() => { setSelected(null); setQuery(''); onSelect(null); }}
             style={{
               background: 'none', border: 'none', cursor: 'pointer',
-              padding: 0, color: '#94a3b8', fontSize: 16, lineHeight: 1
+              padding: 0, color: '#64748b', fontSize: 16, lineHeight: 1
             }}
           >×</button>
         )}
@@ -125,7 +125,7 @@ function LocationSelector({ initialName, onSelect }: Readonly<LocationSelectorPr
               onMouseLeave={e => (e.currentTarget.style.background = 'none')}
             >
               <span style={{ fontSize: 14, fontWeight: 700, color: '#1a2e2a' }}>{poi.name}</span>
-              <span style={{ fontSize: 11, color: '#94a3b8' }}>{poi.category} · {poi.region}</span>
+              <span style={{ fontSize: 11, color: '#64748b' }}>{poi.category} · {poi.region}</span>
             </button>
           ))}
         </div>

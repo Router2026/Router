@@ -166,7 +166,7 @@ function BucketListItem({
           <div style={{ fontWeight: 800, fontSize: 14, color: '#1a2e2a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {poi.name}
           </div>
-          <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
+          <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
             {poi.region}{poi.duration_minutes ? ` · ${formatDuration(poi.duration_minutes)}` : ''}
           </div>
         </div>
@@ -316,7 +316,7 @@ function GpsPanel({
           <div style={{ fontSize: 11, color: geoStatusColor, marginTop: 2 }}>{geoStatusText}</div>
         </div>
         {geoState === 'success' ? (
-          <button onClick={detect} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 11, color: '#94a3b8', fontFamily: 'Heebo, sans-serif', flexShrink: 0, textDecoration: 'underline' }}>זהה מחדש</button>
+          <button onClick={detect} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 11, color: '#64748b', fontFamily: 'Heebo, sans-serif', flexShrink: 0, textDecoration: 'underline' }}>זהה מחדש</button>
         ) : (
           <button onClick={detect} disabled={geoState === 'loading'} style={{ padding: '7px 14px', border: 'none', borderRadius: 10, background: detectBtnBg, color: detectBtnColor, fontSize: 12, fontWeight: 700, cursor: detectBtnCursor, flexShrink: 0, fontFamily: 'Heebo, sans-serif' }}>
             {geoState === 'loading' ? 'מזהה...' : 'זהה מיקום'}
@@ -362,7 +362,7 @@ function CustomPanel({
               <span style={{ fontSize: 14, flexShrink: 0, marginTop: 1 }}><Glyph e="📍" /></span>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 12, fontWeight: 700, color: '#1a2e2a', marginBottom: 2, direction: 'rtl' }}>{cand.display_name.split(',')[0]}</div>
-                <div style={{ fontSize: 10, color: '#94a3b8', direction: 'rtl', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cand.display_name}</div>
+                <div style={{ fontSize: 10, color: '#64748b', direction: 'rtl', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cand.display_name}</div>
               </div>
             </button>
           ))}
@@ -440,7 +440,7 @@ function StrategyCards({
               <div style={{ fontSize: 26, marginBottom: 6 }}>{s.icon}</div>
               <div style={{ fontSize: 13, fontWeight: 800, color: active ? '#0d9e6e' : '#1a2e2a', marginBottom: 3 }}>{s.label}</div>
               <div style={{ fontSize: 11, fontWeight: 700, color: active ? '#0d9e6e' : '#64748b', marginBottom: 6 }}>{s.description}</div>
-              <div style={{ fontSize: 10, color: '#94a3b8', lineHeight: 1.5 }}>{s.detail}</div>
+              <div style={{ fontSize: 10, color: '#64748b', lineHeight: 1.5 }}>{s.detail}</div>
               {active && <div style={{ marginTop: 8, padding: '3px 10px', borderRadius: 16, background: '#0d9e6e', color: '#fff', fontSize: 10, fontWeight: 800, display: 'inline-block' }}>✓ נבחר</div>}
             </button>
           );
@@ -492,7 +492,7 @@ function Step1Content({
 }>) {
   if (count === 0) {
     return (
-      <div style={{ textAlign: 'center', padding: '50px 20px', color: '#94a3b8' }}>
+      <div style={{ textAlign: 'center', padding: '50px 20px', color: '#64748b' }}>
         <div style={{ fontSize: 50, marginBottom: 12 }}>🎒</div>
         <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 8 }}>סל המסלול שלך ריק</div>
         <div style={{ fontSize: 13 }}>לחצו על <strong>+</strong> בכל כרטיס מיקום כדי להוסיף אותו לכאן.</div>
@@ -515,7 +515,7 @@ function Step1Content({
           />
         ))}
       </div>
-      <div style={{ fontSize: 11, color: '#94a3b8', textAlign: 'center', marginBottom: 14 }}>גררו כדי לשנות סדר · לחצו על × כדי להסיר</div>
+      <div style={{ fontSize: 11, color: '#64748b', textAlign: 'center', marginBottom: 14 }}>גררו כדי לשנות סדר · לחצו על × כדי להסיר</div>
       <button onClick={onNext} disabled={count < 2} style={{ width: '100%', padding: '15px', border: 'none', borderRadius: 18, background: count >= 2 ? 'linear-gradient(135deg, #0d9e6e, #0bba7e)' : '#e2e8f0', color: count >= 2 ? '#fff' : '#94a3b8', fontSize: 15, fontWeight: 800, cursor: count >= 2 ? 'pointer' : 'not-allowed', fontFamily: 'Heebo, sans-serif', boxShadow: count >= 2 ? '0 6px 20px rgba(13,158,110,0.22)' : 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 24 }}>
         {count >= 2 ? <>בחרו אסטרטגיית בנייה <span style={{ marginRight: 8 }}>←</span></> : 'הוסף לפחות 2 מיקומים כדי להמשיך'}
       </button>
@@ -640,11 +640,11 @@ export default function TripBucketSheet() {
             <span style={{ fontSize: 20 }}>🎒</span>
             <div>
               <div style={{ fontWeight: 800, fontSize: 16, color: '#1a2e2a' }}>סל המסלול</div>
-              <div style={{ fontSize: 11, color: '#94a3b8' }}>{count === 1 ? 'מיקום 1 נשמר' : `${count} מיקומים נשמרו`}</div>
+              <div style={{ fontSize: 11, color: '#64748b' }}>{count === 1 ? 'מיקום 1 נשמר' : `${count} מיקומים נשמרו`}</div>
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            {step === 1 && count > 0 && <button onClick={clearBucket} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 12, color: '#94a3b8', fontFamily: 'Heebo, sans-serif' }}>נקה הכל</button>}
+            {step === 1 && count > 0 && <button onClick={clearBucket} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 12, color: '#64748b', fontFamily: 'Heebo, sans-serif' }}>נקה הכל</button>}
             <button onClick={step === 2 ? () => setStep(1) : handleClose} style={{ background: '#f1f5f9', border: 'none', borderRadius: 10, width: 34, height: 34, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               {step === 2 ? (
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6" /></svg>

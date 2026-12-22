@@ -290,11 +290,11 @@ function MiniMap({ poi }: { poi: POI }) {
             <>
               <div style={{ textAlign: 'center' }}>
                 <div style={{ fontSize: 16, fontWeight: 800, color: '#0d9e6e' }}>{routeInfo.distanceKm.toFixed(1)} ק"מ</div>
-                <div style={{ fontSize: 10, color: '#94a3b8' }}>מרחק</div>
+                <div style={{ fontSize: 10, color: '#64748b' }}>מרחק</div>
               </div>
               <div style={{ textAlign: 'center' }}>
                 <div style={{ fontSize: 16, fontWeight: 800, color: '#0d9e6e' }}>{routeInfo.durationMin} דק'</div>
-                <div style={{ fontSize: 10, color: '#94a3b8' }}>זמן נסיעה</div>
+                <div style={{ fontSize: 10, color: '#64748b' }}>זמן נסיעה</div>
               </div>
             </>
           )}
@@ -304,7 +304,7 @@ function MiniMap({ poi }: { poi: POI }) {
       <div className="poi-minimap" style={{ height: 220, position: 'relative' }}>
         <MapContainer center={poiCoords} zoom={12} style={{ height: '100%', width: '100%' }} zoomControl={false} scrollWheelZoom={false}>
           <BaseTileLayer />
-          <Marker position={poiCoords} />
+          <Marker position={poiCoords} alt={poi.name} keyboard={false} />
           {userCoords && <RouteLayer userCoords={userCoords} poiCoords={poiCoords} onRouteLoaded={onRouteLoaded} />}
         </MapContainer>
       </div>
@@ -406,8 +406,8 @@ function StarRating({
           </button>
         </div>
       )}
-      {!isLoggedIn && <div style={{ fontSize: 11, color: '#94a3b8' }}>התחברו כדי לדרג את המקום</div>}
-      {isLoggedIn && !userRating && !pending && !hovered && <div style={{ fontSize: 11, color: '#94a3b8' }}>לחצו על כוכב כדי לדרג</div>}
+      {!isLoggedIn && <div style={{ fontSize: 11, color: '#64748b' }}>התחברו כדי לדרג את המקום</div>}
+      {isLoggedIn && !userRating && !pending && !hovered && <div style={{ fontSize: 11, color: '#64748b' }}>לחצו על כוכב כדי לדרג</div>}
     </div>
   );
 }
@@ -433,7 +433,7 @@ function MediaGallery({
   return (
     <div style={{ background: '#fff', borderRadius: 16, boxShadow: '0 4px 20px rgba(0,0,0,0.08)', padding: '16px 18px', marginBottom: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, direction: 'rtl' }}>
-        <span style={{ fontSize: 13, color: '#94a3b8' }}>{media.length} פריטים</span>
+        <span style={{ fontSize: 13, color: '#64748b' }}>{media.length} פריטים</span>
         <div style={{ fontSize: 15, fontWeight: 800, color: '#1a2e2a' }}>גלריית קהילה</div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(100px, 1fr))', gap: 8 }}>
@@ -535,7 +535,7 @@ function NearbyPlaces({ locationId, onPrefetch }: { locationId: number; onPrefet
             <div style={{ padding: '8px 10px', direction: 'rtl' }}>
               <div style={{ fontSize: 12, fontWeight: 800, color: '#1a2e2a', marginBottom: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontFamily: 'Heebo' }}>{place.name}</div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 600 }}>{place.category}</span>
+                <span style={{ fontSize: 10, color: '#64748b', fontWeight: 600 }}>{place.category}</span>
                 <RatingBadges place={place} size={11} />
               </div>
             </div>
@@ -847,7 +847,7 @@ export default function POIDetail() {
             {/* Two ratings, kept apart: Google's and Router users' (the stars a user can set) */}
             <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start', marginBottom: 16, direction: 'rtl' }}>
               <div>
-                <div style={{ fontSize: 11, color: '#94a3b8', fontWeight: 700, marginBottom: 2 }}>דירוג משתמשי Router</div>
+                <div style={{ fontSize: 11, color: '#64748b', fontWeight: 700, marginBottom: 2 }}>דירוג משתמשי Router</div>
                 <StarRating locationId={poiIdNum} initialSummary={ratingSummary} isLoggedIn={isLoggedIn}
                   onChanged={summary => queryClient.setQueryData<POIDetailData>(poiDetailKeys.detail(poiId), old => old ? { ...old, ratingSummary: summary } : old)} />
               </div>
@@ -861,7 +861,7 @@ export default function POIDetail() {
             )}
             {poi.description_source === 'wikipedia' && poi.description_source_url && (
               // CC BY-SA 4.0 requires attribution with a link to the source and the license.
-              <p style={{ fontSize: 12, color: '#94a3b8', textAlign: 'right', marginTop: 0, marginBottom: 24, direction: 'rtl' }}>
+              <p style={{ fontSize: 12, color: '#64748b', textAlign: 'right', marginTop: 0, marginBottom: 24, direction: 'rtl' }}>
                 מתוך{' '}
                 <a href={poi.description_source_url} target="_blank" rel="noopener noreferrer" style={{ color: '#64748b' }}>ויקיפדיה</a>
                 {' · '}
@@ -928,11 +928,11 @@ export default function POIDetail() {
 
           {tab === 'reports' && (
             <div style={{ direction: 'rtl' }}>
-              {reports.length === 0 && <div style={{ textAlign: 'center', padding: '30px 0', color: '#94a3b8' }}>אין דיווחים עדיין לאתר זה</div>}
+              {reports.length === 0 && <div style={{ textAlign: 'center', padding: '30px 0', color: '#64748b' }}>אין דיווחים עדיין לאתר זה</div>}
               {reports.slice(0, 5).map(r => (
                 <div key={r.id} style={{ background: '#fff', borderRadius: 18, padding: '16px', marginBottom: 12, boxShadow: '0 2px 12px rgba(0,0,0,0.04)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                    <span style={{ fontSize: 12, color: '#94a3b8' }}>
+                    <span style={{ fontSize: 12, color: '#64748b' }}>
                       {r.reporter_name}
                       {r.created_date && <> · <time dateTime={r.created_date}>{formatReportAge(r.created_date)}</time></>}
                       {r.created_date && !isRecentReport(r.created_date) && <span style={{ color: '#b45309' }}> · ייתכן שהמצב השתנה</span>}
@@ -955,14 +955,14 @@ export default function POIDetail() {
                   style={{ width: '100%', padding: '16px', border: '2px dashed #fbbf24', borderRadius: 18, background: '#fffbeb', color: '#92400e', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><Lock size={15} aria-hidden="true" />הוסף דיווח — דרוש חשבון</button>{reportLock.PromptComponent}</>
               ) : (
                 <button onClick={() => navigate('/Login')}
-                  style={{ width: '100%', padding: '16px', border: '2px dashed #94a3b8', borderRadius: 18, background: '#f8fafc', color: '#94a3b8', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><LogIn size={15} aria-hidden="true" />התחברו כדי להוסיף דיווח</button>
+                  style={{ width: '100%', padding: '16px', border: '2px dashed #94a3b8', borderRadius: 18, background: '#f8fafc', color: '#64748b', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><LogIn size={15} aria-hidden="true" />התחברו כדי להוסיף דיווח</button>
               )}
             </div>
           )}
 
           {tab === 'reviews' && (
             <div style={{ direction: 'rtl' }}>
-              {reviews.length === 0 && <div style={{ textAlign: 'center', padding: '30px 0', color: '#94a3b8' }}>אין ביקורות עדיין</div>}
+              {reviews.length === 0 && <div style={{ textAlign: 'center', padding: '30px 0', color: '#64748b' }}>אין ביקורות עדיין</div>}
               {reviews.map(r => (
                 <div key={r.id} style={{ background: '#fff', borderRadius: 18, padding: '16px', marginBottom: 12, boxShadow: '0 2px 12px rgba(0,0,0,0.04)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
@@ -985,7 +985,7 @@ export default function POIDetail() {
                   style={{ width: '100%', padding: '16px', border: '2px dashed #fbbf24', borderRadius: 18, background: '#fffbeb', color: '#92400e', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><Lock size={15} aria-hidden="true" />כתבו ביקורת — דרוש חשבון</button>{reviewLock.PromptComponent}</>
               ) : (
                 <button onClick={() => navigate('/Login')}
-                  style={{ width: '100%', padding: '16px', border: '2px dashed #94a3b8', borderRadius: 18, background: '#f8fafc', color: '#94a3b8', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><LogIn size={15} aria-hidden="true" />התחברו כדי לכתוב ביקורת</button>
+                  style={{ width: '100%', padding: '16px', border: '2px dashed #94a3b8', borderRadius: 18, background: '#f8fafc', color: '#64748b', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><LogIn size={15} aria-hidden="true" />התחברו כדי לכתוב ביקורת</button>
               )}
             </div>
           )}

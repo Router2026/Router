@@ -389,7 +389,7 @@ export default function EditMyPlace() {
           />
 
           {photos.length === 0 ? (
-            <div style={{ textAlign: 'center', color: '#94a3b8', padding: '24px 0', fontSize: 14 }}>
+            <div style={{ textAlign: 'center', color: '#64748b', padding: '24px 0', fontSize: 14 }}>
               אין תמונות עדיין
             </div>
           ) : (
@@ -480,7 +480,7 @@ function Spinner({ label }: Readonly<{ label: string }>) {
       <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#0d9e6e" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" style={{ animation: 'spin 1s linear infinite', display: 'block', margin: '0 auto 12px' }}>
         <path d="M21 12a9 9 0 1 1-6.219-8.56" />
       </svg>
-      <div style={{ color: '#94a3b8', fontSize: 16 }}>{label}</div>
+      <div style={{ color: '#64748b', fontSize: 16 }}>{label}</div>
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>
   );
