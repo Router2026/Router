@@ -25,6 +25,8 @@ const PRIVATE: Omit<SeoInfo, 'title'> = { noindex: true };
 
 /** Every page name used in App.tsx (`<Wrap name=...>`). seo.test.ts checks none is missing. */
 export const PAGE_SEO: Record<string, SeoInfo> = {
+  Landing:         { title: 'אתרי טבע וטיולים בישראל', description: 'מפה, דיווחים מהשטח ומסלולי טיול בישראל. חינם, בעברית.' },
+  Pricing:         { title: 'מחירים', description: 'מה עולה ב-Router: כרגע הכול חינם.' },
   Home:            { title: 'טיולים בטבע ישראל', description: DEFAULT_DESCRIPTION },
   Explore:         { title: 'גילוי אתרים', description: 'חיפוש אתרי טבע, מעיינות, תצפיות ומסלולים בכל הארץ, לפי אזור וקטגוריה.' },
   MapView:         { title: 'מפת אתרים', description: 'מפה של אתרי טבע וטיולים בישראל לפי אזורים.' },

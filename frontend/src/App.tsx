@@ -18,7 +18,9 @@ function ScrollToTop() {
 import Layout from './components/Layout';
 import Home  from './pages/Home';
 import Login from './pages/Login';
+import Landing from './pages/Landing';
 
+const Pricing         = lazy(() => import('./pages/Pricing'));
 const Explore         = lazy(() => import('./pages/Explore'));
 const MapView         = lazy(() => import('./pages/MapView'));
 const TripPlanner     = lazy(() => import('./pages/TripPlanner'));
@@ -134,6 +136,16 @@ function RequireAuth({ children, allowGuest = false, reason }: Readonly<{
   return <>{children}</>;
 }
 
+/**
+ * "/" for a first-time visitor (not signed in, not a guest) is the landing page;
+ * guests and members get the home feed.
+ */
+function HomeOrLanding({ home, landing }: Readonly<{ home: React.ReactNode; landing: React.ReactNode }>) {
+  const { user, isGuest, isLoading } = useAuth();
+  if (isLoading) return null;
+  return <>{!user && !isGuest ? landing : home}</>;
+}
+
 /** Inner app rendered inside Router so GuestBanner can use useNavigate */
 function AppRoutes() {
   const { user, isGuest } = useAuth();
@@ -170,6 +182,8 @@ function AppRoutes() {
         <Route path="/terms" element={<Wrap name="TermsOfService"><TermsOfService /></Wrap>} />
         <Route path="/privacy" element={<Wrap name="PrivacyPolicy"><PrivacyPolicy /></Wrap>} />
         <Route path="/disclaimer" element={<Wrap name="LegalDisclaimer"><LegalDisclaimer /></Wrap>} />
+        <Route path="/welcome" element={<Wrap name="Landing"><Landing /></Wrap>} />
+        <Route path="/pricing" element={<Wrap name="Pricing"><Pricing /></Wrap>} />
 
         {/* ── Fully public (no auth needed) ────────────────── */}
         <Route path="/trips" element={<Wrap name="Trips"><PublicTrips /></Wrap>} />
@@ -187,7 +201,7 @@ function AppRoutes() {
         <Route path="/my-places/:id/edit" element={<RequireAuth><Wrap name="EditMyPlace"><EditMyPlace /></Wrap></RequireAuth>} />
 
         {/* ── Guest-accessible (read-only browsing) ─────────── */}
-        <Route path="/" element={<RequireAuth allowGuest><Wrap name="Home"><Home /></Wrap></RequireAuth>} />
+        <Route path="/" element={<HomeOrLanding home={<Wrap name="Home"><Home /></Wrap>} landing={<Wrap name="Landing"><Landing /></Wrap>} />} />
         <Route path="/Home" element={<RequireAuth allowGuest><Wrap name="Home"><Home /></Wrap></RequireAuth>} />
         <Route path="/Explore" element={<RequireAuth allowGuest><Wrap name="Explore"><Explore /></Wrap></RequireAuth>} />
         <Route path="/MapView" element={<RequireAuth allowGuest><Wrap name="MapView"><MapView /></Wrap></RequireAuth>} />

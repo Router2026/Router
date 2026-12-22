@@ -12,6 +12,7 @@ import { useAuth } from '../context/AuthContext';
 import Disclaimer from '../components/Disclaimer';
 import RatingBadges from '../components/RatingBadges';
 import RecapReminder from '../components/RecapReminder';
+import { HERO_IMAGE } from '../utils/constants';
 
 // Visual scale used across this page: cards 14px radius, chips 8px; titles 800, card titles 700.
 const R_CARD = 14;
@@ -297,15 +298,19 @@ export default function Home() {
     <div style={{ background: '#f0f4f3', minHeight: '100vh', direction: 'rtl', width: '100%' }}>
 
       {/* ── Hero ── */}
-      <div style={{ position: 'relative', height: 280, overflow: 'hidden', width: '100%' }}>
+      <div style={{ position: 'relative', height: 280, overflow: 'hidden', width: '100%', background: 'linear-gradient(135deg, #065f46, #0d9e6e)' }}>
         <img
-          src="https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=800"
+          src={HERO_IMAGE.src}
           alt=""
           aria-hidden="true"
           fetchPriority="high"
-          decoding="sync"
-          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center 40%' }}
+          decoding="async"
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center 45%' }}
         />
+        <a href={HERO_IMAGE.creditUrl} target="_blank" rel="noopener noreferrer"
+          style={{ position: 'absolute', bottom: 34, left: 8, zIndex: 3, fontSize: 10, color: 'rgba(255,255,255,0.8)', direction: 'ltr', textDecoration: 'none' }}>
+          {HERO_IMAGE.credit}
+        </a>
         {/* Dark-to-green scrim: lets the photo show through instead of a flat green wash. */}
         <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(6,40,30,0.35) 0%, rgba(6,78,59,0.78) 100%)' }} />
         <div style={{ maxWidth: 600, margin: '0 auto', position: 'relative', zIndex: 2, padding: '50px 24px 0', textAlign: 'right' }}>

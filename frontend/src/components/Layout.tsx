@@ -40,7 +40,7 @@ function isTabActive(tab: string, pathname: string): boolean {
   });
 }
 
-const HIDE_NAV = new Set(['TripDetail', 'POIDetail', 'AddReport', 'AddReview', 'UploadVideo', 'Login', 'Register']);
+const HIDE_NAV = new Set(['TripDetail', 'POIDetail', 'AddReport', 'AddReview', 'UploadVideo', 'Login', 'Register', 'Landing', 'Pricing']);
 
 export default function Layout({ children, currentPageName }: Readonly<{ children: React.ReactNode; currentPageName: string }>) {
   const location = useLocation();

@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { api, type AppStats, type Region } from '../api';
-import { roundToThousands } from '../utils/helper';
 import Glyph from '../components/Glyph';
 import { toast } from 'sonner';
 
@@ -97,9 +96,10 @@ export default function Register() {
     api.users.stats().then(setStats).catch(() => { });
   }, []);
 
-  const totalLocations = roundToThousands(stats?.total_locations) ?? 0;
-  const totalRegions = stats?.total_regions ?? regions.length;
-  const avgRating = stats?.average_rating ?? 4.8;
+  // Real numbers or nothing: the block stays hidden until the counts arrive (no "..." forever).
+  const totalLocations = stats?.total_locations ?? 0;
+  const totalRegions = stats?.total_regions || regions.length;
+  const locationsLabel = totalLocations.toLocaleString('he-IL');
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -178,21 +178,22 @@ export default function Register() {
 
       <div style={{ maxWidth: 420, margin: '0 auto', padding: '0 20px 100px', position: 'relative' }}>
 
-        {/* ── Quick Stats ── */}
-        <div style={{ marginTop: -40, marginBottom: 24, zIndex: 10 }}>
-          <div style={{ background: '#fff', borderRadius: 16, padding: '18px 20px', boxShadow: '0 8px 30px rgba(0,0,0,0.12)', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', textAlign: 'center' }}>
-            {[
-              { value: totalLocations > 0 ? `${totalLocations}+` : '...', label: 'מסלולים', icon: '🗺️' },
-              { value: totalRegions > 0 ? String(totalRegions) : '...', label: 'אזורים', icon: '📍' },
-              { value: avgRating > 0 ? `${avgRating}★` : '...', label: 'דירוג ממוצע', icon: '⭐' },
-            ].map(s => (
-              <div key={s.label}>
-                <div style={{ fontSize: 22, marginBottom: 4 }}><Glyph e={s.icon} /></div>
-                <div style={{ fontSize: 20, fontWeight: 800, color: '#0d9e6e' }}>{s.value}</div>
-                <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>{s.label}</div>
-              </div>
-            ))}
-          </div>
+        {/* ── Quick Stats: real counts only, hidden until loaded ── */}
+        <div style={{ marginTop: -40, marginBottom: 24, zIndex: 10, minHeight: 16 }}>
+          {totalLocations > 0 && (
+            <div style={{ background: '#fff', borderRadius: 16, padding: '18px 20px', boxShadow: '0 8px 30px rgba(0,0,0,0.12)', display: 'grid', gridTemplateColumns: totalRegions > 0 ? 'repeat(2, 1fr)' : '1fr', textAlign: 'center' }}>
+              {[
+                { value: locationsLabel, label: 'אתרים', icon: '🗺️', show: true },
+                { value: String(totalRegions), label: 'אזורים', icon: '📍', show: totalRegions > 0 },
+              ].filter(s => s.show).map(s => (
+                <div key={s.label}>
+                  <div style={{ fontSize: 22, marginBottom: 4 }}><Glyph e={s.icon} /></div>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: '#0d9e6e' }}>{s.value}</div>
+                  <div style={{ fontSize: 12, color: '#475569', fontWeight: 600 }}>{s.label}</div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div style={{ background: '#fff', borderRadius: 16, boxShadow: '0 8px 40px rgba(0,0,0,0.06)', padding: '28px 24px 24px', position: 'relative', zIndex: 10 }}>

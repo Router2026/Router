@@ -454,7 +454,7 @@ export interface UserProfile {
 }
 
 export interface AppStats {
-  total_locations: number; total_regions: number; average_rating: number;
+  total_locations: number; total_regions: number;
 }
 
 /** A place that may already exist, for the add-a-place form (see backend place-link/duplicates). */
