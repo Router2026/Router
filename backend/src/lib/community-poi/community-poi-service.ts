@@ -195,10 +195,12 @@ export async function approveCommunityPoi(
       `INSERT INTO locations
          (name, category, description, latitude, longitude,
           geom, images, main_image, source, source_id, region_id, photo_credit, uploaded_by,
-          difficulty, duration_minutes, has_water, has_shade, accessible)
+          difficulty, duration_minutes, has_water, has_shade, accessible,
+          difficulty_verified, duration_verified)
        VALUES ($1, $2, $3, $4, $5,
          ST_SetSRID(ST_MakePoint($6::float8, $7::float8), 4326)::geography,
-         $8, $9, 'community', $10, $11, $12, $13, $14, $15, $16, $17, $18)
+         $8, $9, 'community', $10, $11, $12, $13, $14, $15, $16, $17, $18,
+         $14::text IS NOT NULL, $15::int IS NOT NULL)
        ON CONFLICT (source, source_id) DO UPDATE
          SET name             = EXCLUDED.name,
              category         = EXCLUDED.category,
@@ -216,6 +218,8 @@ export async function approveCommunityPoi(
              uploaded_by      = EXCLUDED.uploaded_by,
              difficulty       = EXCLUDED.difficulty,
              duration_minutes = EXCLUDED.duration_minutes,
+             difficulty_verified = EXCLUDED.difficulty_verified,
+             duration_verified   = EXCLUDED.duration_verified,
              has_water        = EXCLUDED.has_water,
              has_shade        = EXCLUDED.has_shade,
              accessible       = EXCLUDED.accessible,

@@ -22,6 +22,7 @@ import {
 } from "./hybrid";
 import { detectAttributes, type AttributeKey } from "./attributes";
 import { detectRegions } from "./regions";
+import { CATEGORY_ALIASES, DIFFICULTY_ALIASES, withAliases } from "@/lib/locations/aliases";
 import { GroqQueryTranslator, needsTranslation, type QueryTranslator } from "./translate";
 
 /** User-facing latency budget per external call; on timeout we degrade, never fail. */
@@ -91,7 +92,13 @@ function getDefaultDeps(): SearchDeps {
   return defaultDeps;
 }
 
-export async function searchLocations(input: SearchInput, deps: SearchDeps = getDefaultDeps()): Promise<SearchOutput> {
+export async function searchLocations(rawInput: SearchInput, deps: SearchDeps = getDefaultDeps()): Promise<SearchOutput> {
+  // "היסטוריה" filters the same places as "אתר היסטורי".
+  const input: SearchInput = {
+    ...rawInput,
+    categories: rawInput.categories?.length ? withAliases(rawInput.categories, CATEGORY_ALIASES) : rawInput.categories,
+    difficulties: rawInput.difficulties?.length ? withAliases(rawInput.difficulties, DIFFICULTY_ALIASES) : rawInput.difficulties,
+  };
   const query = normalizeQuery(input.q);
   if (!query) throw new Error("searchLocations: empty query");
   const limit = Math.min(Math.max(input.limit ?? 20, 1), MAX_SEARCH_LIMIT);

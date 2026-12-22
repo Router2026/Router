@@ -42,6 +42,7 @@ const ZERO: Totals = { done: 0, updated: 0, not_found: 0, errors: 0, photos_adde
 
 function describeResult(r: GoogleSyncResult): string {
   if (r.status === 'error') return r.error ?? 'שגיאה';
+  if (r.sharedWith) return `המקום ב-Google כבר משויך ל"${r.sharedWith.name}" (#${r.sharedWith.id}) — לא שויך כאן`;
   if (r.placeIdCleared) return 'המזהה הקודם הצביע על מקום רחוק — נמחק';
   if (r.status === 'not_found') return 'לא נמצא מקום מתאים ב-Google בטווח 3 ק"מ';
   const bits: string[] = [];

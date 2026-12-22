@@ -3,6 +3,7 @@
 // runs long. Columns written here are described in migration 0025.
 
 import { rawDb } from "@/lib/db/raw-client";
+import { normalizeName } from "@/lib/ai-route/text";
 import {
   distanceMeters,
   getPhotoUrls,
@@ -43,6 +44,8 @@ export interface RefreshResult {
   /** True when the stored place id pointed at a far-away place and nothing better was found:
    *  the id and its Google data were cleared so a wrong rating is not shown. */
   placeIdCleared?: boolean;
+  /** Google's place is already on this other location: one Google place, one location. */
+  sharedWith?: { id: number; name: string };
   error?: string;
 }
 
@@ -111,6 +114,16 @@ async function resolveDetails(
   return details && isNearby(details, lat, lng) ? { details, placeIdChanged: true } : null;
 }
 
+/** Another location (different name) that already holds this Google place id, if any. */
+async function otherOwner(placeId: string, row: RefreshRow): Promise<{ id: number; name: string } | null> {
+  const { rows } = await rawDb.query<{ id: number; name: string }>(
+    `SELECT id, name FROM locations WHERE google_place_id = $1 AND id <> $2 ORDER BY id`,
+    [placeId, row.id],
+  );
+  const mine = normalizeName(row.name);
+  return rows.find((r) => r.id !== row.id && normalizeName(String(r.name ?? "")) !== mine) ?? null;
+}
+
 /** Clear a wrong place id and everything we took from it (photos stay: they may be ours). */
 async function clearGooglePlace(id: number): Promise<void> {
   await rawDb.query(
@@ -139,6 +152,16 @@ export async function refreshLocation(row: RefreshRow, parts: readonly RefreshPa
       return { ...base, status: "not_found", placeIdCleared: true };
     }
     const { details, placeIdChanged } = resolved;
+
+    // One Google place belongs to one location. Within 3 km Google's nearest hit for a small
+    // viewpoint is often the whole area ("מכתש רמון"), which gave 17 viewpoints one rating.
+    // Only a row with the same name (a duplicate record, merged separately) may share it.
+    const owner = await otherOwner(details.placeId, row);
+    if (owner) {
+      if (row.google_place_id) await clearGooglePlace(row.id);
+      else await rawDb.query(`UPDATE locations SET google_synced_at = NOW() WHERE id = $1`, [row.id]);
+      return { ...base, status: "not_found", placeIdCleared: !!row.google_place_id, sharedWith: owner };
+    }
 
     const sets = ["google_place_id = $2", "google_maps_uri = $3", "google_synced_at = NOW()", "updated_at = NOW()"];
     const params: unknown[] = [row.id, details.placeId, details.mapsUri];

@@ -105,6 +105,10 @@ export const locations = pgTable("locations", {
   // No default since migration 0030: NULL = not rated, never a made-up "בינוני"
   difficulty:      varchar("difficulty", { length: 50 }),
   durationMinutes: integer("duration_minutes"),
+  // Migration 0033: true only when a person (admin edit, community submission) set the value;
+  // import defaults stay false and the app does not show them.
+  difficultyVerified: boolean("difficulty_verified").notNull().default(false),
+  durationVerified:   boolean("duration_verified").notNull().default(false),
   hasWater:        boolean("has_water").default(false),
   hasShade:        boolean("has_shade").default(false),
   accessible:      boolean("accessible").default(false),

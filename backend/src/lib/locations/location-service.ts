@@ -4,6 +4,7 @@
 // getLocationById() still fetches all columns — used only by POIDetail.
 
 import { rawDb } from "@/lib/db/raw-client";
+import { CATEGORY_ALIASES, DIFFICULTY_ALIASES, withAliases } from "./aliases";
 import { cacheDeletePrefix, cacheGet, cacheSet } from "@/lib/cache/mem-cache";
 
 /**
@@ -36,6 +37,9 @@ export interface Location {
   /** null = nobody rated it (no default since migration 0030). */
   difficulty?: string | null;
   duration_minutes?: number;
+  /** Migration 0033: a person set the value. Unverified ones are import guesses — don't show them. */
+  difficulty_verified?: boolean;
+  duration_verified?: boolean;
   has_water?: boolean;
   /** Water is unreliable (dry most of the year) — see migration 0012. */
   water_seasonal?: boolean;
@@ -155,6 +159,8 @@ function rowToLocation(row: Record<string, unknown>): Location {
     source_id: row.source_id as string | undefined,
     difficulty: (row.difficulty as string) || null,
     duration_minutes: row.duration_minutes as number | undefined,
+    difficulty_verified: row.difficulty_verified === true,
+    duration_verified: row.duration_verified === true,
     has_water: row.has_water as boolean | undefined,
     water_seasonal: (row.water_seasonal as boolean | undefined) ?? undefined,
     has_shade: row.has_shade as boolean | undefined,
@@ -194,6 +200,8 @@ export function rowToLocationSlim(row: Record<string, unknown>): Location {
     source: "manual",                  // not needed in list view
     difficulty: (row.difficulty as string) || null,
     duration_minutes: row.duration_minutes as number | undefined,
+    difficulty_verified: row.difficulty_verified === true,
+    duration_verified: row.duration_verified === true,
     has_water: row.has_water as boolean | undefined,
     water_seasonal: (row.water_seasonal as boolean | undefined) ?? undefined,
     has_shade: row.has_shade as boolean | undefined,
@@ -235,7 +243,7 @@ export const LIST_COLUMNS = `
   l.id, l.name, l.category,
   l.latitude, l.longitude,
   ${CARD_IMAGE_SQL} AS main_image,
-  l.difficulty, l.duration_minutes,
+  l.difficulty, l.duration_minutes, l.difficulty_verified, l.duration_verified,
   l.has_water, l.water_seasonal, l.has_shade, l.accessible, l.is_featured,
   l.average_rating,
   l.google_rating, l.google_rating_count, l.google_maps_uri,
@@ -265,14 +273,14 @@ function buildLocationConditions(query: Omit<LocationQuery, "limit" | "offset">)
 
   // Category filter using ANY()
   if (query.category) {
-    const cats = query.category.split(',');
+    const cats = withAliases(query.category.split(','), CATEGORY_ALIASES);
     params.push(cats);
     conditions.push(`l.category = ANY($${params.length})`);
   }
 
   // Difficulty filter using ANY()
   if (query.difficulty) {
-    const diffs = query.difficulty.split(',');
+    const diffs = withAliases(query.difficulty.split(','), DIFFICULTY_ALIASES);
     params.push(diffs);
     conditions.push(`l.difficulty = ANY($${params.length})`);
   }
@@ -436,9 +444,12 @@ export async function getLocationMeta(): Promise<LocationMeta> {
     FROM locations
   `);
 
+  // One entry per category: "היסטוריה" and "אתר היסטורי" are the same filter.
+  const unique = (vals: string[] | null, aliases: Readonly<Record<string, string>>) =>
+    [...new Set((vals ?? []).map((v) => aliases[v] ?? v))].sort((a, b) => a.localeCompare(b, "he"));
   const meta: LocationMeta = {
-    categories: (rows[0].categories as string[]) || [],
-    difficulties: (rows[0].difficulties as string[]) || [],
+    categories: unique(rows[0].categories as string[] | null, CATEGORY_ALIASES),
+    difficulties: unique(rows[0].difficulties as string[] | null, DIFFICULTY_ALIASES),
     total_count: rows[0].total_count as number,
   };
 
@@ -720,7 +731,8 @@ export async function upsertLocation(
 /** Set one difficulty (or null = not rated) on many places. Returns how many rows changed. */
 export async function setDifficultyBulk(ids: readonly number[], difficulty: string | null): Promise<number> {
   const { rows } = await rawDb.query(
-    `UPDATE locations SET difficulty = $2, updated_at = NOW() WHERE id = ANY($1::int[]) RETURNING id`,
+    `UPDATE locations SET difficulty = $2, difficulty_verified = ($2::text IS NOT NULL), updated_at = NOW()
+      WHERE id = ANY($1::int[]) RETURNING id`,
     [ids, difficulty],
   );
   forgetCachedLocations();
@@ -747,6 +759,10 @@ export async function updateLocation(id: number, input: UpdateLocationInput): Pr
   }
 
   if (!fields.length) throw Object.assign(new Error("No fields to update"), { code: "VALIDATION_ERROR" });
+
+  // A person set these: show them from now on (migration 0033).
+  if (input.difficulty !== undefined) fields.push(`difficulty_verified = ${input.difficulty === null ? "FALSE" : "TRUE"}`);
+  if (input.duration_minutes !== undefined) fields.push(`duration_verified = TRUE`);
 
   // A person rewrote the description: it no longer comes from Wikipedia / the facts template.
   if (input.description !== undefined) fields.push(`description_source = NULL`, `description_source_url = NULL`);

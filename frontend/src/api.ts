@@ -226,6 +226,8 @@ export interface GoogleSyncResult {
   id: number; name: string; status: 'updated' | 'not_found' | 'error';
   rating?: number | null; ratingCount?: number | null; photosAdded?: number;
   placeIdChanged?: boolean; placeIdCleared?: boolean; error?: string;
+  /** Google's place is already on this other location, so it was not used here. */
+  sharedWith?: { id: number; name: string };
 }
 export interface GoogleSyncBatch {
   results: GoogleSyncResult[];
