@@ -17,6 +17,9 @@ vi.mock('../api', () => ({
     },
   },
   setAuthToken: vi.fn(),
+  onTokenRefreshed: vi.fn(() => () => {}),
+  onSessionExpired: vi.fn(() => () => {}),
+  tokenSecondsLeft: vi.fn(() => null),
 }))
 
 import { api, ApiError } from '../api'
@@ -77,9 +80,9 @@ describe('AuthContext', () => {
     expect(screen.getByTestId('user').textContent).toBe('testuser')
   })
 
-  it('clears token when session restore fails', async () => {
+  it('clears token when the server rejects the saved session (401)', async () => {
     localStorage.setItem('router_auth_token', 'bad-token')
-    mockApi.auth.me.mockRejectedValue(new Error('invalid token'))
+    mockApi.auth.me.mockRejectedValue(new ApiError('invalid token', 'AUTH_ERROR', 401))
     render(<AuthProvider><TestConsumer /></AuthProvider>)
     await waitFor(() => {
       expect(screen.getByTestId('isLoading').textContent).toBe('false')
@@ -240,10 +243,27 @@ describe('AuthContext', () => {
     expect(qc.getQueryData(['users', 'me'])).toBeUndefined()
   })
 
+  it('a slow network with no saved profile keeps the token and offers a retry', async () => {
+    localStorage.setItem('router_auth_token', 'good-token')
+    mockApi.auth.me.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const Probe = () => {
+      const { restoreFailed, isLoggedIn, retryRestore } = useAuth()
+      return <><span data-testid="failed">{String(restoreFailed)}</span><span data-testid="in">{String(isLoggedIn)}</span><button onClick={retryRestore}>retry</button></>
+    }
+    render(<AuthProvider><Probe /></AuthProvider>)
+    await waitFor(() => expect(screen.getByTestId('failed').textContent).toBe('true'))
+    expect(screen.getByTestId('in').textContent).toBe('false')
+    expect(localStorage.getItem('router_auth_token')).toBe('good-token')
+    mockApi.auth.me.mockResolvedValueOnce(mockUser)
+    act(() => screen.getByText('retry').click())
+    await waitFor(() => expect(screen.getByTestId('in').textContent).toBe('true'))
+    expect(screen.getByTestId('failed').textContent).toBe('false')
+  })
+
   it('token restore failure falls back to guest when GUEST_KEY is set', async () => {
     localStorage.setItem('router_auth_token', 'bad-token')
     localStorage.setItem('router_guest_mode', 'true')
-    mockApi.auth.me.mockRejectedValue(new Error('invalid token'))
+    mockApi.auth.me.mockRejectedValue(new ApiError('invalid token', 'AUTH_ERROR', 401))
     render(<AuthProvider><TestConsumer /></AuthProvider>)
     await waitFor(() => expect(screen.getByTestId('isLoading').textContent).toBe('false'))
     expect(screen.getByTestId('isGuest').textContent).toBe('true')

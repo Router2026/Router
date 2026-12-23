@@ -99,6 +99,7 @@ import { setAuthToken } from './api';
 import { syncAccountUiState } from './utils/uiState';
 import './index.css';
 import Spinner from './components/Spinner';
+import { AppErrorBoundary, BootScreen } from './components/AppStatus';
 
 function TokenSync() {
   const { token } = useAuth();
@@ -120,16 +121,13 @@ function RequireAuth({ children, allowGuest = false, reason }: Readonly<{
   /** Shown on the sign-in screen instead of the generic "this page needs sign-in". */
   reason?: string;
 }>) {
-  const { user, isLoading, isGuest } = useAuth();
+  const { user, isLoading, isGuest, restoreFailed, retryRestore } = useAuth();
   const location = useLocation();
 
-  if (isLoading) {
-    return (
-      <output aria-label="טוען" style={{ padding: 40, textAlign: 'center', color: '#64748b', fontFamily: 'Heebo, sans-serif', display: 'block' }}>
-        טוען...
-      </output>
-    );
-  }
+  // A visible spinner while the saved session is checked (it used to be gray "טוען..." text,
+  // easy to miss as a blank page), and a retry when the check failed on a slow network.
+  if (isLoading) return <BootScreen />;
+  if (restoreFailed) return <BootScreen failed onRetry={retryRestore} />;
 
   // Not authenticated at all → send to login
   if (!user && !isGuest) return <Navigate to="/Login" state={{ from: location, reason }} replace />;
@@ -145,14 +143,17 @@ function RequireAuth({ children, allowGuest = false, reason }: Readonly<{
  * guests and members get the home feed.
  */
 function HomeOrLanding({ home, landing }: Readonly<{ home: React.ReactNode; landing: React.ReactNode }>) {
-  const { user, isGuest, isLoading } = useAuth();
-  if (isLoading) return null;
+  const { user, isGuest, isLoading, restoreFailed, retryRestore } = useAuth();
+  // It rendered nothing here while the session was checked: a blank page for seconds on "/".
+  if (isLoading) return <BootScreen />;
+  if (restoreFailed) return <BootScreen failed onRetry={retryRestore} />;
   return <>{!user && !isGuest ? landing : home}</>;
 }
 
 /** Inner app rendered inside Router so GuestBanner can use useNavigate */
 function AppRoutes() {
   const { user, isGuest, isLoading } = useAuth();
+  const location = useLocation();
   const accountId = user && !isGuest ? String(user.id) : null;
   // Which one-time screens this account already saw (tour, install prompt); guests: device only.
   const [uiStateFor, setUiStateFor] = useState<string | null>(null);
@@ -174,6 +175,7 @@ function AppRoutes() {
       <InstallPrompt ready={uiReady} blocked={showTour} />
       {(!!user || isGuest) && showTour && <OnboardingTour onComplete={markDone} />}
 
+      <AppErrorBoundary resetKey={location.pathname}>
       <Suspense fallback={<PageLoader />}>
       <Routes>
         {/* ── Auth & callback ───────────────────────────────── */}
@@ -243,6 +245,7 @@ function AppRoutes() {
         <Route path="*" element={<Wrap name="NotFound"><NotFound /></Wrap>} />
       </Routes>
       </Suspense>
+      </AppErrorBoundary>
     </>
   );
 }

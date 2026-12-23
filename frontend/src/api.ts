@@ -31,6 +31,39 @@ const MAX_RETRIES = 3;
 
 let _refreshing: Promise<string | null> | null = null;
 
+// ── Session events ─────────────────────────────────────────────
+// AuthContext listens, so the UI and the server never disagree on who is signed in:
+//   token refreshed → the context stores the new token (it used to keep the expired one)
+//   session expired → a signed-in request got 401 and the refresh failed: the context signs out
+type Listener<T> = (v: T) => void;
+const tokenListeners = new Set<Listener<string>>();
+const expiredListeners = new Set<Listener<void>>();
+export function onTokenRefreshed(cb: Listener<string>) { tokenListeners.add(cb); return () => { tokenListeners.delete(cb); }; }
+export function onSessionExpired(cb: Listener<void>) { expiredListeners.add(cb); return () => { expiredListeners.delete(cb); }; }
+
+/** Seconds until the JWT's exp claim; null when it can't be read (legacy or malformed token). */
+export function tokenSecondsLeft(token: string, now = Date.now()): number | null {
+  try {
+    const part = token.split('.')[1];
+    if (!part) return null;
+    const json = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/'))) as { exp?: number };
+    return typeof json.exp === 'number' ? json.exp - now / 1000 : null;
+  } catch { return null; }
+}
+
+/**
+ * The access token lives an hour. Public routes with optional sign-in (place page, ratings,
+ * favorites state) answer an expired token as a guest with 200, not 401, so waiting for a 401
+ * left the app showing "signed in" while the server saw a guest (after an hour in the background
+ * on Android). Refresh shortly before it expires instead.
+ */
+async function freshToken(token: string | null): Promise<string | null> {
+  if (!token || !localStorage.getItem(REFRESH_KEY)) return token;
+  const left = tokenSecondsLeft(token);
+  if (left === null || left > 60) return token;
+  return (await attemptTokenRefresh()) ?? token;
+}
+
 async function attemptTokenRefresh(): Promise<string | null> {
   if (_refreshing) return _refreshing;
   _refreshing = (async () => {
@@ -48,6 +81,7 @@ async function attemptTokenRefresh(): Promise<string | null> {
       localStorage.setItem(TOKEN_KEY, newToken); // NOSONAR S5808
       localStorage.setItem(REFRESH_KEY, newRefresh); // NOSONAR S5808
       _token = newToken;
+      tokenListeners.forEach(cb => cb(newToken));
       return newToken;
     } catch { return null; }
     finally { _refreshing = null; }
@@ -85,9 +119,18 @@ type AttemptResult<T> =
   | { ok: true; data: T }
   | { ok: false; err: unknown; status?: number };
 
-async function singleAttempt<T>(url: string, init: RequestInit): Promise<AttemptResult<T>> {
+/** A GET that hangs gives up after this long, so a stuck request ends in an error state, not a blank page. */
+export const GET_TIMEOUT_MS = 10_000;
+
+export class TimeoutError extends Error {
+  constructor() { super('The request took too long'); this.name = 'TimeoutError'; }
+}
+
+async function singleAttempt<T>(url: string, init: RequestInit, timeoutMs?: number): Promise<AttemptResult<T>> {
+  const ctrl = timeoutMs ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
   try {
-    const res = await fetch(url, init);
+    const res = await fetch(url, ctrl ? { ...init, signal: ctrl.signal } : init);
     if (!res.ok) {
       let message = `HTTP ${res.status}`;
       let code: string | undefined;
@@ -98,36 +141,50 @@ async function singleAttempt<T>(url: string, init: RequestInit): Promise<Attempt
     }
     return { ok: true, data: await res.json() };
   } catch (err) {
+    if (ctrl?.signal.aborted) return { ok: false, err: new TimeoutError() };
     return { ok: false, err };
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
-// Performs a single attempt, transparently refreshing the token on a first 401.
-async function fetchWithRefresh<T>(url: string, headers: Record<string, string>, options?: RequestInit): Promise<AttemptResult<T>> {
-  const result = await singleAttempt<T>(url, { headers, ...options });
-  if (result.ok || result.status !== 401) return result;
+// Requests whose 401 means "wrong credentials", not "session over".
+const NOT_A_SESSION_401 = /^\/auth\/(login|register|refresh|google|reset-password|forgot-password|verify-email)/;
+
+// Performs a single attempt, transparently refreshing the token on a first 401. A signed-in
+// request that still gets 401 after that means the session is over: listeners sign out.
+async function fetchWithRefresh<T>(path: string, headers: Record<string, string>, options?: RequestInit, timeoutMs?: number): Promise<AttemptResult<T>> {
+  const url = `${BASE_URL}${path}`;
+  const result = await singleAttempt<T>(url, { headers, ...options }, timeoutMs);
+  if (result.ok || result.status !== 401 || !headers['Authorization'] || NOT_A_SESSION_401.test(path)) return result;
   const newToken = await attemptTokenRefresh();
-  if (!newToken) return result;
+  if (!newToken) { expiredListeners.forEach(cb => cb()); return result; }
   headers['Authorization'] = `Bearer ${newToken}`;
-  return singleAttempt<T>(url, { headers, ...options });
+  const retried = await singleAttempt<T>(url, { headers, ...options }, timeoutMs);
+  if (!retried.ok && retried.status === 401) expiredListeners.forEach(cb => cb());
+  return retried;
 }
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const token = _token ?? localStorage.getItem(TOKEN_KEY);
+  const token = NOT_A_SESSION_401.test(path) ? (_token ?? localStorage.getItem(TOKEN_KEY)) : await freshToken(_token ?? localStorage.getItem(TOKEN_KEY));
   // Extra headers (e.g. a plan guest token) are merged in, not swapped for the auth ones.
   const { headers: extraHeaders, ...options } = init ?? {};
   const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(extraHeaders as Record<string, string> | undefined) };
   if (token) headers['Authorization'] = `Bearer ${token}`;
   const method = options?.method ?? 'GET';
+  // Only reads get a timeout: a write (or an AI plan) may rightly take longer.
+  const timeoutMs = method.toUpperCase() === 'GET' ? GET_TIMEOUT_MS : undefined;
   let lastErr: unknown;
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     if (attempt > 0) await retryDelay(attempt - 1);
 
-    const result = await fetchWithRefresh<T>(`${BASE_URL}${path}`, headers, options);
+    const result = await fetchWithRefresh<T>(path, headers, options, timeoutMs);
     if (result.ok) return result.data;
 
     lastErr = result.err;
+    // A timed-out read is not retried here: the page shows its error state with "נסה שוב".
+    if (result.err instanceof TimeoutError) throw result.err;
     if (!shouldRetry(method, attempt, result.err, result.status)) throw result.err;
     if (isNetworkError(result.err) && attempt === 0) {
       toast.error('בעיית חיבור לאינטרנט, מנסה שנית...', { id: 'network-retry', duration: 8000 });
@@ -144,7 +201,7 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
 
 // For multipart/form-data uploads — no Content-Type header so browser sets boundary automatically
 async function apiFetchForm<T>(path: string, formData: FormData): Promise<T> {
-  const token = _token ?? localStorage.getItem(TOKEN_KEY);
+  const token = await freshToken(_token ?? localStorage.getItem(TOKEN_KEY));
   const headers: Record<string, string> = {};
   if (token) headers['Authorization'] = `Bearer ${token}`;
   let res: Response;
@@ -900,7 +957,8 @@ export const api = {
         const res = await apiFetch<{ data: any }>('/auth/me');
         return mapUser(res.data);
       } finally {
-        _token = savedToken;
+        // A refresh during the call replaced the token: keep the new one, not the expired one.
+        if (_token === token) _token = savedToken;
       }
     },
   },
