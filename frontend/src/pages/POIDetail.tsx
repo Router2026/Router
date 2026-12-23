@@ -29,7 +29,7 @@ import {
 } from '../api';
 import { useAuth } from '../context/AuthContext';
 import {
-  Lock, LogIn, Map as MapIcon, MapPin, Mountain, Play, TriangleAlert,
+  ArrowRight, Lock, LogIn, Map as MapIcon, MapPin, Mountain, Play, TriangleAlert,
   UserRound,
 } from 'lucide-react';
 import IconText from '../components/IconText';
@@ -381,7 +381,8 @@ function StarRating({
           ))}
         </div>
         {!SHOW_ROUTER_RATING ? (
-          userRating > 0 ? null : <span style={{ fontSize: 12, color: '#64748b' }}>{isLoggedIn ? 'ביקרתם? דרגו את המקום' : 'התחברו כדי לדרג'}</span>
+          // Guests get the "התחברו כדי לדרג את המקום" line under the stars, so nothing here.
+          userRating > 0 || !isLoggedIn ? null : <span style={{ fontSize: 12, color: '#64748b' }}>ביקרתם? דרגו את המקום</span>
         ) : ratingCount > 0 ? (
           <>
             <span style={{ fontWeight: 800, color: '#1a2e2a', fontSize: 18 }}>{displayRating.toFixed(1)}</span>
@@ -805,6 +806,12 @@ export default function POIDetail() {
           <HeroImage poi={poi} media={media} />
           <div className="poi-column" style={{ maxWidth: 600, margin: '0 auto', height: '100%', position: 'relative' }}>
             <div style={{ position: 'absolute', top: 0, left: 0, right: 0, padding: 'calc(var(--safe-top) + 12px) 16px 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 12 }}>
+              {/* Back first: in RTL that is the right (start) side. It used to sit on the left as a
+                  chevron, next to the photo counter, and read as a third photo arrow. */}
+              <button type="button" onClick={() => navigate(-1)} aria-label="חזרה"
+                style={{ background: 'rgba(255,255,255,0.88)', border: 'none', borderRadius: 14, width: 42, height: 42, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <ArrowRight size={20} color="#1a2e2a" strokeWidth={2.5} aria-hidden="true" />
+              </button>
               <div style={{ display: 'flex', gap: 10 }}>
                 <button onClick={() => { void shareLink({ title: poi.name, url: `${globalThis.location.origin}/POIDetail?id=${poi.id}` }); }}
                   aria-label="שיתוף"
@@ -825,10 +832,6 @@ export default function POIDetail() {
                   </button>
                 )}
               </div>
-              <button type="button" onClick={() => navigate(-1)} aria-label="חזרה"
-                style={{ background: 'rgba(255,255,255,0.88)', border: 'none', borderRadius: 14, width: 42, height: 42, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1a2e2a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6" /></svg>
-              </button>
             </div>
             <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, padding: '20px 20px 32px', direction: 'rtl', zIndex: 10 }}>
               {poi.difficulty && <span style={{ display: 'inline-block', background: diffColor, color: '#fff', borderRadius: 8, padding: '4px 12px', fontSize: 12, fontWeight: 800, marginBottom: 12 }}>{poi.difficulty}</span>}
