@@ -219,7 +219,9 @@ interface ViewTarget {
 // Israel from Metula to Eilat. The map opens on this box and can't zoom out past it, so on a wide
 // screen it doesn't spread to Egypt, Jordan and Iraq (at a fixed zoom 7 a 1900px map reached Baghdad).
 const ISRAEL_BOUNDS = L.latLngBounds([29.45, 34.25], [33.35, 35.9]);
-const ISRAEL_PADDING = L.point(12, 12);
+// The header (top) and the region strip (bottom) sit on top of the map, so the fit keeps clear of them.
+const FIT_PAD = { paddingTopLeft: L.point(16, 88), paddingBottomRight: L.point(16, 80) };
+const ISRAEL_PADDING = L.point(32, 168);
 
 /** Sets the lowest zoom to the one that shows all of Israel, and fits it when asked. */
 function FitIsrael({ fitOnMount }: Readonly<{ fitOnMount: boolean }>) {
@@ -227,7 +229,7 @@ function FitIsrael({ fitOnMount }: Readonly<{ fitOnMount: boolean }>) {
   useEffect(() => {
     const limit = () => map.setMinZoom(map.getBoundsZoom(ISRAEL_BOUNDS, false, ISRAEL_PADDING));
     limit();
-    if (fitOnMount) map.fitBounds(ISRAEL_BOUNDS, { padding: [12, 12], animate: false });
+    if (fitOnMount) map.fitBounds(ISRAEL_BOUNDS, { ...FIT_PAD, animate: false });
     map.on('resize', limit);
     return () => { map.off('resize', limit); };
   }, [map, fitOnMount]);
@@ -242,7 +244,7 @@ function PanController({ target }: { target: ViewTarget | null }) {
     if (target.id === prev.current) return;
     prev.current = target.id;
     if (target.center) map.flyTo(target.center, target.zoom, { duration: 1.2 });
-    else map.flyToBounds(ISRAEL_BOUNDS, { padding: [12, 12], duration: 1.2 });
+    else map.flyToBounds(ISRAEL_BOUNDS, { ...FIT_PAD, duration: 1.2 });
     const t = setTimeout(() => map.invalidateSize(), 500);
     return () => clearTimeout(t);
   }, [target, map]);
