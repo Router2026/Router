@@ -128,7 +128,7 @@ export default function GuestUpgradePrompt({ feature, onClose }: Readonly<Props>
         {onClose && (
           <button
             onClick={onClose}
-            style={{ width: '100%', padding: '9px', border: 'none', borderRadius: 14, background: 'transparent', color: '#94a3b8', fontSize: 13, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}
+            style={{ width: '100%', padding: '9px', border: 'none', borderRadius: 14, background: 'transparent', color: '#64748b', fontSize: 13, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}
           >
             המשך כאורח
           </button>

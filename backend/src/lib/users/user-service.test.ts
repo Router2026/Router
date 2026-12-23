@@ -61,20 +61,19 @@ describe('getLeaderboard', () => {
 describe('getStats', () => {
   it('returns aggregate stats', async () => {
     mockDb.query.mockResolvedValue({
-      rows: [{ total_locations: 200, total_regions: 8, average_rating: '4.7' }],
+      rows: [{ total_locations: 200, total_regions: 8 }],
     })
     const result = await getStats()
-    expect(result.total_locations).toBe(200)
-    expect(result.total_regions).toBe(8)
-    expect(result.average_rating).toBe(4.7)
+    expect(result).toEqual({ total_locations: 200, total_regions: 8 })
   })
 
-  it('returns defaults when DB returns null values', async () => {
+  it('returns zeros, never a made-up rating, when the DB is empty', async () => {
     mockDb.query.mockResolvedValue({
-      rows: [{ total_locations: 0, total_regions: 0, average_rating: null }],
+      rows: [{ total_locations: null, total_regions: null }],
     })
     const result = await getStats()
-    expect(result.average_rating).toBe(4.8) // default fallback
+    expect(result).toEqual({ total_locations: 0, total_regions: 0 })
+    expect(result).not.toHaveProperty('average_rating')
   })
 })
 

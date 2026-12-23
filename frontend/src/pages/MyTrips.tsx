@@ -243,7 +243,7 @@ export default function MyTrips() {
     if (sharingId === id) return;
     // Open the share sheet first, inside the tap (see utils/share.ts); the server share runs alongside.
     const trip = trips.find(t => String(t.id) === id);
-    const title = trip?.name || 'מסלול בראוטר';
+    const title = trip?.name || 'מסלול ב־Router';
     // The list carries each trip's link key; without it (older cache) the link waits for the server.
     if (trip?.share_key) void shareLink({ title, url: tripShareUrl(id, trip.share_key) });
     setSharingId(id);

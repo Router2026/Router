@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, type PlanKind, type PlanSummary } from '../api';
 import { C, KINDS, btn, card, formatDay, input, kindMeta, label, primaryBtn, showError, stageLabel } from '../components/plans/ui';
 import Glyph from '../components/Glyph';
+import PageSkeleton from '../components/PageSkeleton';
 
 export default function Plans() {
   const navigate = useNavigate();
@@ -42,7 +43,7 @@ export default function Plans() {
         {creating && <CreatePlan onCancel={() => openCreate(false)} onCreated={id => navigate(`/plans/${id}`)} />}
 
         {failed && <div role="alert" style={{ ...card, textAlign: 'center', color: C.muted }}>לא הצלחנו לטעון את התוכניות. נסו לרענן.</div>}
-        {!plans && !failed && <div style={{ ...card, textAlign: 'center', color: C.faint }}>טוען...</div>}
+        {!plans && !failed && <PageSkeleton header={false} cards={2} />}
 
         {plans && plans.length === 0 && !creating && (
           <div style={{ ...card, textAlign: 'center', padding: '32px 20px' }}>
@@ -114,7 +115,7 @@ function CreatePlan({ onCancel, onCreated }: Readonly<{ onCancel: () => void; on
       </div>
       <label htmlFor="new-title" style={{ ...label, marginTop: 14 }}>שם התוכנית</label>
       <input id="new-title" value={title} onChange={e => setTitle(e.target.value)} maxLength={80} autoFocus
-        placeholder={kind === 'birthday' ? 'יום הולדת 30 לנועה' : kind === 'camping' ? 'קמפינג בכנרת' : 'טיול חנוכה עם החבר׳ה'}
+        placeholder={kind === 'birthday' ? 'יום הולדת 30 לנועה' : kind === 'camping' ? 'קמפינג בכנרת' : 'טיול סוף שבוע עם החבר׳ה'}
         onKeyDown={e => { if (e.key === 'Enter') void create(); }} style={input} />
       <label htmlFor="new-desc" style={{ ...label, marginTop: 12 }}>כמה מילים (לא חובה)</label>
       <input id="new-desc" value={description} onChange={e => setDescription(e.target.value)} maxLength={500}

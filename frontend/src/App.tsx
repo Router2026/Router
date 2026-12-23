@@ -18,7 +18,13 @@ function ScrollToTop() {
 import Layout from './components/Layout';
 import Home  from './pages/Home';
 import Login from './pages/Login';
+import Landing from './pages/Landing';
 
+const Pricing         = lazy(() => import('./pages/Pricing'));
+const About           = lazy(() => import('./pages/About'));
+const AccessibilityStatement = lazy(() => import('./pages/AccessibilityStatement'));
+const DeleteAccount   = lazy(() => import('./pages/DeleteAccount'));
+const ConfirmEmailChange = lazy(() => import('./pages/ConfirmEmailChange'));
 const Explore         = lazy(() => import('./pages/Explore'));
 const MapView         = lazy(() => import('./pages/MapView'));
 const TripPlanner     = lazy(() => import('./pages/TripPlanner'));
@@ -119,7 +125,7 @@ function RequireAuth({ children, allowGuest = false, reason }: Readonly<{
 
   if (isLoading) {
     return (
-      <output aria-label="טוען" style={{ padding: 40, textAlign: 'center', color: '#94a3b8', fontFamily: 'Heebo, sans-serif', display: 'block' }}>
+      <output aria-label="טוען" style={{ padding: 40, textAlign: 'center', color: '#64748b', fontFamily: 'Heebo, sans-serif', display: 'block' }}>
         טוען...
       </output>
     );
@@ -134,9 +140,19 @@ function RequireAuth({ children, allowGuest = false, reason }: Readonly<{
   return <>{children}</>;
 }
 
+/**
+ * "/" for a first-time visitor (not signed in, not a guest) is the landing page;
+ * guests and members get the home feed.
+ */
+function HomeOrLanding({ home, landing }: Readonly<{ home: React.ReactNode; landing: React.ReactNode }>) {
+  const { user, isGuest, isLoading } = useAuth();
+  if (isLoading) return null;
+  return <>{!user && !isGuest ? landing : home}</>;
+}
+
 /** Inner app rendered inside Router so GuestBanner can use useNavigate */
 function AppRoutes() {
-  const { user, isGuest } = useAuth();
+  const { user, isGuest, isLoading } = useAuth();
   const accountId = user && !isGuest ? String(user.id) : null;
   // Which one-time screens this account already saw (tour, install prompt); guests: device only.
   const [uiStateFor, setUiStateFor] = useState<string | null>(null);
@@ -147,7 +163,8 @@ function AppRoutes() {
     return () => { live = false; };
   }, [accountId]);
   const uiReady = !accountId || uiStateFor === accountId;
-  const { show: showTour, markDone } = useShouldShowTour(uiReady);
+  // Guests came to look around: no 14-step tour on arrival (they can still open it later).
+  const { show: showTour, markDone } = useShouldShowTour(uiReady && !isLoading, !!user && !isGuest);
 
   return (
     <>
@@ -170,6 +187,12 @@ function AppRoutes() {
         <Route path="/terms" element={<Wrap name="TermsOfService"><TermsOfService /></Wrap>} />
         <Route path="/privacy" element={<Wrap name="PrivacyPolicy"><PrivacyPolicy /></Wrap>} />
         <Route path="/disclaimer" element={<Wrap name="LegalDisclaimer"><LegalDisclaimer /></Wrap>} />
+        <Route path="/welcome" element={<Wrap name="Landing"><Landing /></Wrap>} />
+        <Route path="/pricing" element={<Wrap name="Pricing"><Pricing /></Wrap>} />
+        <Route path="/about" element={<Wrap name="About"><About /></Wrap>} />
+        <Route path="/accessibility" element={<Wrap name="AccessibilityStatement"><AccessibilityStatement /></Wrap>} />
+        <Route path="/delete-account" element={<Wrap name="DeleteAccount"><DeleteAccount /></Wrap>} />
+        <Route path="/confirm-email" element={<Wrap name="ConfirmEmailChange"><ConfirmEmailChange /></Wrap>} />
 
         {/* ── Fully public (no auth needed) ────────────────── */}
         <Route path="/trips" element={<Wrap name="Trips"><PublicTrips /></Wrap>} />
@@ -187,7 +210,7 @@ function AppRoutes() {
         <Route path="/my-places/:id/edit" element={<RequireAuth><Wrap name="EditMyPlace"><EditMyPlace /></Wrap></RequireAuth>} />
 
         {/* ── Guest-accessible (read-only browsing) ─────────── */}
-        <Route path="/" element={<RequireAuth allowGuest><Wrap name="Home"><Home /></Wrap></RequireAuth>} />
+        <Route path="/" element={<HomeOrLanding home={<Wrap name="Home"><Home /></Wrap>} landing={<Wrap name="Landing"><Landing /></Wrap>} />} />
         <Route path="/Home" element={<RequireAuth allowGuest><Wrap name="Home"><Home /></Wrap></RequireAuth>} />
         <Route path="/Explore" element={<RequireAuth allowGuest><Wrap name="Explore"><Explore /></Wrap></RequireAuth>} />
         <Route path="/MapView" element={<RequireAuth allowGuest><Wrap name="MapView"><MapView /></Wrap></RequireAuth>} />

@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest'
 vi.mock('@/lib/db/raw-client', () => ({ rawDb: { query: vi.fn() } }))
 
 import { searchLocations, type SearchDeps } from './search'
-import { buildHybridSql, buildNameSql, significantNameWords, REGION_BOOST } from './hybrid'
+import { buildHybridSql, buildNameSql, buildKnownWordsSql, queryWordTerms, significantNameWords, REGION_BOOST, MAX_VECTOR_DISTANCE, UNKNOWN_WORDS_MAX_VECTOR_DISTANCE } from './hybrid'
 import type { EmbeddingProvider } from '@/lib/embeddings'
 
 const DIMS = 768
@@ -19,11 +19,12 @@ function row(id: number, score: number, extra: Record<string, unknown> = {}) {
 }
 
 const isNameSql = (sql: string) => sql.includes('WITH named')
+const isKnownWordsSql = (sql: string) => sql.includes('AS known')
 /** The hybrid (semantic) query among the db calls; the name query runs first. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const hybridCall = (db: { query: { mock: { calls: any[][] } } }) => db.query.mock.calls.find((c) => !isNameSql(c[0] as string))!
+const hybridCall = (db: { query: { mock: { calls: any[][] } } }) => db.query.mock.calls.find((c) => !isNameSql(c[0] as string) && !isKnownWordsSql(c[0] as string))!
 
-function makeDeps(opts: { embedFails?: boolean; translation?: string | null; nameRows?: ReturnType<typeof row>[] } = {}) {
+function makeDeps(opts: { embedFails?: boolean; translation?: string | null; nameRows?: ReturnType<typeof row>[]; unknownWords?: boolean } = {}) {
   const store = new Map<string, unknown>()
   const embedder: EmbeddingProvider = {
     model: 'm',
@@ -39,7 +40,9 @@ function makeDeps(opts: { embedFails?: boolean; translation?: string | null; nam
   const db = {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- typed params so mock.calls is indexable
     query: vi.fn(async (_sql: string, _params: unknown[]) => ({
-      rows: isNameSql(_sql) ? (opts.nameRows ?? []) : [row(1, 0.05), row(2, 0.03, { distance_meters: '1234.5' })],
+      rows: isNameSql(_sql) ? (opts.nameRows ?? [])
+        : isKnownWordsSql(_sql) ? (opts.unknownWords ? [] : [{ known: 1 }])
+        : [row(1, 0.05), row(2, 0.03, { distance_meters: '1234.5' })],
     })),
   }
   const deps: SearchDeps = {
@@ -100,13 +103,27 @@ describe('searchLocations', () => {
     expect(out.meta).toMatchObject({ searchedAs: 'quiet spring', translated: false, mode: 'hybrid' })
   })
 
+  it('keeps only very close semantic matches when no query word is known (gibberish → empty)', async () => {
+    const { deps, db } = makeDeps({ unknownWords: true })
+    await searchLocations({ q: 'גכדגכדג שדגשדג' }, deps)
+    const params = hybridCall(db)[1] as unknown[]
+    expect(params).toContain(UNKNOWN_WORDS_MAX_VECTOR_DISTANCE)
+    expect(params).not.toContain(MAX_VECTOR_DISTANCE)
+  })
+
+  it('uses the normal vector cut-off when the query has known words', async () => {
+    const { deps, db } = makeDeps()
+    await searchLocations({ q: 'מקום שקט' }, deps)
+    expect(hybridCall(db)[1] as unknown[]).toContain(MAX_VECTOR_DISTANCE)
+  })
+
   it('degrades to full-text when embedding fails, and does not cache that result', async () => {
     const { deps, db, store } = makeDeps({ embedFails: true })
     const out = await searchLocations({ q: 'מעיין' }, deps)
     expect(out.meta.mode).toBe('fts')
     const params = hybridCall(db)[1] as unknown[]
     expect(params).toContain(null) // vector param
-    expect([...store.keys()].some((k) => k.startsWith('search:v1:'))).toBe(false)
+    expect([...store.keys()].some((k) => k.startsWith('search:v2:'))).toBe(false)
   })
 
   it('serves repeat queries from cache without calling external services again', async () => {
@@ -232,5 +249,13 @@ describe('buildHybridSql', () => {
     const evil = "'; DROP TABLE locations; --"
     const { sql } = buildHybridSql({ ftsText: evil, vector: null, boostRegionSlugs: [evil], limit: 5, regions: [evil], categories: [evil] })
     expect(sql).not.toContain('DROP TABLE')
+  })
+})
+
+describe('buildKnownWordsSql', () => {
+  it('turns words into prefix terms and ignores punctuation', () => {
+    expect(queryWordTerms('עין-גדי, "מפל"!')).toEqual(['עין:*', 'גדי:*', 'מפל:*'])
+    expect(buildKnownWordsSql('!!')).toBeNull()
+    expect(buildKnownWordsSql('נחל דן')!.params).toEqual(['נחל:* | דן:*'])
   })
 })

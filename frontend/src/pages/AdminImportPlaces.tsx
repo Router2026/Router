@@ -200,7 +200,7 @@ export default function AdminImportPlaces() {
       </div>
 
       {rows.length > 0 && (
-        <div style={{ position: 'fixed', bottom: 'calc(72px + var(--safe-bottom))', left: 0, right: 0, zIndex: 1999, background: '#fff', borderTop: '1px solid #e2e8f0', padding: '12px 16px', boxShadow: '0 -4px 16px rgba(0,0,0,0.06)' }}>
+        <div style={{ position: 'fixed', bottom: 'calc(var(--nav-h) + var(--safe-bottom))', left: 0, right: 'var(--rail-w, 0px)', zIndex: 1999, background: '#fff', borderTop: '1px solid #e2e8f0', padding: '12px 16px', boxShadow: '0 -4px 16px rgba(0,0,0,0.06)' }}>
           <div style={{ maxWidth: 900, margin: '0 auto', display: 'flex', alignItems: 'center', gap: 12 }}>
             <span style={{ fontSize: 13, color: '#64748b' }}>נבחרו {chosen.length} מתוך {rows.length}</span>
             <button type="button" onClick={addPlaces} disabled={!chosen.length || saving || reading} style={{ ...primary(!!chosen.length && !saving && !reading), marginRight: 'auto' }}>
@@ -226,7 +226,7 @@ function ImportRow({ row, line, repeatOf, onChange, onRetry }: Readonly<{
       <input type="checkbox" aria-label={`לכלול את שורה ${line}`} checked={row.include} disabled={!canInclude}
         onChange={e => onChange({ include: e.target.checked })} style={{ marginTop: 9, width: 18, height: 18 }} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 11, color: '#94a3b8', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', direction: 'ltr', textAlign: 'right' }}>
+        <div style={{ fontSize: 11, color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', direction: 'ltr', textAlign: 'right' }}>
           {line}. {row.input}
         </div>
 

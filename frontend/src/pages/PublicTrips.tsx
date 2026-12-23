@@ -217,13 +217,13 @@ function CommentsPanel({ tripId, isOpen, onClose, currentUser, onCountChange }: 
         </div>
         <div style={{ padding: '8px 20px 14px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ fontWeight: 800, fontSize: 16, color: '#111' }}>
-            תגובות {comments.length > 0 && <span style={{ color: '#94a3b8', fontWeight: 500, fontSize: 14 }}>({comments.length})</span>}
+            תגובות {comments.length > 0 && <span style={{ color: '#64748b', fontWeight: 500, fontSize: 14 }}>({comments.length})</span>}
           </div>
           <button onClick={onClose} style={{ border: 'none', background: '#f1f5f9', borderRadius: '50%', width: 32, height: 32, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b', fontSize: 18, fontWeight: 600 }}>×</button>
         </div>
         <div style={{ flex: 1, overflowY: 'auto', padding: '12px 20px' }}>
           {loading && (
-            <div style={{ textAlign: 'center', color: '#94a3b8', padding: 32 }}>
+            <div style={{ textAlign: 'center', color: '#64748b', padding: 32 }}>
               <div>טוען תגובות...</div>
             </div>
           )}
@@ -231,7 +231,7 @@ function CommentsPanel({ tripId, isOpen, onClose, currentUser, onCountChange }: 
             <div style={{ textAlign: 'center', padding: '40px 20px' }}>
               <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><MessageCircle size={40} color="#94a3b8" strokeWidth={1.6} aria-hidden="true" /></div>
               <div style={{ fontWeight: 700, color: '#374151', marginBottom: 4 }}>אין תגובות עדיין</div>
-              <div style={{ fontSize: 13, color: '#94a3b8' }}>היו הראשונים להגיב!</div>
+              <div style={{ fontSize: 13, color: '#64748b' }}>היו הראשונים להגיב!</div>
             </div>
           )}
           {comments.map(c => (
@@ -244,7 +244,7 @@ function CommentsPanel({ tripId, isOpen, onClose, currentUser, onCountChange }: 
                   <div style={{ fontWeight: 700, fontSize: 13, color: '#0d9e6e', marginBottom: 3 }}>{c.username}</div>
                   <div style={{ fontSize: 14, color: '#334155', lineHeight: 1.55 }}>{c.content}</div>
                 </div>
-                <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 4, paddingRight: 4 }}>{new Date(c.created_at).toLocaleDateString('he-IL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</div>
+                <div style={{ fontSize: 11, color: '#64748b', marginTop: 4, paddingRight: 4 }}>{new Date(c.created_at).toLocaleDateString('he-IL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</div>
               </div>
             </div>
           ))}
@@ -273,7 +273,7 @@ function CommentsPanel({ tripId, isOpen, onClose, currentUser, onCountChange }: 
             </button>
           </div>
         ) : (
-          <div style={{ padding: '16px 20px 24px', textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>
+          <div style={{ padding: '16px 20px 24px', textAlign: 'center', color: '#64748b', fontSize: 13 }}>
             <a href="/login" style={{ color: '#0d9e6e', fontWeight: 700, textDecoration: 'none' }}>התחברו</a> כדי להגיב
           </div>
         )}
@@ -309,7 +309,7 @@ function RatingModal({ tripId, isOpen, onClose, currentRating, onRated }: {
       <div style={{ background: '#fff', borderRadius: 16, padding: '28px 32px', width: '100%', maxWidth: 340, textAlign: 'center', boxShadow: '0 20px 60px rgba(0,0,0,0.2)', position: 'relative', zIndex: 1 }}>
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><Star size={36} color="#f59e0b" fill="#fde68a" strokeWidth={1.6} aria-hidden="true" /></div>
         <div style={{ fontWeight: 800, fontSize: 18, color: '#111', marginBottom: 4 }}>דרגו את המסלול</div>
-        <div style={{ fontSize: 13, color: '#94a3b8', marginBottom: 24 }}>כמה כוכבים מגיע למסלול הזה?</div>
+        <div style={{ fontSize: 13, color: '#64748b', marginBottom: 24 }}>כמה כוכבים מגיע למסלול הזה?</div>
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 24 }}>
           <StarRating value={selected} onChange={setSelected} size={36} />
         </div>

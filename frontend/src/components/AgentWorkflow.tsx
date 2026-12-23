@@ -99,7 +99,7 @@ export default function AgentWorkflow({
                   <span style={{ fontSize: 14, fontWeight: 800, color: st.status === 'pending' || skipped ? '#94a3b8' : '#0f172a' }}>
                     {a.name}{running && <Dots />}
                   </span>
-                  <span style={{ fontSize: 11, color: '#94a3b8', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
+                  <span style={{ fontSize: 11, color: '#64748b', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
                     {running && st.startedAt ? secs(now - st.startedAt) : isDone && st.ms !== undefined ? secs(st.ms) : skipped ? 'דילג' : ''}
                   </span>
                 </div>

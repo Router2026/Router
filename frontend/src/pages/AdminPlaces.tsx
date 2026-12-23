@@ -173,14 +173,14 @@ function PlaceCard({ poi, onClick, selectMode = false, selected = false }: Reado
                 <div style={{ fontWeight: 800, fontSize: 15, color: '#1a2e2a', marginBottom: 4 }}>{poi.name}</div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     <span style={{ fontSize: 11, color: '#64748b', background: '#f1f5f9', borderRadius: 6, padding: '2px 8px', fontWeight: 600 }}>{poi.category}</span>
-                    <span style={{ fontSize: 11, color: '#94a3b8' }}>·</span>
+                    <span style={{ fontSize: 11, color: '#64748b' }}>·</span>
                     <span style={{ fontSize: 11, color: '#64748b' }}>{poi.region}</span>
-                    <span style={{ fontSize: 11, color: '#94a3b8' }}>·</span>
+                    <span style={{ fontSize: 11, color: '#64748b' }}>·</span>
                     <RatingBadges place={ratingFromRow(poi as unknown as Record<string, unknown>)} size={11} />
-                    <span style={{ fontSize: 11, color: '#94a3b8' }} title="ציון לדירוג ומיון (לא מוצג למשתמשים)">ציון {poi.average_rating ? poi.average_rating.toFixed(1) : '—'}</span>
+                    <span style={{ fontSize: 11, color: '#64748b' }} title="ציון לדירוג ומיון (לא מוצג למשתמשים)">ציון {poi.average_rating ? poi.average_rating.toFixed(1) : '—'}</span>
                 </div>
                 {poi.description && (
-                    <p style={{ fontSize: 12, color: '#94a3b8', marginTop: 6, lineHeight: 1.5, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                    <p style={{ fontSize: 12, color: '#64748b', marginTop: 6, lineHeight: 1.5, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                         {poi.description}
                     </p>
                 )}
@@ -302,7 +302,7 @@ export default function AdminPlaces() {
             <div style={{ background: '#f8fafc', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', direction: 'rtl' }}>
                 <div style={{ textAlign: 'center' }}>
                     <div style={{ fontSize: 36, marginBottom: 12 }}><Glyph e="🗺️" /></div>
-                    <div style={{ color: '#94a3b8', fontSize: 14 }}>טוען את כל המקומות...</div>
+                    <div style={{ color: '#64748b', fontSize: 14 }}>טוען את כל המקומות...</div>
                     <div style={{ marginTop: 16, width: 200, height: 4, background: '#e2e8f0', borderRadius: 2, overflow: 'hidden', margin: '16px auto 0' }}>
                         <div style={{ height: '100%', background: '#0d9e6e', borderRadius: 2, animation: 'loadbar 1.4s ease infinite' }} />
                     </div>
@@ -404,12 +404,12 @@ export default function AdminPlaces() {
 
                         {(search || filterRegion || filterCategory || filterFeatured || filterDifficulty) && (
                             <button onClick={() => { setSearch(''); setFilterRegion(''); setFilterCategory(''); setFilterFeatured(false); setFilterDifficulty(''); }}
-                                style={{ padding: '8px 12px', border: 'none', background: 'transparent', color: '#94a3b8', fontSize: 12, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
+                                style={{ padding: '8px 12px', border: 'none', background: 'transparent', color: '#64748b', fontSize: 12, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
                                 ✕ נקה סינון
                             </button>
                         )}
 
-                        <span style={{ marginRight: 'auto', fontSize: 12, color: '#94a3b8' }}>
+                        <span style={{ marginRight: 'auto', fontSize: 12, color: '#64748b' }}>
                             מציג {filtered.length} מתוך {pois.length}
                         </span>
                     </div>
@@ -417,7 +417,7 @@ export default function AdminPlaces() {
 
                 {/* Grid */}
                 {filtered.length === 0 ? (
-                    <div style={{ textAlign: 'center', padding: 60, color: '#94a3b8' }}>
+                    <div style={{ textAlign: 'center', padding: 60, color: '#64748b' }}>
                         <div style={{ fontSize: 40, marginBottom: 12 }}><Glyph e="🔍" /></div>
                         <div style={{ fontSize: 14 }}>לא נמצאו מקומות</div>
                     </div>
@@ -435,7 +435,7 @@ export default function AdminPlaces() {
             {selectMode && (
                 <div role="region" aria-label="פעולות על המקומות שנבחרו" style={{
                     // Above Layout's fixed bottom nav (72px + safe area), which also sits at zIndex 2000.
-                    position: 'fixed', bottom: 'calc(72px + var(--safe-bottom))', left: 0, right: 0, zIndex: 2000, background: '#0f172a', color: '#fff',
+                    position: 'fixed', bottom: 'calc(var(--nav-h) + var(--safe-bottom))', left: 0, right: 'var(--rail-w, 0px)', zIndex: 2000, background: '#0f172a', color: '#fff',
                     padding: '12px 16px', boxShadow: '0 -6px 24px rgba(0,0,0,0.2)', direction: 'rtl', fontFamily: 'Heebo, sans-serif',
                 }}>
                     <div style={{ maxWidth: 1100, margin: '0 auto', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>

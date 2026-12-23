@@ -12,13 +12,14 @@
 //  5. useMemo for client-side filter + categories derivation.
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { MapContainer, TileLayer, Polygon, Tooltip, useMap, useMapEvents } from 'react-leaflet';
+import { MapContainer, Polygon, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { type POI, type Region } from '../api';
 import { escapeHtml } from '../utils/helper';
-import { useRegions, useLocationsByRegion } from '../hooks/useLocations';
+import { useRegions, useLocationsByRegion, REGION_MAP_LIMIT } from '../hooks/useLocations';
+import { BaseTileLayer } from '../utils/mapTiles';
 import { useTripBucket } from '../context/TripBucketContext';
 import TripBucketFab from '../components/TripBucketFab';
 import RatingBadges from '../components/RatingBadges';
@@ -209,9 +210,28 @@ function MarkersLayer({ pois, onMarkerClick, onMapClick, zoom }: MarkersLayerPro
 // ── Helper components ─────────────────────────────────────────────
 
 interface ViewTarget {
-  center: [number, number];
-  zoom: number;
+  /** No center: fit the whole country (the "all regions" view). */
+  center?: [number, number];
+  zoom?: number;
   id: number;
+}
+
+// Israel from Metula to Eilat. The map opens on this box and can't zoom out past it, so on a wide
+// screen it doesn't spread to Egypt, Jordan and Iraq (at a fixed zoom 7 a 1900px map reached Baghdad).
+const ISRAEL_BOUNDS = L.latLngBounds([29.45, 34.25], [33.35, 35.9]);
+const ISRAEL_PADDING = L.point(12, 12);
+
+/** Sets the lowest zoom to the one that shows all of Israel, and fits it when asked. */
+function FitIsrael({ fitOnMount }: Readonly<{ fitOnMount: boolean }>) {
+  const map = useMap();
+  useEffect(() => {
+    const limit = () => map.setMinZoom(map.getBoundsZoom(ISRAEL_BOUNDS, false, ISRAEL_PADDING));
+    limit();
+    if (fitOnMount) map.fitBounds(ISRAEL_BOUNDS, { padding: [12, 12], animate: false });
+    map.on('resize', limit);
+    return () => { map.off('resize', limit); };
+  }, [map, fitOnMount]);
+  return null;
 }
 
 function PanController({ target }: { target: ViewTarget | null }) {
@@ -221,7 +241,8 @@ function PanController({ target }: { target: ViewTarget | null }) {
     if (!target) return;
     if (target.id === prev.current) return;
     prev.current = target.id;
-    map.flyTo(target.center, target.zoom, { duration: 1.2 });
+    if (target.center) map.flyTo(target.center, target.zoom, { duration: 1.2 });
+    else map.flyToBounds(ISRAEL_BOUNDS, { padding: [12, 12], duration: 1.2 });
     const t = setTimeout(() => map.invalidateSize(), 500);
     return () => clearTimeout(t);
   }, [target, map]);
@@ -324,7 +345,7 @@ export default function MapView() {
   const urlRegion = searchParams.get('region') || '';
   const urlLat = Number.parseFloat(searchParams.get('lat') || '0');
   const urlLng = Number.parseFloat(searchParams.get('lng') || '0');
-  const urlZoom = Number.parseInt(searchParams.get('zoom') || '7');
+  const urlZoom = Number.parseFloat(searchParams.get('zoom') || '0');
 
   const [selectedRegion, setSelectedRegion] = useState<Region | null>(null);
   const [panTarget, setPanTarget] = useState<ViewTarget | null>(null);
@@ -383,13 +404,15 @@ export default function MapView() {
     [allPois],
   );
 
+  // The region list stops at REGION_MAP_LIMIT, so a full page means there are more places than shown.
+  const capped = allPois.length >= REGION_MAP_LIMIT;
   const activeFilterCount = calcActiveFilterCount(selCats, selDiffs, hasWater, hasShade, accessible);
 
   // פונקציה מסודרת לאיפוס התצוגה במפה
   const resetView = useCallback(() => {
     setSelectedRegion(null);
     setMapZoom(7);
-    setPanTarget({ center: [31.5, 35], zoom: 7, id: Date.now() });
+    setPanTarget({ id: Date.now() });
   }, []);
 
   const handleRegionClick = useCallback((region: Region) => {
@@ -404,7 +427,7 @@ export default function MapView() {
   }, [selectedRegion, resetView]);
 
   return (
-    <div style={{ position: 'relative', width: '100%', height: 'calc(100dvh - 72px - var(--safe-top))', overflow: 'hidden', direction: 'rtl', '--fab-bottom': 'calc(146px + var(--safe-bottom))' } as React.CSSProperties}>
+    <div style={{ position: 'relative', width: '100%', height: 'calc(100dvh - var(--nav-h) - var(--safe-top))', overflow: 'hidden', direction: 'rtl', '--fab-bottom': 'calc(146px + var(--safe-bottom))' } as React.CSSProperties}>
       {/* Top bar */}
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1100, background: '#fff', padding: 'calc(var(--safe-top) + 12px) 20px 10px', boxShadow: '0 2px 16px rgba(0,0,0,0.08)', direction: 'rtl', display: 'flex', alignItems: 'center', gap: 12 }}>
         {isError && <div style={{ width: '100%', textAlign: 'center', color: '#dc2626', fontSize: 13, fontWeight: 700 }}>שגיאה בטעינת אזורים</div>}
@@ -413,23 +436,30 @@ export default function MapView() {
             <div style={{ width: 12, height: 12, borderRadius: '50%', background: selectedRegion.color, flexShrink: 0 }} />
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 17, fontWeight: 800, color: '#1a2e2a' }}>{selectedRegion.name}</div>
-              <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 1 }}>
-                {isLoading ? 'טוען...' : `${pois.length} אתרים`}
+              <div style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}>
+                {isLoading ? 'טוען...' : !capped ? `${pois.length} אתרים`
+                  : activeFilterCount ? `${pois.length} מתוך ${REGION_MAP_LIMIT} המדורגים ביותר`
+                  : `${REGION_MAP_LIMIT} האתרים המדורגים ביותר`}
                 {activeFilterCount > 0 ? ` (${activeFilterCount} פילטרים)` : ''}
               </div>
+              {capped && !isLoading && (
+                <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                  המפה מציגה עד {REGION_MAP_LIMIT} אתרים לאזור. לכל האתרים: <a href="/Explore" onClick={e => { e.preventDefault(); navigate('/Explore'); }} style={{ color: '#0d9e6e', fontWeight: 700 }}>חיפוש</a>
+                </div>
+              )}
             </div>
             <button onClick={() => setFilterOpen(!filterOpen)} style={{ background: activeFilterCount > 0 ? '#0d9e6e' : '#f1f5f9', border: 'none', borderRadius: 10, padding: '6px 12px', cursor: 'pointer', fontSize: 13, color: activeFilterCount > 0 ? '#fff' : '#64748b', fontFamily: 'Heebo, sans-serif', fontWeight: 600, position: 'relative' }}>
               {activeFilterCount > 0 && <span style={{ position: 'absolute', top: -6, right: -6, width: 18, height: 18, borderRadius: '50%', background: '#ef4444', color: '#fff', fontSize: 10, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{activeFilterCount}</span>}
               סינון
             </button>
             <button onClick={resetView} style={{ background: '#f1f5f9', border: 'none', borderRadius: 10, padding: '6px 12px', cursor: 'pointer', fontSize: 13, color: '#64748b', fontFamily: 'Heebo, sans-serif', fontWeight: 600 }}>
-              ← כל האזורים
+              כל האזורים
             </button>
           </>
         ) : !isError && (
           <div style={{ width: '100%', textAlign: 'center' }}>
             <div style={{ fontSize: 16, fontWeight: 800, color: '#1a2e2a' }}>בחרו אזור לצפייה באתרים</div>
-            <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>לחצו על אזור במפה או בתפריט התחתון</div>
+            <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>לחצו על אזור במפה או בתפריט התחתון</div>
           </div>
         )}
       </div>
@@ -439,14 +469,12 @@ export default function MapView() {
         hasWater={hasWater} setHasWater={setHasWater} hasShade={hasShade} setHasShade={setHasShade}
         accessible={accessible} setAccessible={setAccessible} />
 
-      <MapContainer center={urlLat && urlLng ? [urlLat, urlLng] : [31.5, 35]} zoom={urlZoom || 7} minZoom={7} maxZoom={18}
+      <MapContainer center={urlLat && urlLng ? [urlLat, urlLng] : [31.5, 35]} zoom={urlZoom || 7} minZoom={6} maxZoom={18} zoomSnap={0.5}
         maxBounds={[[29, 34], [33.8, 36.3]]} maxBoundsViscosity={0.85}
         style={{ width: '100%', height: '100%', zIndex: 1 }} zoomControl={false}>
-        <TileLayer
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          maxZoom={19}
-        />
+        {/* The shared basemap: the OSM tile server blocks apps, so this map used to load broken tiles. */}
+        <BaseTileLayer />
+        <FitIsrael fitOnMount={!(urlLat && urlLng && urlZoom > 7)} />
         <PanController target={panTarget} />
         <MapStateTracker onChange={handleMapState} />
 
@@ -495,7 +523,8 @@ export default function MapView() {
                 : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0d9e6e" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
               }
             </button>
-            {selectedPOI.main_image && (
+            {/* A photo that fails takes its box with it (no empty frame, no credit over nothing). */}
+            {selectedPOI.main_image && failedImage !== selectedPOI.main_image && (
               <div style={{ height: 140, position: 'relative' }}>
                 <img src={selectedPOI.main_image} alt={selectedPOI.name}
                   loading="lazy" decoding="async"
@@ -514,7 +543,7 @@ export default function MapView() {
                 <RatingBadges place={selectedPOI} size={13} />
                 <div style={{ fontSize: 17, fontWeight: 800, color: '#1a2e2a' }}>{selectedPOI.name}</div>
               </div>
-              <div style={{ fontSize: 12, color: '#94a3b8', textAlign: 'right', marginBottom: 14 }}>{selectedPOI.category}</div>
+              <div style={{ fontSize: 12, color: '#64748b', textAlign: 'right', marginBottom: 14 }}>{selectedPOI.category}</div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
                 <button onClick={() => navigate(`/POIDetail?id=${selectedPOI.id}`)} style={{ width: '100%', padding: '10px', border: 'none', borderRadius: 12, background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>פרטים נוספים</button>
                 <a href={`https://www.google.com/maps/dir/?api=1&destination=${selectedPOI.latitude},${selectedPOI.longitude}`} target="_blank" rel="noopener noreferrer"

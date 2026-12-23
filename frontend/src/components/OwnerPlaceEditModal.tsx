@@ -65,7 +65,7 @@ function Toggle({ label, value, onChange }: Readonly<{ label: string; value: boo
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #f0f4f3' }}>
       <span style={{ fontSize: 14, color: '#374151', fontWeight: 600 }}>{label}</span>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span style={{ fontSize: 12, color: '#94a3b8' }}>{toggleLabel}</span>
+        <span style={{ fontSize: 12, color: '#64748b' }}>{toggleLabel}</span>
         <button type="button" onClick={() => onChange(next)} aria-label={label}
           style={{ width: 44, height: 24, borderRadius: 12, background: bg, position: 'relative', cursor: 'pointer', transition: 'background 0.18s', flexShrink: 0, border: 'none', padding: 0 }}>
           <div style={{ position: 'absolute', top: 2, left: knobLeft, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left 0.18s', boxShadow: '0 1px 4px rgba(0,0,0,0.2)' }} />
@@ -115,8 +115,9 @@ export default function OwnerPlaceEditModal({ poi, communityPoiId, onClose, onSa
   const [name, setName] = useState(poi.name);
   const [category, setCategory] = useState(poi.category);
   const [description, setDescription] = useState(poi.description ?? '');
-  const [difficulty, setDifficulty] = useState(poi.difficulty ?? '');
-  const [durationMinutes, setDurationMinutes] = useState(poi.duration_minutes === null || poi.duration_minutes === undefined ? '' : String(poi.duration_minutes));
+  const [difficulty, setDifficulty] = useState(poi.difficulty || poi.raw_difficulty || '');
+  const shownDuration = poi.duration_minutes ?? poi.raw_duration_minutes;
+  const [durationMinutes, setDurationMinutes] = useState(shownDuration === null || shownDuration === undefined ? '' : String(shownDuration));
   const [hasWater, setHasWater] = useState<boolean | null>(poi.has_water ?? null);
   const [hasShade, setHasShade] = useState<boolean | null>(poi.has_shade ?? null);
   const [accessible, setAccessible] = useState<boolean | null>(poi.accessible ?? null);
@@ -347,7 +348,7 @@ export default function OwnerPlaceEditModal({ poi, communityPoiId, onClose, onSa
               <input ref={fileRef} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={handlePhotoUpload} />
 
               {photos.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '32px 0', color: '#94a3b8', fontSize: 14 }}>
+                <div style={{ textAlign: 'center', padding: '32px 0', color: '#64748b', fontSize: 14 }}>
                   אין תמונות. לחצו "הוסף תמונה" להתחלה.
                 </div>
               ) : (

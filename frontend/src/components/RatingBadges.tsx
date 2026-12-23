@@ -25,11 +25,12 @@ export default function RatingBadges({ place, tone = 'light', size = 12, style }
   if (tone === 'dark') {
     const value = google ? place.google_rating! : place.user_rating!;
     return (
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, background: 'rgba(0,0,0,0.55)', borderRadius: 6, padding: '2px 6px', fontSize: size - 1, color: '#fff', fontWeight: 600, ...style }}
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, background: 'rgba(0,0,0,0.62)', borderRadius: 6, padding: '2px 6px', fontSize: size - 1, color: '#fff', fontWeight: 600, ...style }}
+        aria-label={google ? `דירוג Google ${place.google_rating!.toFixed(1)}` : `דירוג משתמשי Router ${place.user_rating!.toFixed(1)}`}
         title={google ? `דירוג Google · ${place.google_rating_count ?? 0} מדרגים` : `דירוג משתמשי Router · ${place.user_rating_count} מדרגים`}>
         <Star size={size - 1} fill="#fbbf24" color="#fbbf24" aria-hidden="true" />
         {value.toFixed(1)}
-        <span style={{ opacity: 0.8, fontWeight: 500 }}>{google ? 'Google' : 'Router'}</span>
+        <span style={{ fontWeight: 600 }}>{google ? 'Google' : 'Router'}</span>
       </span>
     );
   }
@@ -62,7 +63,7 @@ export function GoogleRatingBlock({ place }: Readonly<{ place: RatingSource }>) 
   const r = place.google_rating!;
   return (
     <div style={{ direction: 'rtl' }}>
-      <div style={{ fontSize: 11, color: '#94a3b8', fontWeight: 700, marginBottom: 2 }}>דירוג Google</div>
+      <div style={{ fontSize: 11, color: '#64748b', fontWeight: 700, marginBottom: 2 }}>דירוג Google</div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
         <span style={{ fontWeight: 800, color: '#1a2e2a', fontSize: 18 }}>{r.toFixed(1)}</span>
         <span style={{ display: 'inline-flex', gap: 1 }} aria-label={`${r.toFixed(1)} מתוך 5`}>
@@ -70,7 +71,7 @@ export function GoogleRatingBlock({ place }: Readonly<{ place: RatingSource }>) 
             <Star key={i} size={14} aria-hidden="true" color="#fbbf24" fill={i <= Math.round(r) ? '#fbbf24' : 'none'} />
           ))}
         </span>
-        {place.google_rating_count ? <span style={{ fontSize: 12, color: '#94a3b8' }}>({place.google_rating_count.toLocaleString('he-IL')})</span> : null}
+        {place.google_rating_count ? <span style={{ fontSize: 12, color: '#64748b' }}>({place.google_rating_count.toLocaleString('he-IL')})</span> : null}
       </div>
       {safeHttp(place.google_maps_uri) && (
         <a href={safeHttp(place.google_maps_uri)} target="_blank" rel="noopener noreferrer"
@@ -107,7 +108,7 @@ export function GooglePlaceInfo({ place }: Readonly<{
             style={{ ...row, background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit', textAlign: 'right' }}>
             <Clock size={16} color="#0d9e6e" aria-hidden="true" />
             <span>{today ?? 'שעות פתיחה'}</span>
-            <span style={{ fontSize: 12, color: '#94a3b8' }}>{open ? 'הסתר' : 'כל השבוע'}</span>
+            <span style={{ fontSize: 12, color: '#64748b' }}>{open ? 'הסתר' : 'כל השבוע'}</span>
           </button>
           {open && (
             <ul style={{ listStyle: 'none', margin: '6px 24px 0 0', padding: 0, fontSize: 13, color: '#475569', lineHeight: 1.8 }}>
@@ -126,7 +127,7 @@ export function GooglePlaceInfo({ place }: Readonly<{
           <Globe size={16} color="#0d9e6e" aria-hidden="true" /><bdi dir="ltr">{website}</bdi>
         </a>
       )}
-      <div style={{ fontSize: 11, color: '#94a3b8' }}>מידע מ-Google</div>
+      <div style={{ fontSize: 11, color: '#64748b' }}>מידע מ-Google</div>
     </div>
   );
 }

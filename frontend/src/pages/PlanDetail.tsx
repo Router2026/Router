@@ -17,6 +17,7 @@ import { C, GROUP_TYPES, STAGES, btn, card, chip, formatDay, input, kindMeta, la
 import { AvatarStack } from '../components/plans/Avatar';
 import Glyph from '../components/Glyph';
 import { askConfirm } from '../utils/confirm';
+import PageSkeleton from '../components/PageSkeleton';
 
 const REFRESH_MS = 15_000;
 
@@ -84,7 +85,7 @@ export default function PlanDetail() {
   };
 
   if (status === 'loading') {
-    return <div style={{ padding: 60, textAlign: 'center', color: C.faint, fontFamily: 'Heebo, sans-serif' }}>טוען...</div>;
+    return <PageSkeleton />;
   }
   if (status === 'missing' || !state) {
     return (
@@ -253,6 +254,9 @@ function Settings({ state, act, busy, onDeleted }: Readonly<{ state: PlanState; 
   const [groupType, setGroupType] = useState<PlanGroupType | ''>(plan.group_type ?? '');
   const [regions, setRegions] = useState<Region[]>([]);
   useEffect(() => { api.regions.list().then(setRegions).catch(() => {}); }, []);
+  // When no region is set but every place in the plan is in one region, offer it instead of a bare "not chosen".
+  const placeRegions = [...new Set(state.places.filter(p => p.status !== 'dropped').map(p => p.region).filter(Boolean))] as string[];
+  const suggested = regionId === '' && placeRegions.length === 1 ? regions.find(r => r.name === placeRegions[0]) : undefined;
 
   const save = () => act('settings', () => api.plans.update(plan.id, {
     title: title.trim(), description: description.trim() || null,
@@ -269,10 +273,17 @@ function Settings({ state, act, busy, onDeleted }: Readonly<{ state: PlanState; 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 12 }}>
         <div>
           <label htmlFor="plan-region" style={label}>אזור</label>
-          <select id="plan-region" value={regionId} onChange={e => setRegionId(e.target.value ? Number(e.target.value) : '')} style={input}>
-            <option value="">לא נבחר</option>
+          {/* Until the list arrives the select can't show the saved region, so it would read "not chosen". */}
+          <select id="plan-region" value={regions.length ? regionId : ''} disabled={!regions.length}
+            onChange={e => setRegionId(e.target.value ? Number(e.target.value) : '')} style={input}>
+            <option value="">{regions.length ? 'לא נבחר' : (plan.region ?? 'טוען אזורים…')}</option>
             {regions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
           </select>
+          {suggested && (
+            <button type="button" style={{ ...linkBtn, fontSize: 12, marginTop: 4 }} onClick={() => setRegionId(suggested.id)}>
+              כל המקומות בתוכנית ב{suggested.name}, לבחור אותו?
+            </button>
+          )}
         </div>
         <div>
           <span style={label}>מי נוסע</span>

@@ -19,6 +19,9 @@ import { toast } from "sonner";
 import Glyph from '../components/Glyph';
 import { shareLink, tripShareUrl } from "../utils/share";
 import { askConfirm } from '../utils/confirm';
+import { ArrowRight, Pencil } from 'lucide-react';
+import { ROUTE_NAME_MAX, routeNameError } from '../utils/validation';
+import PageSkeleton from '../components/PageSkeleton';
 
 // ── Share icon helper ─────────────────────────────────────────────────────────
 
@@ -70,6 +73,7 @@ export default function TripDetail() {
   const location = useLocation();
   /** Where "back" goes: a visitor from a shared link has no trips list to return to. */
   const backTo = userId ? "/MyTrips" : "/";
+  const [editing, setEditing] = useState(false);
   const [savedOffline, setSavedOffline] = useState(() => isTripSaved(tripId));
   const [saveProgress, setSaveProgress] = useState<number | null>(null);
   const stopLocationIds = useMemo(
@@ -97,7 +101,7 @@ export default function TripDetail() {
 
   const handleShare = () => {
     if (sharing || !tripId) return;
-    const title = trip?.name || "מסלול בראוטר";
+    const title = trip?.name || "מסלול ב־Router";
     // Only the trip's people get share_key from the server; they turn the link on (and earn XP).
     // Anyone else who opened a shared link just passes that same link on.
     const passOn = !userId || (!trip?.share_key && !!linkKey);
@@ -159,10 +163,10 @@ export default function TripDetail() {
     }
   };
 
-  if (loading || authLoading) return <div style={{ padding: 40, textAlign: "center", color: "#94a3b8" }}>טוען...</div>;
+  if (loading || authLoading) return <PageSkeleton />;
 
   if (!trip) return (
-    <div style={{ padding: 40, textAlign: "center", color: "#94a3b8" }}>
+    <div style={{ padding: 40, textAlign: "center", color: "#64748b" }}>
       <div style={{ fontSize: 40, marginBottom: 12 }}><Glyph e="🗺️" /></div>
       <div style={{ fontWeight: 700 }}>המסלול לא נמצא</div>
       {userId ? (
@@ -187,6 +191,7 @@ export default function TripDetail() {
     </div>
   );
 
+  const isOwner = userId != null && userId === trip.user_id && !fromOffline;
   const stopsWithCoords = (trip.stops || []).filter((s: any) => s.latitude && s.longitude);
   const stopKey = (s: any, i: number) => s.location_id ?? `${i}-${s.poi_name}`;
   const mapsUrl = googleMapsRouteUrl(stopsWithCoords.map((s: any) => ({ lat: s.latitude, lng: s.longitude })));
@@ -199,19 +204,30 @@ export default function TripDetail() {
 
         {/* Header */}
         <div style={{ background: "linear-gradient(160deg, #0d9e6e 0%, #0bba7e 100%)", width: "100%" }}>
-          <div style={{ maxWidth: 600, margin: "0 auto", padding: "48px 20px 40px", display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+          <div style={{ maxWidth: 600, margin: "0 auto", padding: "48px 20px 40px", display: "flex", gap: 16, alignItems: "flex-start" }}>
             <button onClick={() => navigate(backTo)}
-              style={{ background: "rgba(255,255,255,0.2)", border: "none", borderRadius: 12, padding: "8px 12px", cursor: "pointer", color: "#fff", fontSize: 13, fontFamily: "Heebo, sans-serif" }}>
-              ← חזרה
+              style={{ flexShrink: 0, display: "inline-flex", alignItems: "center", gap: 4, background: "rgba(255,255,255,0.2)", border: "none", borderRadius: 12, padding: "8px 12px", cursor: "pointer", color: "#fff", fontSize: 13, fontFamily: "Heebo, sans-serif" }}>
+              <ArrowRight size={15} aria-hidden /> חזרה
             </button>
-            <div style={{ textAlign: "right" }}>
+            <div style={{ textAlign: "right", flex: 1, minWidth: 0 }}>
               <h1 style={{ color: "#fff", fontSize: 22, fontWeight: 800, marginBottom: 4 }}>{trip.name}</h1>
               {trip.region && <p style={{ color: "rgba(255,255,255,0.8)", fontSize: 13 }}>{trip.region}</p>}
+              {isOwner && !editing && (
+                <button type="button" onClick={() => setEditing(true)}
+                  style={{ marginTop: 8, display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(255,255,255,0.2)", border: "none", borderRadius: 10, padding: "6px 10px", cursor: "pointer", color: "#fff", fontSize: 12, fontWeight: 700, fontFamily: "Heebo, sans-serif" }}>
+                  <Pencil size={13} aria-hidden /> עריכת שם ותיאור
+                </button>
+              )}
             </div>
           </div>
         </div>
 
         <div style={{ maxWidth: 600, margin: "0 auto", padding: "20px 16px", paddingBottom: 100 }}>
+
+          {editing && (
+            <TripEditForm trip={trip} onCancel={() => setEditing(false)}
+              onSaved={(t) => { setTrip((cur: any) => cur && ({ ...cur, name: t.name, description: t.description })); refreshSavedTrip({ ...trip, name: t.name, description: t.description }); setEditing(false); }} />
+          )}
 
           {fromOffline && (
             <div role="status" style={{ background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 14, padding: "10px 14px", marginBottom: 16, fontSize: 13, color: "#92400e", textAlign: "right", lineHeight: 1.5 }}>
@@ -223,16 +239,16 @@ export default function TripDetail() {
           <div style={{ background: "#fff", borderRadius: 16, padding: "16px 20px", marginBottom: 16, boxShadow: "0 2px 12px rgba(0,0,0,0.06)", display: "flex", justifyContent: "space-around", direction: "rtl" }}>
             <div style={{ textAlign: "center" }}>
               <div style={{ fontSize: 18, fontWeight: 800, color: "#1a2e2a" }}>{trip.total_duration_hours}</div>
-              <div style={{ fontSize: 12, color: "#94a3b8" }}>שעות</div>
+              <div style={{ fontSize: 12, color: "#64748b" }}>שעות</div>
             </div>
             <div style={{ textAlign: "center" }}>
               <div style={{ fontSize: 18, fontWeight: 800, color: "#1a2e2a" }}>{trip.stops?.length || 0}</div>
-              <div style={{ fontSize: 12, color: "#94a3b8" }}>עצירות</div>
+              <div style={{ fontSize: 12, color: "#64748b" }}>עצירות</div>
             </div>
             {trip.difficulty && (
               <div style={{ textAlign: "center" }}>
                 <div style={{ fontSize: 16, fontWeight: 800, color: "#1a2e2a" }}>{trip.difficulty}</div>
-                <div style={{ fontSize: 12, color: "#94a3b8" }}>קושי</div>
+                <div style={{ fontSize: 12, color: "#64748b" }}>קושי</div>
               </div>
             )}
           </div>
@@ -283,6 +299,9 @@ export default function TripDetail() {
           {/* Stops */}
           <div style={{ background: "#fff", borderRadius: 16, padding: "16px 20px", marginBottom: 16, boxShadow: "0 2px 12px rgba(0,0,0,0.06)" }}>
             <h2 style={{ fontSize: 18, fontWeight: 800, color: "#1a2e2a", marginBottom: 16, textAlign: "right" }}>עצירות במסלול</h2>
+            {!(trip.stops || []).length && (
+              <p style={{ margin: 0, fontSize: 14, color: "#64748b", textAlign: "right" }}>אין עדיין עצירות במסלול הזה.</p>
+            )}
             {(trip.stops || []).map((stop: any, index: number) => (
               <div key={stop.location_id ?? stop.poi_name ?? index} role="button" tabIndex={0}
                 onClick={() => { if (stopsWithCoords.includes(stop)) focusStop(stopKey(stop, stopsWithCoords.indexOf(stop))); }}
@@ -298,7 +317,7 @@ export default function TripDetail() {
                     <bdi dir="ltr" style={{ fontSize: 11, fontWeight: 800, color: "#0d9e6e", background: "#f0fdf8", padding: "2px 6px", borderRadius: 6, fontVariantNumeric: "tabular-nums" }}>
                       {stop.arrival_time ? `${stop.arrival_time}–${fromMinutes(toMinutes(stop.arrival_time) + (stop.duration_minutes || 60))}` : ""}
                     </bdi>
-                    <span style={{ fontSize: 11, color: "#94a3b8" }}>{stop.duration_minutes} דק'</span>
+                    <span style={{ fontSize: 11, color: "#64748b" }}>{stop.duration_minutes} דק'</span>
                   </div>
                   <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
                     {stop.main_image && (
@@ -306,7 +325,7 @@ export default function TripDetail() {
                     )}
                     <div style={{ flex: 1, minWidth: 0, textAlign: "right" }}>
                       <div style={{ fontWeight: 800, fontSize: 15, color: "#1a2e2a" }}>{stop.poi_name}</div>
-                      {stop.category && <div style={{ fontSize: 12, color: "#94a3b8" }}>{stop.category}</div>}
+                      {stop.category && <div style={{ fontSize: 12, color: "#64748b" }}>{stop.category}</div>}
                     </div>
                   </div>
                   {stop.location_id && (
@@ -318,7 +337,7 @@ export default function TripDetail() {
                         פרטים על המקום
                       </button>
                       {stopsWithCoords.includes(stop) && (
-                        <span style={{ fontSize: 12, color: "#94a3b8", alignSelf: "center" }}>לחצו על הכרטיס להצגה במפה</span>
+                        <span style={{ fontSize: 12, color: "#64748b", alignSelf: "center" }}>לחצו על הכרטיס להצגה במפה</span>
                       )}
                     </div>
                   )}
@@ -397,5 +416,58 @@ export default function TripDetail() {
       </div>
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </>
+  );
+}
+/** Owner-only form to rename a saved route and change its description. */
+function TripEditForm({ trip, onCancel, onSaved }: { trip: any; onCancel: () => void; onSaved: (t: { name: string; description: string | null }) => void }) {
+  const [name, setName] = useState<string>(trip.name ?? "");
+  const [description, setDescription] = useState<string>(trip.description ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { nameRef.current?.focus(); }, []);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const problem = routeNameError(name);
+    if (problem) { setError(problem); nameRef.current?.focus(); return; }
+    setSaving(true);
+    setError(null);
+    try {
+      const fields = { name: name.trim(), description: description.trim() || null };
+      await api.trips.update(String(trip.id), fields as any);
+      toast.success("המסלול עודכן");
+      onSaved(fields);
+    } catch (err: any) {
+      setError(err?.message || "השמירה נכשלה, נסו שוב");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const field = { width: "100%", boxSizing: "border-box" as const, border: "1.5px solid #e2e8f0", borderRadius: 12, padding: "10px 12px", fontSize: 14, fontFamily: "Heebo, sans-serif", direction: "rtl" as const };
+  return (
+    <form onSubmit={submit} noValidate aria-label="עריכת המסלול"
+      style={{ background: "#fff", borderRadius: 16, padding: "16px 20px", marginBottom: 16, boxShadow: "0 2px 12px rgba(0,0,0,0.06)", textAlign: "right" }}>
+      <label htmlFor="trip-edit-name" style={{ display: "block", fontSize: 13, fontWeight: 700, color: "#1a2e2a", marginBottom: 6 }}>שם המסלול *</label>
+      <input id="trip-edit-name" ref={nameRef} value={name} maxLength={ROUTE_NAME_MAX}
+        onChange={e => { setName(e.target.value); if (error) setError(null); }}
+        aria-invalid={!!error} aria-describedby={error ? "trip-edit-error" : undefined}
+        style={{ ...field, borderColor: error ? "#dc2626" : "#e2e8f0" }} />
+      <label htmlFor="trip-edit-desc" style={{ display: "block", fontSize: 13, fontWeight: 700, color: "#1a2e2a", margin: "12px 0 6px" }}>תיאור</label>
+      <textarea id="trip-edit-desc" value={description} maxLength={1000} rows={3}
+        onChange={e => setDescription(e.target.value)} style={{ ...field, resize: "vertical" }} />
+      {error && <div id="trip-edit-error" role="alert" style={{ color: "#dc2626", fontSize: 13, marginTop: 8 }}>{error}</div>}
+      <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+        <button type="submit" disabled={saving}
+          style={{ flex: 1, background: "#0d9e6e", color: "#fff", border: "none", borderRadius: 12, padding: "10px 16px", cursor: saving ? "wait" : "pointer", fontWeight: 700, fontFamily: "Heebo, sans-serif" }}>
+          {saving ? "שומר..." : "שמירה"}
+        </button>
+        <button type="button" onClick={onCancel} disabled={saving}
+          style={{ background: "#f1f5f9", color: "#334155", border: "none", borderRadius: 12, padding: "10px 16px", cursor: "pointer", fontWeight: 700, fontFamily: "Heebo, sans-serif" }}>
+          ביטול
+        </button>
+      </div>
+    </form>
   );
 }

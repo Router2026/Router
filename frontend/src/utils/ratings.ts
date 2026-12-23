@@ -1,5 +1,12 @@
 // Which ratings a place has — see components/RatingBadges (Google and Router users, shown apart).
 
+/**
+ * PRODUCT DECISION (Dec 2026): too few Router users rate places yet, so only Google's rating is
+ * shown. Users can still rate (the data keeps building); turn this on to show their average again.
+ * The backend has the same switch for sorting: SHOW_ROUTER_RATING in lib/locations/location-service.
+ */
+export const SHOW_ROUTER_RATING = false;
+
 export interface RatingSource {
   google_rating?: number | null;
   google_rating_count?: number | null;
@@ -9,7 +16,7 @@ export interface RatingSource {
 }
 
 export const hasGoogle = (p: RatingSource) => typeof p.google_rating === 'number' && p.google_rating > 0;
-export const hasUsers = (p: RatingSource) => typeof p.user_rating === 'number' && (p.user_rating_count ?? 0) > 0;
+export const hasUsers = (p: RatingSource) => SHOW_ROUTER_RATING && typeof p.user_rating === 'number' && (p.user_rating_count ?? 0) > 0;
 export const hasAnyRating = (p: RatingSource) => hasGoogle(p) || hasUsers(p);
 
 const num = (v: unknown): number | null => {

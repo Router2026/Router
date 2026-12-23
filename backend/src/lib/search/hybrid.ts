@@ -12,6 +12,16 @@ export const PER_LIST_LIMIT = 50;
 export const REGION_BOOST = 1 / (RRF_K + 1);
 /** Added per detected attribute the location has (accessible, shaded, ...). */
 export const ATTRIBUTE_BOOST = 1 / (RRF_K + 1);
+/**
+ * Cosine distance past which a vector neighbour is noise. Measured on the catalogue
+ * (text-embedding-3-small): relevant top hits sit at 0.40–0.58, unrelated tails past 0.60.
+ */
+export const MAX_VECTOR_DISTANCE = 0.62;
+/**
+ * Stricter cut when no query word appears anywhere in the catalogue text. Keyboard mashing
+ * ("גכדגכדג", "asdkjhqwe") lands at 0.54–0.80, so it comes back empty instead of 50 random places.
+ */
+export const UNKNOWN_WORDS_MAX_VECTOR_DISTANCE = 0.5;
 
 export type AttributeMode = "boost" | "filter";
 
@@ -34,6 +44,8 @@ export interface HybridSqlParams {
   attributes?: AttributeKey[];
   /** "boost" (default): rank matching places higher. "filter": require all of them. */
   attributeMode?: AttributeMode;
+  /** Vector neighbours farther than this are dropped (default MAX_VECTOR_DISTANCE). */
+  maxVectorDistance?: number;
   limit: number;
 }
 
@@ -78,6 +90,7 @@ export function buildHybridSql(p: HybridSqlParams): { sql: string; params: unkno
   const q = add(p.ftsText);
   const like = add(`%${p.ftsText.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
   const vec = add(p.vector);
+  const maxDist = add(p.maxVectorDistance ?? MAX_VECTOR_DISTANCE);
   const boost = add(p.boostRegionSlugs);
   const perList = add(PER_LIST_LIMIT);
   const k = add(RRF_K);
@@ -108,6 +121,7 @@ vec AS (
   FROM location_embeddings e
   JOIN filtered f ON f.id = e.location_id
   WHERE ${vec}::vector IS NOT NULL
+    AND (e.embedding <=> ${vec}::vector) <= ${maxDist}::float8
   ORDER BY rnk
   LIMIT ${perList}
 ),
@@ -117,6 +131,7 @@ vec_region AS (
   FROM location_embeddings e
   JOIN filtered f ON f.id = e.location_id
   WHERE ${vec}::vector IS NOT NULL
+    AND (e.embedding <=> ${vec}::vector) <= ${maxDist}::float8
     AND f.region_slug = ANY(${boost}::text[])
   ORDER BY rnk
   LIMIT ${perList}
@@ -127,6 +142,7 @@ vec_attr AS (
   FROM location_embeddings e
   JOIN filtered f ON f.id = e.location_id
   WHERE ${vec}::vector IS NOT NULL
+    AND (e.embedding <=> ${vec}::vector) <= ${maxDist}::float8
     AND f.attr_match
   ORDER BY rnk
   LIMIT ${perList}
@@ -255,4 +271,22 @@ WHERE named.tier > 0
 ORDER BY named.tier DESC, score DESC, l.average_rating DESC NULLS LAST, l.id
 LIMIT ${limit}`;
   return { sql, params };
+}
+
+// ── Known-words check ─────────────────────────────────────────────────────────
+
+/** Query words as prefix terms for to_tsquery ("מעיין" → "מעיין:*"); letters/digits only, so safe. */
+export function queryWordTerms(text: string): string[] {
+  const words = text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 2);
+  return [...new Set(words)].slice(0, 12).map((w) => `${w}:*`);
+}
+
+/** One row when any query word (as a prefix) appears in any place's indexed text, else none. */
+export function buildKnownWordsSql(text: string): { sql: string; params: unknown[] } | null {
+  const terms = queryWordTerms(text);
+  if (!terms.length) return null;
+  return {
+    sql: `SELECT 1 AS known FROM locations l WHERE l.search_vec @@ to_tsquery('simple', $1) LIMIT 1`,
+    params: [terms.join(" | ")],
+  };
 }

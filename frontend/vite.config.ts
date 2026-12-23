@@ -66,9 +66,9 @@ export default defineConfig({
       },
 
       manifest: {
-        name: 'ראוטר — טיולים בטבע ישראל',
-        short_name: 'ראוטר',
-        description: 'גלה אתרי טבע, צור מסלולים ושתף חוויות בטבע הישראלי',
+        name: 'Router — טיולים בטבע ישראל',
+        short_name: 'Router',
+        description: 'גלו אתרי טבע, צרו מסלולים ושתפו חוויות בטבע הישראלי',
         theme_color: '#0d9e6e',
         background_color: '#f7f3e8',
         display: 'standalone',

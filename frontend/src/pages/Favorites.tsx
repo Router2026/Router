@@ -2,7 +2,8 @@
 // Shows the authenticated user's saved locations with a map.
 
 import { useNavigate } from 'react-router-dom';
-import { MapContainer, CircleMarker, Tooltip } from 'react-leaflet';
+import { MapContainer, CircleMarker, Tooltip, useMap } from 'react-leaflet';
+import { useEffect } from 'react';
 import { BaseTileLayer } from '../utils/mapTiles';
 import 'leaflet/dist/leaflet.css';
 import { useAuth } from '../context/AuthContext';
@@ -11,6 +12,7 @@ import FavoriteButton from '../components/FavoriteButton';
 import Glyph from '../components/Glyph';
 import RatingBadges from '../components/RatingBadges';
 import { ratingFromRow } from '../utils/ratings';
+import PageSkeleton from '../components/PageSkeleton';
 
 const DIFF_COLOR: Record<string, string> = {
   'קל - משפחות': '#16a34a', 'קל': '#16a34a',
@@ -27,7 +29,7 @@ export default function Favorites() {
       <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', direction: 'rtl', padding: 20 }}>
         <div style={{ fontSize: 48, marginBottom: 16 }}><Glyph e="❤️" /></div>
         <div style={{ fontSize: 22, fontWeight: 800, color: '#1a2e2a', marginBottom: 8 }}>המועדפים שלי</div>
-        <div style={{ fontSize: 14, color: '#94a3b8', textAlign: 'center', maxWidth: 260, marginBottom: 24 }}>
+        <div style={{ fontSize: 14, color: '#64748b', textAlign: 'center', maxWidth: 260, marginBottom: 24 }}>
           התחברו כדי לשמור מיקומים מועדפים
         </div>
         <button onClick={() => navigate('/Login')} style={{ padding: '12px 32px', border: 'none', borderRadius: 16, background: 'linear-gradient(135deg,#0d9e6e,#0bba7e)', color: '#fff', fontSize: 16, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
@@ -57,6 +59,7 @@ export default function Favorites() {
         <div style={{ height: 220 }}>
           <MapContainer center={mapCenter} zoom={8} style={{ height: '100%' }} zoomControl={false} attributionControl={false}>
             <BaseTileLayer />
+            <FitPins points={pinsWithCoords.map(f => [f.latitude!, f.longitude!] as [number, number])} />
             {pinsWithCoords.map(f => (
               <CircleMarker
                 key={f.id}
@@ -75,13 +78,13 @@ export default function Favorites() {
       {/* List */}
       <div style={{ maxWidth: 680, margin: '0 auto', padding: '20px 16px' }}>
         {loading && (
-          <div style={{ textAlign: 'center', padding: 60, color: '#94a3b8' }}>טוען...</div>
+          <PageSkeleton header={false} />
         )}
         {!loading && !favorites.length && (
           <div style={{ textAlign: 'center', padding: 60 }}>
             <div style={{ fontSize: 48, marginBottom: 12 }}><Glyph e="💔" /></div>
             <div style={{ fontSize: 18, fontWeight: 700, color: '#1a2e2a' }}>אין מועדפים עדיין</div>
-            <div style={{ color: '#94a3b8', marginTop: 6, marginBottom: 20 }}>לחצו על בכל מיקום כדי לשמור אותו</div>
+            <div style={{ color: '#64748b', marginTop: 6, marginBottom: 20 }}>לחצו על בכל מיקום כדי לשמור אותו</div>
             <button onClick={() => navigate('/Explore')} style={{ padding: '12px 24px', border: 'none', borderRadius: 14, background: '#0d9e6e', color: '#fff', fontFamily: 'Heebo, sans-serif', fontWeight: 700, cursor: 'pointer' }}>
               גלו מיקומים
             </button>
@@ -123,7 +126,7 @@ export default function Favorites() {
                 <div style={{ fontSize: 16, fontWeight: 700, color: '#1a2e2a' }}>{fav.name}</div>
                 <div style={{ display: 'flex', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
                   {fav.category && <span style={{ fontSize: 12, color: '#64748b' }}>{fav.category}</span>}
-                  {fav.region_name && <span style={{ fontSize: 12, color: '#94a3b8' }}>• {fav.region_name}</span>}
+                  {fav.region_name && <span style={{ fontSize: 12, color: '#64748b' }}>• {fav.region_name}</span>}
                   {fav.difficulty && (
                     <span style={{ fontSize: 12, color: DIFF_COLOR[fav.difficulty] || '#64748b', fontWeight: 600 }}>
                       • {fav.difficulty}
@@ -141,4 +144,16 @@ export default function Favorites() {
       </div>
     </div>
   );
+}
+
+/** Shows every saved place: one pin gets a close zoom, several get the box around them. */
+function FitPins({ points }: Readonly<{ points: [number, number][] }>) {
+  const map = useMap();
+  const key = points.map(p => p.join(',')).join(';');
+  useEffect(() => {
+    if (points.length === 1) map.setView(points[0], 11);
+    else if (points.length > 1) map.fitBounds(points, { padding: [24, 24], maxZoom: 12 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refit only when the pins change
+  }, [map, key]);
+  return null;
 }

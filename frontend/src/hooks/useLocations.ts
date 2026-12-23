@@ -32,10 +32,13 @@ export function useRegions() {
 
 // ── Flat POI list scoped to one region (MapView) ──────────────────────────────
 
+/** The map shows at most this many places per region (the API's page cap), the top rated first. */
+export const REGION_MAP_LIMIT = 100;
+
 export function useLocationsByRegion(regionName: string | null) {
     return useQuery<POI[]>({
         queryKey: locationKeys.list({ region: regionName }),
-        queryFn: () => api.locations.list({ region: regionName!, limit: 100 }),
+        queryFn: () => api.locations.list({ region: regionName!, limit: REGION_MAP_LIMIT }),
         enabled: !!regionName,
         staleTime: 5 * 60 * 1000,
     });

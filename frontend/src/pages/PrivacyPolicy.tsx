@@ -1,9 +1,10 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { InfoPage, infoLink } from '../components/InfoPage';
+import { CONTACT_EMAIL } from '../utils/constants';
 
 
 export default function PrivacyPolicy() {
-  const navigate = useNavigate();
 
   const section = (title: string, children: React.ReactNode) => (
     <section style={{ marginBottom: 28 }}>
@@ -17,21 +18,7 @@ export default function PrivacyPolicy() {
   );
 
   return (
-    <div dir="rtl" style={{ minHeight: '100vh', background: '#f8fafc', fontFamily: 'Heebo, sans-serif' }}>
-      {/* Header */}
-      <div style={{ background: 'linear-gradient(135deg, #0d9e6e 0%, #0bba7e 100%)', padding: '24px 20px 20px', color: '#fff' }}>
-        <button
-          onClick={() => navigate(-1)}
-          aria-label="חזרה"
-          style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 10, padding: '6px 14px', color: '#fff', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 14, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}
-        >
-          ← חזרה
-        </button>
-        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800 }}>מדיניות פרטיות</h1>
-        <p style={{ margin: '6px 0 0', fontSize: 13, opacity: 0.85 }}>עודכן לאחרונה: יוני 2025</p>
-      </div>
-
-      <div style={{ maxWidth: 680, margin: '0 auto', padding: '28px 20px 60px' }}>
+    <InfoPage title="מדיניות פרטיות" updated="דצמבר 2026">
 
         {section('1. מידע שאנו אוספים', (
           <>
@@ -95,10 +82,10 @@ export default function PrivacyPolicy() {
 
         {section('8. יצירת קשר', (
           <p>
-            לכל שאלה בנושא פרטיות, ניתן לפנות אלינו דרך עמוד הפרופיל באפליקציה.
+            לכל שאלה או בקשה בנושא פרטיות, כתבו לנו ל־<a href={`mailto:${CONTACT_EMAIL}`} style={infoLink} dir="ltr">{CONTACT_EMAIL}</a>.
+            הסבר על מחיקת חשבון: <Link to="/delete-account" style={infoLink}>מחיקת חשבון</Link>.
           </p>
         ))}
-      </div>
-    </div>
+    </InfoPage>
   );
 }

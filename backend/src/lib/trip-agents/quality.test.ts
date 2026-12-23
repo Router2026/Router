@@ -97,6 +97,14 @@ describe('tip wording', () => {
     expect(p).toContain('Never state parking, prices, opening hours')
   })
 
+  it('does not pass the default "קל" as a fact, and only attributes what the user wrote', async () => {
+    const plan = await runPlannerAgent({ intent: INTENT, places: [poi(1), poi(2)].map(ok), sunset: '16:40' }, matrixDeps([[0, 10], [10, 0]]))
+    const p = buildSummaryPrompt('טיול יום באזור גליל עליון למשפחה', INTENT, plan)
+    const stopsJson = p.slice(p.indexOf('Stops: '))
+    expect(stopsJson).not.toContain('"difficulty"')
+    expect(p).toContain("Attribute to the user ONLY what is written in 'User asked'")
+  })
+
   it('a tip that only repeated the times is dropped entirely', async () => {
     const plan = await runPlannerAgent({ intent: INTENT, places: [poi(1), poi(2)].map(ok), sunset: '16:40' }, matrixDeps([[0, 10], [10, 0]]))
     const parse = vi.fn(async () => ({

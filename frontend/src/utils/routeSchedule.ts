@@ -139,7 +139,8 @@ export function buildSchedule(
     const drive = prev && hasCoords(here) ? estimateDriveMinutes(haversineKm(prev, here)) : 0;
     if (driveTotal !== null) driveTotal += drive;
     clock += drive;
-    const duration = poi.duration_minutes || 60;
+    // Estimates may use the stored guess; it is never shown as the place's fact.
+    const duration = poi.duration_minutes || poi.raw_duration_minutes || 60;
     const arrival = fromMinutes(clock);
     clock += duration;
     prev = hasCoords(here) ? here : prev;

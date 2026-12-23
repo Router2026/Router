@@ -122,7 +122,7 @@ export default function RouteMap({
 
   if (points.length === 0) {
     return (
-      <div style={{ height, borderRadius: 16, background: '#eef2f1', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontSize: 13 }}>
+      <div style={{ height, borderRadius: 16, background: '#eef2f1', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b', fontSize: 13 }}>
         אין מיקומים להצגה על המפה
       </div>
     );

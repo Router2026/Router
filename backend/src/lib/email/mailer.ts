@@ -73,3 +73,37 @@ export async function sendPasswordResetEmail(email: string, token: string) {
     `,
   });
 }
+
+/** True when real email can be sent (SMTP configured). Without it links are only logged. */
+export function canSendEmail(): boolean {
+  return !!process.env.SMTP_HOST;
+}
+
+export async function sendEmailChangeEmail(newEmail: string, token: string) {
+  const base = process.env.FRONTEND_URL || APP_URL;
+  const link = `${base}/confirm-email?token=${encodeURIComponent(token)}`;
+
+  const transporter = getTransporter();
+  if (!transporter) {
+    console.log(`\n[EMAIL - CHANGE] To: ${newEmail}\nLink: ${link}\n`);
+    return;
+  }
+
+  await transporter.sendMail({
+    from: FROM,
+    to: newEmail,
+    subject: "אישור כתובת אימייל חדשה – Router",
+    html: `
+      <div dir="rtl" style="font-family:Arial,sans-serif;max-width:500px;margin:0 auto;padding:24px;background:#f8fafc;border-radius:12px">
+        <h2 style="color:#0d9e6e">אישור כתובת אימייל חדשה</h2>
+        <p style="color:#374151">ביקשתם להחליף את כתובת האימייל של החשבון ב־Router לכתובת זו. לחצו על הכפתור כדי לאשר:</p>
+        <a href="${link}" style="display:inline-block;margin:16px 0;padding:14px 28px;background:#0d9e6e;color:#fff;border-radius:10px;text-decoration:none;font-weight:bold;font-size:16px">
+          אישור הכתובת
+        </a>
+        <p style="color:#6b7280;font-size:13px">הקישור תקף לשעה אחת. אם לא ביקשתם את השינוי, התעלמו מאימייל זה והכתובת הקודמת תישאר.</p>
+        <hr style="border:none;border-top:1px solid #e5e7eb;margin:20px 0">
+        <p style="color:#9ca3af;font-size:12px">Router · routeril.com</p>
+      </div>
+    `,
+  });
+}

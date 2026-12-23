@@ -16,7 +16,7 @@ function inviteUrl(token: string) {
 }
 
 function whatsappUrl(tripName: string, url: string) {
-  return `https://wa.me/?text=${encodeURIComponent(`בואו נתכנן ביחד את "${tripName}" בראוטר – תציעו מקומות ותצביעו\n${url}`)}`;
+  return `https://wa.me/?text=${encodeURIComponent(`בואו נתכנן ביחד את "${tripName}" ב־Router – תציעו מקומות ותצביעו\n${url}`)}`;
 }
 
 // Only a hash of the invite token is on the server, so the link the owner created is kept on

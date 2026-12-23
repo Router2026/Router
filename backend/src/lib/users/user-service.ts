@@ -67,19 +67,17 @@ export async function getLeaderboard(): Promise<RouterUser[]> {
 export async function getStats(): Promise<{
   total_locations: number;
   total_regions:   number;
-  average_rating:  number;
 }> {
+  // Real counts only. There used to be an average rating here with a made-up 4.8 fallback,
+  // blending Google and Router ratings; it had no honest source, so it is gone.
   const { rows } = await rawDb.query(
     `SELECT
-       (SELECT COUNT(*)::int            FROM locations) AS total_locations,
-       (SELECT COUNT(*)::int            FROM regions)   AS total_regions,
-       (SELECT ROUND(AVG(average_rating)::numeric, 1)
-        FROM locations)                                 AS average_rating`
+       (SELECT COUNT(*)::int FROM locations) AS total_locations,
+       (SELECT COUNT(*)::int FROM regions)   AS total_regions`
   );
   return {
     total_locations: (rows[0].total_locations as number) || 0,
     total_regions:   (rows[0].total_regions   as number) || 0,
-    average_rating:  Number.parseFloat(rows[0].average_rating as string) || 4.8,
   };
 }
 

@@ -136,7 +136,7 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
 }
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
-    return <div style={{ fontSize: 11, fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 5 }}>{children}</div>;
+    return <div style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 5 }}>{children}</div>;
 }
 
 function InputField({ label, value, onChange, type = 'text', placeholder = '', step, readOnly }: {
@@ -223,8 +223,8 @@ function EditForm({ poi, regions, onClose, onSaved, onDeleted, onMediaChanged, i
         name: poi.name,
         description: poi.description || '',
         category: poi.category,
-        difficulty: poi.difficulty || '',
-        duration_minutes: String(poi.duration_minutes ?? ''),
+        difficulty: poi.difficulty || poi.raw_difficulty || '',
+        duration_minutes: String(poi.duration_minutes ?? poi.raw_duration_minutes ?? ''),
         has_water: poi.has_water ?? false,
         has_shade: poi.has_shade ?? false,
         accessible: poi.accessible ?? false,
@@ -262,7 +262,6 @@ function EditForm({ poi, regions, onClose, onSaved, onDeleted, onMediaChanged, i
                 name: edit.name,
                 description: edit.description,
                 category: edit.category,
-                difficulty: edit.difficulty || null,
                 has_water: edit.has_water,
                 has_shade: edit.has_shade,
                 accessible: edit.accessible,
@@ -277,7 +276,12 @@ function EditForm({ poi, regions, onClose, onSaved, onDeleted, onMediaChanged, i
                 source_id: edit.source_id || undefined,
                 uploaded_by: edit.uploaded_by || null,
             };
-            if (edit.duration_minutes) payload.duration_minutes = Number.parseInt(edit.duration_minutes);
+            // Sent only when changed: saving them marks them as set by a person (shown to users,
+            // migration 0033), and an untouched import guess must not become a "fact".
+            if (edit.difficulty !== (poi.difficulty || poi.raw_difficulty || '')) payload.difficulty = edit.difficulty || null;
+            if (edit.duration_minutes && edit.duration_minutes !== String(poi.duration_minutes ?? poi.raw_duration_minutes ?? '')) {
+                payload.duration_minutes = Number.parseInt(edit.duration_minutes);
+            }
             if (edit.region_id) payload.region_id = Number.parseInt(edit.region_id);
 
             const res = await adminFetch<{ data: Partial<AdminPOI> }>(`/locations/${poi.id}`, {
@@ -388,7 +392,7 @@ function EditForm({ poi, regions, onClose, onSaved, onDeleted, onMediaChanged, i
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontWeight: 800, fontSize: 16, color: '#1a2e2a', lineHeight: 1.2 }}>{poi.name}</div>
-                        <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 3 }}>
+                        <div style={{ fontSize: 12, color: '#64748b', marginTop: 3 }}>
                             {poi.category} · {poi.region} · ID {poi.id}
                         </div>
                     </div>
@@ -463,9 +467,9 @@ function EditForm({ poi, regions, onClose, onSaved, onDeleted, onMediaChanged, i
                                         onFocus={e => e.target.style.borderColor = '#0d9e6e'}
                                         onBlur={e => e.target.style.borderColor = '#e2e8f0'}
                                     />
-                                    <span style={{ fontSize: 11, color: '#94a3b8', whiteSpace: 'nowrap' }}>מותאם</span>
+                                    <span style={{ fontSize: 11, color: '#64748b', whiteSpace: 'nowrap' }}>מותאם</span>
                                 </div>
-                                <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 4 }}>
+                                <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
                                     קטגוריה נוכחית: <strong style={{ color: '#0d9e6e' }}>{edit.category}</strong>
                                 </div>
                             </div>
@@ -500,7 +504,7 @@ function EditForm({ poi, regions, onClose, onSaved, onDeleted, onMediaChanged, i
                                 <input type="range" min="0" max="5" step="0.1" value={edit.average_rating}
                                     onChange={e => set('average_rating', e.target.value)}
                                     style={{ width: '100%', marginTop: 8, accentColor: '#0d9e6e' }} />
-                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: '#94a3b8' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: '#64748b' }}>
                                     <span>0</span><span>2.5</span><span>5</span>
                                 </div>
                             </div>
@@ -671,7 +675,7 @@ function EditForm({ poi, regions, onClose, onSaved, onDeleted, onMediaChanged, i
                                 </button>
                                 {confirmDelete && (
                                     <button onClick={() => setConfirmDelete(false)}
-                                        style={{ width: '100%', padding: '10px', border: 'none', background: 'transparent', color: '#94a3b8', fontSize: 13, cursor: 'pointer', marginTop: 8, fontFamily: 'Heebo, sans-serif' }}>
+                                        style={{ width: '100%', padding: '10px', border: 'none', background: 'transparent', color: '#64748b', fontSize: 13, cursor: 'pointer', marginTop: 8, fontFamily: 'Heebo, sans-serif' }}>
                                         ביטול
                                     </button>
                                 )}

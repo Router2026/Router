@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { ApiError, type PlanKind, type PlanMember, type PlanStage } from '../../api';
 
 export const C = {
-  ink: '#1a2e2a', muted: '#64748b', faint: '#94a3b8', line: '#e2e8f0', bg: '#f8fafc',
+  ink: '#1a2e2a', muted: '#64748b', faint: '#64748b', line: '#e2e8f0', bg: '#f8fafc',
   accent: '#0d9e6e', soft: '#f0fdf8', deep: '#065f46', purple: '#7c3aed', purpleSoft: '#f5f3ff',
   amber: '#b45309', amberSoft: '#fffbeb', red: '#dc2626',
 };

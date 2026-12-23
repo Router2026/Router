@@ -41,7 +41,7 @@ export default function Leaderboard() {
           background: '#fff', borderRadius: 16,
           boxShadow: '0 8px 32px rgba(0,0,0,0.10)', padding: '20px',
         }}>
-          <div style={{ fontSize: 12, color: '#94a3b8', fontWeight: 600, marginBottom: 4, textAlign: 'right' }}>המיקום שלך</div>
+          <div style={{ fontSize: 12, color: '#64748b', fontWeight: 600, marginBottom: 4, textAlign: 'right' }}>המיקום שלך</div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div style={{ fontSize: 28, fontWeight: 800, color: '#d97706' }}>#{myRank}</div>
             <div style={{ textAlign: 'right' }}>
@@ -71,7 +71,7 @@ export default function Leaderboard() {
               {i < 3 ? (
                 <span style={{ fontSize: 22 }}><Glyph e={MEDALS[i]} /></span>
               ) : (
-                <span style={{ fontSize: 16, fontWeight: 800, color: '#94a3b8' }}>#{i + 1}</span>
+                <span style={{ fontSize: 16, fontWeight: 800, color: '#64748b' }}>#{i + 1}</span>
               )}
             </div>
 
@@ -88,13 +88,13 @@ export default function Leaderboard() {
             {/* Info */}
             <div style={{ flex: 1, textAlign: 'right' }}>
               <div style={{ fontSize: 15, fontWeight: 800, color: '#1a2e2a' }}>@{user.username}</div>
-              <div style={{ fontSize: 12, color: '#94a3b8' }}>{user.level}</div>
+              <div style={{ fontSize: 12, color: '#64748b' }}>{user.level}</div>
             </div>
 
             {/* XP */}
             <div style={{ textAlign: 'left' }}>
               <div style={{ fontSize: 16, fontWeight: 800, color: '#d97706' }}>{user.xp_points?.toLocaleString()}</div>
-              <div style={{ fontSize: 10, color: '#94a3b8', fontWeight: 600 }}>XP</div>
+              <div style={{ fontSize: 10, color: '#64748b', fontWeight: 600 }}>XP</div>
             </div>
           </div>
         ))}

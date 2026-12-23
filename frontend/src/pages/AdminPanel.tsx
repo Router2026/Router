@@ -241,10 +241,10 @@ function CommunityPoisTab() {
       </div>
 
       {loading && (
-        <div style={{ textAlign: 'center', padding: 40, color: '#94a3b8' }}>טוען...</div>
+        <div style={{ textAlign: 'center', padding: 40, color: '#64748b' }}>טוען...</div>
       )}
       {!loading && pois.length === 0 && (
-        <div style={{ textAlign: 'center', padding: 40, color: '#94a3b8' }}>
+        <div style={{ textAlign: 'center', padding: 40, color: '#64748b' }}>
           אין מיקומים להצגה
         </div>
       )}
@@ -272,7 +272,7 @@ function CommunityPoisTab() {
                   <div style={{ fontSize: 15, fontWeight: 800, color: '#1a2e2a' }}>
                     {poi.name}
                   </div>
-                  <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
+                  <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
                     {poi.category} · {poi.submitter_username ?? 'אנונימי'}
                   </div>
                 </div>
@@ -288,7 +288,7 @@ function CommunityPoisTab() {
                 )}
               </div>
               {poi.submitter_username && (
-                <div style={{ fontSize: 11, color: '#94a3b8', textAlign: 'right', marginBottom: 6 }}>
+                <div style={{ fontSize: 11, color: '#64748b', textAlign: 'right', marginBottom: 6 }}>
                   הועלה על ידי: <strong>{poi.submitter_username}</strong>
                   {poi.submitter_email && ` (${maskEmail(poi.submitter_email)})`}
                 </div>
@@ -532,7 +532,7 @@ export default function AdminPanel() {
   };
 
   if (isLoading || loadingData) {
-    return <div style={{ padding: 40, textAlign: 'center', color: '#94a3b8' }}>טוען...</div>;
+    return <div style={{ padding: 40, textAlign: 'center', color: '#64748b' }}>טוען...</div>;
   }
 
   return (
@@ -652,7 +652,7 @@ export default function AdminPanel() {
                       }}>Admin</span>
                     )}
                   </div>
-                  <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>{maskEmail(u.email)}</div>
+                  <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>{maskEmail(u.email)}</div>
                   <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 1 }}>
                     {u.xp_points} XP · {u.level}
                   </div>
@@ -683,7 +683,7 @@ export default function AdminPanel() {
               );
             })}
             {users.length === 0 && (
-              <div style={{ textAlign: 'center', padding: 40, color: '#94a3b8' }}>אין משתמשים</div>
+              <div style={{ textAlign: 'center', padding: 40, color: '#64748b' }}>אין משתמשים</div>
             )}
           </div>
         )}
@@ -713,7 +713,7 @@ export default function AdminPanel() {
                 <button type="button" style={{ flex: 1, textAlign: 'right', cursor: 'pointer', background: 'none', border: 'none', padding: 0 }}
                   onClick={() => navigate(`/TripDetail?id=${r.id}`)}>
                   <div style={{ fontWeight: 800, fontSize: 15, color: '#1a2e2a' }}>{r.name}</div>
-                  <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>
+                  <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
                     {r.region} · {r.stops?.length || 0} עצירות · {r.total_duration_hours} שעות
                   </div>
                 </button>
@@ -732,7 +732,7 @@ export default function AdminPanel() {
               );
             })}
             {routes.length === 0 && (
-              <div style={{ textAlign: 'center', padding: 40, color: '#94a3b8' }}>אין מסלולים</div>
+              <div style={{ textAlign: 'center', padding: 40, color: '#64748b' }}>אין מסלולים</div>
             )}
           </div>
         )}

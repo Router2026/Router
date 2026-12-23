@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, type POI, geocodeCity, haversineDistance, type GeocodedCity } from '../api';
 import { useTripBucket } from '../context/TripBucketContext';
 import { useFavorites } from '../context/FavoritesContext';
@@ -153,6 +153,8 @@ async function executeFetch(params: FetchPageParams): Promise<FetchPageResult | 
 // relevance-ranked page — there is no offset pagination for relevance results.
 
 const SEMANTIC_LIMIT = 50;
+/** Offered when a search finds nothing. */
+const EMPTY_SUGGESTIONS = ['עין גדי', 'מפל', 'תצפית', 'מעיין מוצל'];
 /** Relevance results shown at first; the rest behind "הצג עוד". */
 const SEMANTIC_PAGE = 20;
 
@@ -239,7 +241,7 @@ function FilterPanel({
   selectedDifficulties, setSelectedDifficulties,
   hasWater, setHasWater, hasShade, setHasShade, accessible, setAccessible,
   dynamicRegions, dynamicCategories,
-  sortByProximity, handleProximityToggle, geoLoading, geoError,
+  sortByProximity, handleProximityToggle, geoLoading, geoError, onClearUrl,
 }: Record<string, unknown>) {
   if (!open) return null;
   const toggle = (arr: string[], setArr: (v: string[]) => void, val: string) =>
@@ -260,10 +262,12 @@ function FilterPanel({
       <button type="button" aria-label="סגור" onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)', border: 'none', cursor: 'default', padding: 0 }} />
       <div style={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: 300, background: '#fff', overflowY: 'auto', padding: '24px 20px', direction: 'rtl' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-          <button onClick={() => {
+          <button type="button" onClick={() => {
             setSelectedRegions([]); setSelectedCategories([]); setSelectedDifficulties([]);
             setHasWater(false); setHasShade(false); setAccessible(false);
             if (sortByProximity) handleProximityToggle();
+            // A category that came in the link (?category=) would come back on the next render.
+            (onClearUrl as () => void)();
           }} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, color: '#64748b', fontFamily: 'Heebo, sans-serif' }}>
             נקה הכל
           </button>
@@ -340,10 +344,10 @@ const POICard = React.memo(function POICard({ poi, onDelete, onBeforeNavigate }:
   onBeforeNavigate?: () => void;
 }) {
   const { isFavorite, toggleFavorite } = useFavorites();
-  const navigate = useNavigate();
   const { addPoi, removePoi, hasPoi } = useTripBucket();
   const { user, isGuest } = useAuth();
-  const diff = DIFF_COLORS[poi.difficulty] || DIFF_COLORS['קל'];
+  // Only a difficulty someone set; no colour = an unknown value, not shown.
+  const diff = DIFF_COLORS[poi.difficulty];
   const inBucket = hasPoi(poi.id);
   const bucketLock = useGuestLock('הוספה לסל המסלול');
   const favLock = useGuestLock('שמירת מועדפים');
@@ -362,12 +366,15 @@ const POICard = React.memo(function POICard({ poi, onDelete, onBeforeNavigate }:
     ? { ariaLabel: 'הסר מסל המסלול', border: '1.5px solid #0d9e6e', bg: '#f0fdf8', color: '#0d9e6e' }
     : { ariaLabel: 'הוסף לסל המסלול', border: '1.5px solid #e2e8f0', bg: '#f8fafc', color: '#64748b' };
   const bucketStyle = isGuest
-    ? { ariaLabel: 'הוספה לסל המסלול — דרוש חשבון', border: '1.5px solid #e2e8f0', bg: '#f8fafc', color: '#94a3b8' }
+    ? { ariaLabel: 'הוספה לסל המסלול — דרוש חשבון', border: '1.5px solid #e2e8f0', bg: '#f8fafc', color: '#64748b' }
     : bucketStyleActive;
 
   return (
-    <button type="button" onClick={() => { onBeforeNavigate?.(); navigate(`/POIDetail?id=${poi.id}`); }}
-      style={{ background: '#fff', borderRadius: 16, overflow: 'hidden', boxShadow: '0 2px 16px rgba(0,0,0,0.07)', cursor: 'pointer', transition: 'transform 0.15s ease', border: 'none', padding: 0, textAlign: 'right', display: 'block', width: '100%' }}>
+    <article
+      style={{ position: 'relative', background: '#fff', borderRadius: 16, overflow: 'hidden', boxShadow: '0 2px 16px rgba(0,0,0,0.07)', transition: 'transform 0.15s ease', textAlign: 'right', width: '100%' }}>
+      {/* The whole card opens the place; the buttons inside sit above this link (no nested buttons). */}
+      <Link to={`/POIDetail?id=${poi.id}`} onClick={() => onBeforeNavigate?.()} aria-label={poi.name}
+        style={{ position: 'absolute', inset: 0, zIndex: 1, borderRadius: 16 }} />
       <div style={{ position: 'relative', height: 160 }}>
         <img src={poi.thumbnail || poi.main_image || categoryPlaceholder(poi.category)} alt={poi.name}
           loading="lazy" decoding="async"
@@ -381,8 +388,9 @@ const POICard = React.memo(function POICard({ poi, onDelete, onBeforeNavigate }:
           </div>
         )}
 
-        <button onClick={handleFavToggle} aria-label={isFavorite(poi.id) ? 'הסר ממועדפים' : 'הוסף למועדפים'}
-          style={{ position: 'absolute', top: 10, right: 10, background: isGuest ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.9)', border: 'none', borderRadius: '50%', width: 34, height: 34, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <button type="button" onClick={handleFavToggle} aria-label={isGuest ? 'שמירה במועדפים — דרוש חשבון' : isFavorite(poi.id) ? `הסרת ${poi.name} מהמועדפים` : `שמירת ${poi.name} במועדפים`}
+          aria-pressed={isGuest ? undefined : isFavorite(poi.id)}
+          style={{ position: 'absolute', zIndex: 2, top: 10, right: 10, background: isGuest ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.9)', border: 'none', borderRadius: '50%', width: 34, height: 34, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           {isGuest
             ? <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
             : <svg width="16" height="16" viewBox="0 0 24 24" fill={isFavorite(poi.id) ? '#ef4444' : 'none'} stroke={isFavorite(poi.id) ? '#ef4444' : '#64748b'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" /></svg>
@@ -391,13 +399,13 @@ const POICard = React.memo(function POICard({ poi, onDelete, onBeforeNavigate }:
         {favLock.PromptComponent}
 
         {user?.is_admin && onDelete && (
-          <button onClick={async e => { e.stopPropagation(); if (await askConfirm({ message: `למחוק את "${poi.name}"?`, confirmText: 'מחיקה', danger: true })) onDelete(poi.id); }}
-            style={{ position: 'absolute', top: 10, left: 10, background: 'rgba(220,38,38,0.9)', border: 'none', borderRadius: '50%', width: 34, height: 34, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 8px rgba(0,0,0,0.2)' }}>
+          <button type="button" aria-label={`מחיקת ${poi.name}`} onClick={async e => { e.stopPropagation(); if (await askConfirm({ message: `למחוק את "${poi.name}"?`, confirmText: 'מחיקה', danger: true })) onDelete(poi.id); }}
+            style={{ position: 'absolute', zIndex: 2, top: 10, left: 10, background: 'rgba(220,38,38,0.9)', border: 'none', borderRadius: '50%', width: 34, height: 34, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 8px rgba(0,0,0,0.2)' }}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6" /><path d="M14 11v6" /><path d="M9 6V4h6v2" /></svg>
           </button>
 
         )}
-        {poi.difficulty && <span style={{ position: 'absolute', bottom: 10, left: 10, background: '#fff', color: diff.color, borderRadius: 8, padding: '3px 10px', fontSize: 11, fontWeight: 800, boxShadow: '0 2px 8px rgba(0,0,0,0.12)', fontFamily: 'Heebo, sans-serif' }}>{poi.difficulty}</span>}
+        {poi.difficulty && diff && <span style={{ position: 'absolute', bottom: 10, left: 10, background: '#fff', color: diff.color, borderRadius: 8, padding: '3px 10px', fontSize: 11, fontWeight: 800, boxShadow: '0 2px 8px rgba(0,0,0,0.12)', fontFamily: 'Heebo, sans-serif' }}>{poi.difficulty}</span>}
       </div>
 
       <div style={{ padding: '14px 14px 16px', direction: 'rtl' }}>
@@ -406,7 +414,7 @@ const POICard = React.memo(function POICard({ poi, onDelete, onBeforeNavigate }:
           <span style={{ fontSize: 16, fontWeight: 800, color: '#1a2e2a', fontFamily: 'Heebo, sans-serif' }}>{poi.name}</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#94a3b8' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#64748b' }}>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></svg>
             <span style={{ fontSize: 12, fontFamily: 'Heebo, sans-serif' }}>{poi.region}</span>
           </div>
@@ -417,16 +425,16 @@ const POICard = React.memo(function POICard({ poi, onDelete, onBeforeNavigate }:
           )}
         </div>
         <div style={{ display: 'flex', gap: 10, marginTop: 10, justifyContent: 'flex-end', alignItems: 'center' }}>
-          {poi.duration_minutes && <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#94a3b8', fontSize: 11 }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>{poi.duration_minutes} דק'</div>}
+          {!!poi.duration_minutes && <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#64748b', fontSize: 11 }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>{poi.duration_minutes} דק'</div>}
           {poi.has_water && <div style={{ color: '#0284c7', fontSize: 11, fontWeight: 600 }}>מים</div>}
           {poi.has_shade && <div style={{ color: '#16a34a', fontSize: 11, fontWeight: 600 }}>צל</div>}
         </div>
         {(() => {
           const addLabel = inBucket ? <>✓ נוסף לסל המסלול</> : <>+ הוספה מהירה למסלול</>;
           return (
-            <button onClick={handleBucketToggle}
+            <button type="button" onClick={handleBucketToggle}
               aria-label={bucketStyle.ariaLabel}
-              style={{ marginTop: 10, width: '100%', padding: '7px', border: bucketStyle.border, borderRadius: 10, background: bucketStyle.bg, color: bucketStyle.color, fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, transition: 'all 0.15s' }}>
+              style={{ position: 'relative', zIndex: 2, marginTop: 10, width: '100%', padding: '7px', border: bucketStyle.border, borderRadius: 10, background: bucketStyle.bg, color: bucketStyle.color, fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, transition: 'all 0.15s' }}>
               {isGuest
                 ? <><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg> הוספה לסל — דרוש חשבון</>
                 : addLabel
@@ -436,7 +444,7 @@ const POICard = React.memo(function POICard({ poi, onDelete, onBeforeNavigate }:
         })()}
         {bucketLock.PromptComponent}
       </div>
-    </button>
+    </article>
   );
 });
 
@@ -454,16 +462,16 @@ type FetchMode = 'normal' | 'city';
 // ── Status label helper ───────────────────────────────────────────────────────
 
 function renderStatusLabel(loading: boolean, poisLength: number, error: string | null, countLabel: string) {
-  if (loading && poisLength === 0) return <span style={{ fontSize: 14, color: '#94a3b8', fontWeight: 600 }}>טוען אתרים...</span>;
+  if (loading && poisLength === 0) return <span style={{ fontSize: 14, color: '#64748b', fontWeight: 600 }}>טוען אתרים...</span>;
   if (error) return <span style={{ fontSize: 14, color: '#dc2626', fontWeight: 600 }}>שגיאה: {error}</span>;
-  return <span style={{ fontSize: 14, color: '#94a3b8', fontWeight: 600 }}>{countLabel}</span>;
+  return <span style={{ fontSize: 14, color: '#64748b', fontWeight: 600 }}>{countLabel}</span>;
 }
 
 // ── Main Explore page ─────────────────────────────────────────────────────────
 
 export default function Explore() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const urlCategory = searchParams.get('category') || '';
   const urlQuery = searchParams.get('q') || '';
 
@@ -558,6 +566,9 @@ export default function Explore() {
     sessionStorage.setItem(EXPLORE_STATE_KEY, JSON.stringify(state));
   }, [search, selRegions, selCats, selDiffs, hasWater, hasShade, accessible, sortByProximity, userCoords]);
 
+  /** How the server matched the last free-text search ('name' = the query names places). */
+  const lastSearchModeRef = useRef<SemanticMeta['mode'] | null>(null);
+
   // ── Core fetch ────────────────────────────────────────────────────────────
   // Reads fetchModeRef synchronously at call time so it always reflects the
   // intent of whichever code path triggered it.
@@ -597,6 +608,7 @@ export default function Explore() {
 
       if (pageNum === 0) {
         semanticActiveRef.current = false;
+        lastSearchModeRef.current = null;
         setSemanticMeta(null);
       }
 
@@ -608,6 +620,7 @@ export default function Explore() {
             buildSemanticQuery(queryOpts), controller.signal,
           );
           semanticActiveRef.current = true;
+          lastSearchModeRef.current = meta.mode;
           setSemanticMeta(meta);
           setTotalCount(semanticPois.length);
           setPois(semanticPois);
@@ -698,9 +711,13 @@ export default function Explore() {
       // array directly, so we inspect it here instead of misusing setState as a
       // synchronous read mechanism (which is undefined behaviour — React batches
       // updates and the updater function is not guaranteed to run immediately).
-      const strongMatch = (normalResults ?? []).some(
-        p => p.name === term || p.name.startsWith(term + ' '),
-      );
+      // A place name wins: "נחל דן" is the reserve, not "places near kibbutz Dan". Only when the
+      // server found no place by name do we try the words as a town ("קרוב ל...").
+      // A town typed exactly ("חיפה") still means "places near the town".
+      const lowered = term.toLowerCase();
+      const namedPlaces = lastSearchModeRef.current === 'name';
+      const strongMatch = (normalResults ?? []).some(p => p.name.toLowerCase() === lowered)
+        || (!namedPlaces && (normalResults ?? []).some(p => p.name.toLowerCase().includes(lowered)));
 
       if (strongMatch) {
         cityResultRef.current = null;
@@ -708,14 +725,20 @@ export default function Explore() {
         return;
       }
 
-      // Attempt geocoding
+      // Attempt geocoding (the label is always cleared, also when a newer search cancels this one)
       setCitySearching(true);
-      const result = await geocodeCity(term);
+      let result: GeocodedCity | null = null;
+      try {
+        result = await geocodeCity(term);
+      } catch {
+        result = null;
+      } finally {
+        if (!cancelled) setCitySearching(false);
+      }
       if (cancelled) return;
 
-      setCitySearching(false);
-
-      if (!result) {
+      // When places matched by name, only a town with exactly that name may replace them.
+      if (!result || (namedPlaces && result.name.trim().toLowerCase() !== lowered)) {
         cityResultRef.current = null;
         setCityResult(null);
         return;
@@ -739,7 +762,7 @@ export default function Explore() {
 
     run();
 
-    return () => { cancelled = true; };
+    return () => { cancelled = true; setCitySearching(false); };
     // fetchPage identity changes when filters change, which correctly triggers
     // a re-run of this effect even in city mode — fixing Bug 2.
   }, [debouncedSearch, fetchPage, userCoords]);
@@ -873,7 +896,7 @@ export default function Explore() {
     <div style={{ background: '#f0f4f3', minHeight: '100vh', paddingBottom: 40, direction: 'rtl' }}>
       {urlCategory && (
         <div style={{ background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)', padding: '10px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', direction: 'rtl' }}>
-          <button onClick={() => { setSelCats([]); globalThis.history.replaceState({}, '', '/Explore'); }} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '4px 10px', color: '#fff', fontSize: 12, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>נקה</button>
+          <button type="button" onClick={() => { setSelCats([]); setSearchParams({}, { replace: true }); }} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '4px 10px', color: '#fff', fontSize: 12, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>נקה</button>
           <span style={{ color: '#fff', fontSize: 14, fontWeight: 700 }}>קטגוריה: {urlCategory}</span>
         </div>
       )}
@@ -882,7 +905,7 @@ export default function Explore() {
       <div style={{ position: 'sticky', top: 0, zIndex: 100, background: '#fff', padding: '14px 16px 10px', boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <div style={{ position: 'relative' }}>
-            <button onClick={() => setFilterOpen(true)} style={{ width: 44, height: 44, borderRadius: 14, border: '2px solid #e2e8f0', background: activeFilterCount > 0 ? '#0d9e6e' : '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <button type="button" onClick={() => setFilterOpen(true)} aria-label={activeFilterCount > 0 ? `סינון (${activeFilterCount} פעילים)` : 'סינון'} aria-haspopup="dialog" style={{ width: 44, height: 44, borderRadius: 14, border: '2px solid #e2e8f0', background: activeFilterCount > 0 ? '#0d9e6e' : '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={activeFilterCount > 0 ? '#fff' : '#64748b'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="4" y1="21" x2="4" y2="14" /><line x1="4" y1="10" x2="4" y2="3" /><line x1="12" y1="21" x2="12" y2="12" /><line x1="12" y1="8" x2="12" y2="3" /><line x1="20" y1="21" x2="20" y2="16" /><line x1="20" y1="12" x2="20" y2="3" /><line x1="1" y1="14" x2="7" y2="14" /><line x1="9" y1="8" x2="15" y2="8" /><line x1="17" y1="16" x2="23" y2="16" /></svg>
             </button>
             {activeFilterCount > 0 && <div style={{ position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: '50%', background: '#ef4444', color: '#fff', fontSize: 11, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{activeFilterCount}</div>}
@@ -960,11 +983,22 @@ export default function Explore() {
             הצג עוד ({hiddenCount})
           </button>
         )}
-        {!loading && displayedPois.length === 0 && (
-          <div style={{ textAlign: 'center', padding: '60px 20px', color: '#94a3b8', gridColumn: '1 / -1' }}>
+        {!loading && !error && displayedPois.length === 0 && (
+          <div role="status" style={{ textAlign: 'center', padding: '48px 20px', color: '#475569', gridColumn: '1 / -1' }}>
             <div style={{ fontSize: 40, marginBottom: 12 }}><Glyph e="🔍" /></div>
-            <div style={{ fontWeight: 700 }}>
-              {cityResult ? `לא נמצאו אתרים בקרבת ${cityResult.name}` : 'לא נמצאו אתרים תואמים לחיפוש שלך'}
+            <div style={{ fontWeight: 800, fontSize: 17, color: '#1a2e2a' }}>
+              {cityResult ? `לא נמצאו אתרים בקרבת ${cityResult.name}` : debouncedSearch.trim() ? `לא מצאנו אתרים עבור "${debouncedSearch.trim()}"` : 'לא נמצאו אתרים שמתאימים לסינון'}
+            </div>
+            <div style={{ fontSize: 14, marginTop: 6 }}>
+              {activeFilterCount > 0 ? 'אפשר לנקות חלק מהמסננים, ' : ''}לבדוק את האיות, או לנסות אחד מאלה:
+            </div>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap', marginTop: 14 }}>
+              {EMPTY_SUGGESTIONS.map(sug => (
+                <button key={sug} type="button" onClick={() => setSearch(sug)}
+                  style={{ background: '#fff', border: '1.5px solid #0d9e6e', color: '#0d9e6e', borderRadius: 16, padding: '6px 14px', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
+                  {sug}
+                </button>
+              ))}
             </div>
           </div>
         )}
@@ -986,6 +1020,7 @@ export default function Explore() {
         dynamicRegions={regions} dynamicCategories={categories}
         sortByProximity={sortByProximity} handleProximityToggle={handleProximityToggle}
         geoLoading={geoLoading} geoError={geoError}
+        onClearUrl={() => { if (searchParams.toString()) setSearchParams({}, { replace: true }); }}
       />
 
       <TripBucketFab />

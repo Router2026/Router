@@ -83,7 +83,7 @@ function PlaceCard({
                 <Glyph e="📍" /> {poi.region}
               </span>
             )}
-            <span style={{ fontSize: 12, color: '#94a3b8' }}>{createdAt}</span>
+            <span style={{ fontSize: 12, color: '#64748b' }}>{createdAt}</span>
           </div>
 
           {poi.admin_note && poi.status === 'rejected' && (
@@ -246,7 +246,7 @@ export default function MyPlaces() {
             <div style={{ fontWeight: 800, fontSize: 18, color: '#0f172a', marginBottom: 8 }}>
               עדיין לא הוספת מיקומים
             </div>
-            <div style={{ color: '#94a3b8', fontSize: 14, maxWidth: 260, margin: '0 auto 20px' }}>
+            <div style={{ color: '#64748b', fontSize: 14, maxWidth: 260, margin: '0 auto 20px' }}>
               שתפו את המקומות האהובים עליך עם הקהילה וקבלו XP על כל אישור!
             </div>
             <button
@@ -257,7 +257,7 @@ export default function MyPlaces() {
           </div>
         )}
         {places.length > 0 && filtered.length === 0 && (
-          <div style={{ textAlign: 'center', color: '#94a3b8', padding: '32px 0', fontSize: 15 }}>
+          <div style={{ textAlign: 'center', color: '#64748b', padding: '32px 0', fontSize: 15 }}>
             אין מיקומים עם הסטטוס שנבחר
           </div>
         )}
@@ -296,7 +296,7 @@ function Spinner({ label }: Readonly<{ label: string }>) {
       <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#0d9e6e" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" style={{ animation: 'spin 1s linear infinite', display: 'block', margin: '0 auto 12px' }}>
         <path d="M21 12a9 9 0 1 1-6.219-8.56" />
       </svg>
-      <div style={{ color: '#94a3b8', fontSize: 16 }}>{label}</div>
+      <div style={{ color: '#64748b', fontSize: 16 }}>{label}</div>
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>
   );

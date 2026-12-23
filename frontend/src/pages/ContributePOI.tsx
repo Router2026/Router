@@ -94,7 +94,7 @@ function distanceText(m: number): string {
 /** Possible duplicates; a place opens in a new tab so the form is not lost. */
 function ExistingList({ places, inline = false }: Readonly<{ places: ExistingPlace[]; inline?: boolean }>) {
   const items = places.map(p => {
-    const label = <>{p.name} <span style={{ color: '#94a3b8' }}>({distanceText(p.distanceM)}{p.kind === 'pending' ? ', ממתין לאישור' : ''})</span></>;
+    const label = <>{p.name} <span style={{ color: '#64748b' }}>({distanceText(p.distanceM)}{p.kind === 'pending' ? ', ממתין לאישור' : ''})</span></>;
     return p.kind === 'place'
       ? <a key={`${p.kind}${p.id}`} href={`/POIDetail?id=${p.id}`} target="_blank" rel="noreferrer" style={{ color: '#0d9e6e', fontWeight: 700, textDecoration: 'none' }}>{label}</a>
       : <span key={`${p.kind}${p.id}`} style={{ color: '#374151', fontWeight: 700 }}>{label}</span>;
@@ -364,7 +364,7 @@ export default function ContributePOI() {
         </button>
         <div style={{ flex: 1, textAlign: 'right' }}>
           <h1 style={{ fontSize: 18, fontWeight: 800, color: '#1a2e2a', margin: 0 }}>הוסף מיקום לקהילה</h1>
-          <p style={{ fontSize: 12, color: '#94a3b8', margin: 0 }}>אשר ← פרסום למפה + 50 XP</p>
+          <p style={{ fontSize: 12, color: '#64748b', margin: 0 }}>אשר ← פרסום למפה + 50 XP</p>
         </div>
       </div>
 
@@ -378,7 +378,7 @@ export default function ContributePOI() {
                 {searching ? 'מחפש...' : 'חיפוש'}
               </button>
             </div>
-            <div style={{ fontSize: 11, color: '#94a3b8', textAlign: 'right' }}>בגוגל מפות: שיתוף ← העתקת קישור. השם והמיקום יתמלאו לבד.</div>
+            <div style={{ fontSize: 11, color: '#64748b', textAlign: 'right' }}>בגוגל מפות: שיתוף ← העתקת קישור. השם והמיקום יתמלאו לבד.</div>
             {matches && (
               <div role="listbox" aria-label="תוצאות חיפוש" style={{ marginTop: 8, border: '1px solid #e2e8f0', borderRadius: 12, overflow: 'hidden' }}>
                 {matches.map(m => (
@@ -468,7 +468,7 @@ export default function ContributePOI() {
 
         <div style={{ background: '#fff', borderRadius: 16, padding: '16px 18px', marginBottom: 20, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
           <label htmlFor="cpoi-media-input" style={{ fontSize: 14, fontWeight: 800, color: '#1a2e2a', display: 'block', marginBottom: 4, textAlign: 'right' }}>6. תמונות וסרטונים (אופציונלי)</label>
-          <div style={{ fontSize: 12, color: '#94a3b8', marginBottom: 10, textAlign: 'right' }}>עד {MAX_MEDIA_FILES} קבצים</div>
+          <div style={{ fontSize: 12, color: '#64748b', marginBottom: 10, textAlign: 'right' }}>עד {MAX_MEDIA_FILES} קבצים</div>
 
           <input type="file" accept="image/*,video/*" multiple style={{ display: 'none' }} ref={fileInputRef} onChange={handleFilesChange} />
           <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>

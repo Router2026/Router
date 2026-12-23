@@ -137,4 +137,17 @@ describe('getUserFromRequest', () => {
     })
     expect(await getUserFromRequest(req)).toBeNull()
   })
+
+  it('refuses one-off purpose tokens (email-change links) as sign-in tokens', async () => {
+    mockSb.auth.getUser.mockResolvedValue({ data: { user: null }, error: new Error('nope') })
+    const token = await signJWT({ purpose: 'email_change', uid: 5, new_email: 'x@y.co' }, 3600)
+    const req = new Request('http://localhost', { headers: { Authorization: `Bearer ${token}` } })
+    expect(await getUserFromRequest(req)).toBeNull()
+  })
+
+  it('signJWT honours a custom lifetime', async () => {
+    const token = await signJWT({ id: 1 }, 60)
+    const p = await verifyJWT(token)
+    expect((p.exp as number) - (p.iat as number)).toBe(60)
+  })
 })

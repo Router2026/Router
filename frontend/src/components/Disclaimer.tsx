@@ -9,7 +9,7 @@ export default function Disclaimer() {
       direction: 'rtl',
       fontFamily: 'Heebo, sans-serif',
       fontSize: 11,
-      color: '#94a3b8',
+      color: '#64748b',
       textAlign: 'center',
       borderTop: '1px solid #f1f5f9',
     }}>

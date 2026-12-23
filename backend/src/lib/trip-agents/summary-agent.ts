@@ -56,7 +56,9 @@ export function buildSummaryPrompt(query: string, intent: TripIntent, plan: DayP
     name: sanitizeForPrompt(s.place.name, 80),
     category: s.place.category,
     region: s.place.regionName,
-    difficulty: s.place.difficulty,
+    // "קל" is the import default on most places (unverified), so it isn't passed as a fact: it made
+    // the summary claim the user had asked for an easy day.
+    ...(s.place.difficulty && !/^קל/.test(s.place.difficulty) ? { difficulty: s.place.difficulty } : {}),
     // Only positive attributes: false in the DB usually means "unknown" (import default), not "none".
     ...(s.place.hasWater ? { water: true } : {}),
     ...(s.place.hasShade ? { shade: true } : {}),
@@ -82,7 +84,9 @@ export function buildSummaryPrompt(query: string, intent: TripIntent, plan: DayP
     '  "נתחיל ב<place> ונסיים ב<place>" with <place> replaced by a name. Never output "..." or "<>".',
     '  Never use passive or report-style phrasing such as "הוכנה תוכנית", "נבנה מסלול", "התוכנית כוללת",',
     '  and never use the word "ולכן" (write "אז בחרתי" or just "בחרתי").',
-    "- why_this_route: 1-2 sentences linking the plan to what the user asked (area, type, difficulty, timing).",
+    "- why_this_route: 1-2 sentences linking the plan to what the user asked (area, group, style, timing).",
+    "  Attribute to the user ONLY what is written in 'User asked'. Never say they asked for something it",
+    '  doesn\'t say (e.g. never "ביקשת יום קל" unless they wrote it); for a family you may say "מתאים למשפחות".',
     "- stop_tips: one practical tip per stop id, max 20 words. The card already shows the stop's times, so",
     "  NEVER mention clock times, time ranges or how long the visit is.",
     "  Make it something useful on the ground, from the category, attributes and conditions only:",

@@ -97,3 +97,56 @@ body {
 
 /* App confirm dialog (components/ConfirmDialog.tsx) */
 dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
+
+/* Skeleton shimmer for loading placeholders */
+@keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; } }
+
+/* Visible keyboard focus everywhere. !important beats the inline `outline: none` many inputs carry;
+   :focus-visible keeps mouse and touch clicks free of the ring. */
+:focus-visible { outline: 3px solid #0d9e6e !important; outline-offset: 2px; }
+
+/* ── Desktop shell ────────────────────────────────────────────────────────────
+   Phones keep the bottom nav (--nav-h tall). From 1024px the same nav becomes a rail on the
+   right (the start side in RTL), so it no longer covers content or stretches a phone bar across
+   a 1920px screen. Inline styles on the nav win over CSS, hence the !important overrides. */
+:root { --nav-h: 72px; }
+@media (min-width: 1024px) {
+  :root { --nav-h: 0px; --fab-bottom: calc(28px + var(--safe-bottom)); }
+  .app-shell.has-nav { --rail-w: 92px; }
+  .app-shell.has-nav > .app-main { padding-bottom: 0 !important; padding-right: var(--rail-w); }
+  .app-nav {
+    top: 0; left: auto !important; width: var(--rail-w);
+    border-top: none !important; border-left: 1px solid #e8f5f1;
+    box-shadow: -4px 0 20px rgba(13, 158, 110, 0.06) !important;
+    padding-top: calc(var(--safe-top) + 20px);
+  }
+  .app-nav-inner { flex-direction: column; justify-content: flex-start !important; gap: 10px; max-width: none !important; padding: 0 !important; }
+  .fab-bucket { right: calc(var(--rail-w, 0px) + var(--fab-side)); }
+  /* The guest banner sits above the shell, so the rail covered its start (right) edge and cut the text. */
+  body:has(.app-shell.has-nav) .guest-banner { margin-right: 92px; }
+  /* Wider reading column for pages built for phones. */
+  .wide-on-desktop { max-width: 1080px !important; }
+}
+@media (min-width: 1024px) {
+  .home-actions { grid-template-columns: repeat(4, 1fr) !important; }
+}
+@media (min-width: 1024px) {
+  /* Place page: a reading column that uses the screen, and a map big enough to read. */
+  .poi-column { max-width: 860px !important; }
+  .poi-minimap { height: 380px !important; }
+}
+
+/* Carousel arrows: only where a mouse is the way to scroll (wide screens with hover). */
+.pretty-scroll::-webkit-scrollbar { height: 6px; }
+.pretty-scroll::-webkit-scrollbar-track { background: transparent; }
+.pretty-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+.hscroll-arrow { display: none; }
+@media (hover: hover) and (min-width: 1024px) {
+  .hscroll-arrow {
+    display: flex; align-items: center; justify-content: center; position: absolute; top: 40%;
+    transform: translateY(-50%); z-index: 3; width: 36px; height: 36px; border-radius: 50%;
+    border: none; background: rgba(255, 255, 255, 0.95); color: #1a2e2a; cursor: pointer;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  }
+}

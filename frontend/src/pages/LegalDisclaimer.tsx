@@ -1,9 +1,9 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { InfoPage, infoLink } from '../components/InfoPage';
+import { CONTACT_EMAIL } from '../utils/constants';
 import Glyph from '../components/Glyph';
 
 export default function LegalDisclaimer() {
-  const navigate = useNavigate();
 
   const section = (emoji: string, title: string, children: React.ReactNode) => (
     <div style={{ background: '#fff', borderRadius: 14, padding: '18px 20px', marginBottom: 16, boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }}>
@@ -18,21 +18,7 @@ export default function LegalDisclaimer() {
   );
 
   return (
-    <div dir="rtl" style={{ minHeight: '100vh', background: '#f8fafc', fontFamily: 'Heebo, sans-serif' }}>
-      {/* Header */}
-      <div style={{ background: 'linear-gradient(135deg, #0d9e6e 0%, #0bba7e 100%)', padding: '24px 20px 20px', color: '#fff' }}>
-        <button
-          onClick={() => navigate(-1)}
-          aria-label="חזרה"
-          style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 10, padding: '6px 14px', color: '#fff', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 14, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}
-        >
-          ← חזרה
-        </button>
-        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800 }}>הצהרת אחריות משפטית</h1>
-        <p style={{ margin: '6px 0 0', fontSize: 13, opacity: 0.85 }}>Legal Disclaimer</p>
-      </div>
-
-      <div style={{ maxWidth: 680, margin: '0 auto', padding: '28px 20px 60px' }}>
+    <InfoPage title="הסתייגות משפטית">
 
         {/* Primary disclaimer box */}
         <div style={{ background: '#fff7ed', border: '2px solid #f97316', borderRadius: 14, padding: '20px', marginBottom: 24 }}>
@@ -81,12 +67,11 @@ export default function LegalDisclaimer() {
           </p>
         ))}
 
-        <p style={{ fontSize: 12, color: '#94a3b8', textAlign: 'center', marginTop: 24, fontFamily: 'Heebo, sans-serif', lineHeight: 1.7 }}>
+        <p style={{ fontSize: 12, color: '#64748b', textAlign: 'center', marginTop: 24, fontFamily: 'Heebo, sans-serif', lineHeight: 1.7 }}>
           שימוש מתמשך באפליקציה מהווה הסכמה להצהרת אחריות זו.
           <br />
-          לשאלות: צרו קשר דרך עמוד הפרופיל.
+          לשאלות: <a href={`mailto:${CONTACT_EMAIL}`} style={infoLink} dir="ltr">{CONTACT_EMAIL}</a>
         </p>
-      </div>
-    </div>
+    </InfoPage>
   );
 }

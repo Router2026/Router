@@ -10,6 +10,7 @@ import { useAuth } from '../context/AuthContext';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMe, userKeys } from '../hooks/useUserProfile';
 import Glyph from '../components/Glyph';
+import AccountSecurity from '../components/AccountSecurity';
 
 const REGIONS = ['גליל', 'גולן', 'כרמל', 'שרון', 'שפלה', 'ירושלים', 'יהודה', 'נגב', 'ערבה', 'אילת'];
 
@@ -70,7 +71,7 @@ export default function ProfileEdit() {
   if (!user) return null;
   if (loadingProfile) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', color: '#94a3b8', fontFamily: 'Heebo, sans-serif' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', color: '#64748b', fontFamily: 'Heebo, sans-serif' }}>
         טוען פרופיל...
       </div>
     );
@@ -196,7 +197,7 @@ export default function ProfileEdit() {
         {/* Favorite regions */}
         <div style={cardStyle}>
           <div style={{ fontSize: 16, fontWeight: 800, color: '#1a2e2a', marginBottom: 4 }}>אזורים מועדפים</div>
-          <div style={{ fontSize: 13, color: '#94a3b8', marginBottom: 14 }}>בחרו עד 5 אזורים</div>
+          <div style={{ fontSize: 13, color: '#64748b', marginBottom: 14 }}>בחרו עד 5 אזורים</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             {REGIONS.map(r => {
               const active = form.favorite_regions.includes(r);
@@ -281,6 +282,9 @@ export default function ProfileEdit() {
             </button>
           );
         })()}
+
+        {/* Password and email */}
+        <AccountSecurity email={user && 'email' in user ? user.email : undefined} />
 
         {/* Delete account */}
         <div style={{ marginTop: 32, background: '#fff', borderRadius: 18, padding: 20, boxShadow: '0 2px 8px rgba(0,0,0,0.06)', border: '1.5px solid #fee2e2' }}>

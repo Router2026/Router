@@ -29,7 +29,7 @@ import {
 } from '../api';
 import { useAuth } from '../context/AuthContext';
 import {
-  Accessibility, Droplets, Leaf, Lock, LogIn, Map as MapIcon, MapPin, Mountain, Play, TriangleAlert,
+  Lock, LogIn, Map as MapIcon, MapPin, Mountain, Play, TriangleAlert,
   UserRound,
 } from 'lucide-react';
 import IconText from '../components/IconText';
@@ -38,6 +38,7 @@ import { useTripBucket } from '../context/TripBucketContext';
 import TripBucketSheet from '../components/TripBucketSheet';
 import TripBucketFab from '../components/TripBucketFab';
 import RatingBadges, { GooglePlaceInfo, GoogleRatingBlock } from '../components/RatingBadges';
+import PracticalInfo from '../components/PracticalInfo';
 import FavoriteButton from '../components/FavoriteButton';
 import UploadPhotoButton from '../components/UploadPhotoButton';
 import XpToast from '../components/XpToast';
@@ -54,6 +55,8 @@ import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import { useSeo } from '../seo';
 import { shareLink } from '../utils/share';
+import { SHOW_ROUTER_RATING } from '../utils/ratings';
+import { isGeneratedDescription } from '../utils/generatedDescription';
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl;
 L.Icon.Default.mergeOptions({ iconUrl: markerIcon, iconRetinaUrl: markerIcon2x, shadowUrl: markerShadow });
 
@@ -288,21 +291,21 @@ function MiniMap({ poi }: { poi: POI }) {
             <>
               <div style={{ textAlign: 'center' }}>
                 <div style={{ fontSize: 16, fontWeight: 800, color: '#0d9e6e' }}>{routeInfo.distanceKm.toFixed(1)} ק"מ</div>
-                <div style={{ fontSize: 10, color: '#94a3b8' }}>מרחק</div>
+                <div style={{ fontSize: 10, color: '#64748b' }}>מרחק</div>
               </div>
               <div style={{ textAlign: 'center' }}>
                 <div style={{ fontSize: 16, fontWeight: 800, color: '#0d9e6e' }}>{routeInfo.durationMin} דק'</div>
-                <div style={{ fontSize: 10, color: '#94a3b8' }}>זמן נסיעה</div>
+                <div style={{ fontSize: 10, color: '#64748b' }}>זמן נסיעה</div>
               </div>
             </>
           )}
         </div>
         <div style={{ fontSize: 15, fontWeight: 800, color: '#1a2e2a' }}><IconText icon={MapIcon} size={16} color="#0d9e6e">מפת ניווט</IconText></div>
       </div>
-      <div style={{ height: 220, position: 'relative' }}>
+      <div className="poi-minimap" style={{ height: 220, position: 'relative' }}>
         <MapContainer center={poiCoords} zoom={12} style={{ height: '100%', width: '100%' }} zoomControl={false} scrollWheelZoom={false}>
           <BaseTileLayer />
-          <Marker position={poiCoords} />
+          <Marker position={poiCoords} alt={poi.name} keyboard={false} />
           {userCoords && <RouteLayer userCoords={userCoords} poiCoords={poiCoords} onRouteLoaded={onRouteLoaded} />}
         </MapContainer>
       </div>
@@ -355,7 +358,8 @@ function StarRating({
     } finally { setSaving(false); }
   };
 
-  const displayRating = summary?.average ?? 0;
+  // The Router average is hidden while SHOW_ROUTER_RATING is off: the stars show only the user's own.
+  const displayRating = SHOW_ROUTER_RATING ? summary?.average ?? 0 : 0;
   const userRating = summary?.userRating ?? 0;
   const ratingCount = summary?.count ?? 0;
   const activeStars = hovered || pending || userRating;
@@ -376,13 +380,15 @@ function StarRating({
             </button>
           ))}
         </div>
-        {ratingCount > 0 ? (
+        {!SHOW_ROUTER_RATING ? (
+          userRating > 0 ? null : <span style={{ fontSize: 12, color: '#64748b' }}>{isLoggedIn ? 'ביקרתם? דרגו את המקום' : 'התחברו כדי לדרג'}</span>
+        ) : ratingCount > 0 ? (
           <>
             <span style={{ fontWeight: 800, color: '#1a2e2a', fontSize: 18 }}>{displayRating.toFixed(1)}</span>
-            <span style={{ fontSize: 12, color: '#94a3b8' }}>({ratingCount} {ratingCount === 1 ? 'דירוג' : 'דירוגים'})</span>
+            <span style={{ fontSize: 12, color: '#64748b' }}>Router · {ratingCount} {ratingCount === 1 ? 'מדרג' : 'מדרגים'}</span>
           </>
         ) : (
-          <span style={{ fontSize: 12, color: '#94a3b8' }}>אין דירוגים עדיין</span>
+          <span style={{ fontSize: 12, color: '#64748b' }}>עדיין אין דירוגים ממשתמשי Router</span>
         )}
       </div>
       {pending > 0 && pending !== userRating && (
@@ -404,8 +410,8 @@ function StarRating({
           </button>
         </div>
       )}
-      {!isLoggedIn && <div style={{ fontSize: 11, color: '#94a3b8' }}>התחברו כדי לדרג את המקום</div>}
-      {isLoggedIn && !userRating && !pending && !hovered && <div style={{ fontSize: 11, color: '#94a3b8' }}>לחצו על כוכב כדי לדרג</div>}
+      {!isLoggedIn && <div style={{ fontSize: 11, color: '#64748b' }}>התחברו כדי לדרג את המקום</div>}
+      {isLoggedIn && !userRating && !pending && !hovered && <div style={{ fontSize: 11, color: '#64748b' }}>לחצו על כוכב כדי לדרג</div>}
     </div>
   );
 }
@@ -431,7 +437,7 @@ function MediaGallery({
   return (
     <div style={{ background: '#fff', borderRadius: 16, boxShadow: '0 4px 20px rgba(0,0,0,0.08)', padding: '16px 18px', marginBottom: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, direction: 'rtl' }}>
-        <span style={{ fontSize: 13, color: '#94a3b8' }}>{media.length} פריטים</span>
+        <span style={{ fontSize: 13, color: '#64748b' }}>{media.length} פריטים</span>
         <div style={{ fontSize: 15, fontWeight: 800, color: '#1a2e2a' }}>גלריית קהילה</div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(100px, 1fr))', gap: 8 }}>
@@ -533,7 +539,7 @@ function NearbyPlaces({ locationId, onPrefetch }: { locationId: number; onPrefet
             <div style={{ padding: '8px 10px', direction: 'rtl' }}>
               <div style={{ fontSize: 12, fontWeight: 800, color: '#1a2e2a', marginBottom: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontFamily: 'Heebo' }}>{place.name}</div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 600 }}>{place.category}</span>
+                <span style={{ fontSize: 10, color: '#64748b', fontWeight: 600 }}>{place.category}</span>
                 <RatingBadges place={place} size={11} />
               </div>
             </div>
@@ -579,21 +585,20 @@ function POIDetailSkeleton() {
 
 // ── Error state ───────────────────────────────────────────────────────────────
 
-function POIDetailError({ message, onBack, onRetry }: { message: string; onBack: () => void; onRetry: () => void }) {
+function POIDetailError({ title = 'לא ניתן לטעון את המקום', message, onBack, onRetry, onExplore }: {
+  title?: string; message: string; onBack: () => void; onRetry?: () => void; onExplore?: () => void;
+}) {
+  const primary = { background: '#0d9e6e', color: '#fff', border: 'none', borderRadius: 12, padding: '10px 20px', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontWeight: 700 } as const;
+  const secondary = { ...primary, background: '#f1f5f9', color: '#475569' } as const;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100vh', color: '#94a3b8', gap: 12, padding: '0 24px', textAlign: 'center' }}>
+    <div role="alert" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '70vh', color: '#64748b', gap: 12, padding: '0 24px', textAlign: 'center' }}>
       <TriangleAlert size={44} color="#94a3b8" strokeWidth={1.5} aria-hidden="true" />
-      <div style={{ fontWeight: 800, fontSize: 18, color: '#1a2e2a' }}>לא ניתן לטעון את המקום</div>
-      <div style={{ fontSize: 13, color: '#94a3b8', maxWidth: 280 }}>{message}</div>
+      <h1 style={{ fontWeight: 800, fontSize: 18, color: '#1a2e2a', margin: 0 }}>{title}</h1>
+      <div style={{ fontSize: 14, color: '#64748b', maxWidth: 300 }}>{message}</div>
       <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
-        <button onClick={onRetry}
-          style={{ background: '#0d9e6e', color: '#fff', border: 'none', borderRadius: 12, padding: '10px 20px', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontWeight: 700 }}>
-          נסו שוב
-        </button>
-        <button onClick={onBack}
-          style={{ background: '#f1f5f9', color: '#475569', border: 'none', borderRadius: 12, padding: '10px 20px', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontWeight: 700 }}>
-          חזרה
-        </button>
+        {onRetry && <button type="button" onClick={onRetry} style={primary}>נסו שוב</button>}
+        {onExplore && <button type="button" onClick={onExplore} style={primary}>לחיפוש אתרים</button>}
+        <button type="button" onClick={onBack} style={secondary}>חזרה</button>
       </div>
     </div>
   );
@@ -723,25 +728,23 @@ export default function POIDetail() {
 
   // ── Render guards ──────────────────────────────────────────────────────────
 
+  // Opened from a shared link there may be no in-app history: "back" then goes home.
+  const goBack = () => ((globalThis.history?.state as { idx?: number } | null)?.idx ? navigate(-1) : navigate('/'));
+
   if (!poiId || Number.isNaN(poiIdNum)) {
     return (
-      <POIDetailError
-        message="מזהה מקום לא תקין"
-        onBack={() => navigate(-1)}
-        onRetry={() => navigate(-1)}
-      />
+      <POIDetailError title="המקום לא נמצא" message="הקישור למקום לא תקין." onBack={goBack} onExplore={() => navigate('/Explore')} />
     );
   }
 
   if (isLoading) return <POIDetailSkeleton />;
 
   if (isError || !poi) {
-    return (
-      <POIDetailError
-        message={(error as Error)?.message ?? 'שגיאה בטעינת המקום. אנא נסו שוב.'}
-        onBack={() => navigate(-1)}
-        onRetry={() => refetch()}
-      />
+    const status = (error as { status?: number } | null)?.status;
+    return status === 404 ? (
+      <POIDetailError title="המקום לא נמצא" message="ייתכן שהמקום הוסר, או שהקישור שגוי." onBack={goBack} onExplore={() => navigate('/Explore')} />
+    ) : (
+      <POIDetailError message="בעיה בטעינת המקום. בדקו את החיבור ונסו שוב." onBack={goBack} onRetry={() => refetch()} />
     );
   }
 
@@ -800,7 +803,7 @@ export default function POIDetail() {
             calc(var(--safe-top) + 12px) padding applied to their container. */}
         <div style={{ position: 'relative', height: 'calc(350px + var(--safe-top))', width: '100%', marginTop: 'calc(-1 * var(--safe-top))' }}>
           <HeroImage poi={poi} media={media} />
-          <div style={{ maxWidth: 600, margin: '0 auto', height: '100%', position: 'relative' }}>
+          <div className="poi-column" style={{ maxWidth: 600, margin: '0 auto', height: '100%', position: 'relative' }}>
             <div style={{ position: 'absolute', top: 0, left: 0, right: 0, padding: 'calc(var(--safe-top) + 12px) 16px 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 12 }}>
               <div style={{ display: 'flex', gap: 10 }}>
                 <button onClick={() => { void shareLink({ title: poi.name, url: `${globalThis.location.origin}/POIDetail?id=${poi.id}` }); }}
@@ -810,7 +813,7 @@ export default function POIDetail() {
                 </button>
                 {!Number.isNaN(poiIdNum) && <FavoriteButton locationId={poiIdNum} size={20} style={{ background: 'rgba(255,255,255,0.88)', borderRadius: 14, width: 42, height: 42 }} />}
                 {isAdmin && (
-                  <button onClick={() => setShowAdminEdit(true)}
+                  <button type="button" onClick={() => setShowAdminEdit(true)} aria-label="עריכת המקום (מנהל)"
                     style={{ background: 'rgba(124,58,237,0.9)', border: 'none', borderRadius: 14, width: 42, height: 42, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" /></svg>
                   </button>
@@ -822,7 +825,7 @@ export default function POIDetail() {
                   </button>
                 )}
               </div>
-              <button onClick={() => navigate(-1)}
+              <button type="button" onClick={() => navigate(-1)} aria-label="חזרה"
                 style={{ background: 'rgba(255,255,255,0.88)', border: 'none', borderRadius: 14, width: 42, height: 42, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1a2e2a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6" /></svg>
               </button>
@@ -839,26 +842,30 @@ export default function POIDetail() {
         </div>
 
         {/* Main content */}
-        <div style={{ maxWidth: 600, margin: '0 auto', padding: '0 16px', marginTop: -20, position: 'relative', zIndex: 20, paddingBottom: 100 }}>
+        <div className="poi-column" style={{ maxWidth: 600, margin: '0 auto', padding: '0 16px', marginTop: -20, position: 'relative', zIndex: 20, paddingBottom: 100 }}>
           {/* Info card */}
           <div style={{ background: '#fff', borderRadius: 16, boxShadow: '0 8px 32px rgba(0,0,0,0.08)', padding: '24px 20px', marginBottom: 16 }}>
             <div style={{ marginBottom: 16, direction: 'rtl' }}>
               <span style={{ background: '#f0fdf8', color: '#0d9e6e', borderRadius: 10, padding: '6px 14px', fontSize: 13, fontWeight: 800 }}>{poi.category}</span>
             </div>
-            {/* Two ratings, kept apart: Google's and Router users' (the stars a user can set) */}
+            {/* Google's rating, and the stars the user sets (their average shows only with SHOW_ROUTER_RATING) */}
             <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start', marginBottom: 16, direction: 'rtl' }}>
+              <GoogleRatingBlock place={poi} />
               <div>
-                <div style={{ fontSize: 11, color: '#94a3b8', fontWeight: 700, marginBottom: 2 }}>דירוג משתמשי Router</div>
+                <div style={{ fontSize: 11, color: '#64748b', fontWeight: 700, marginBottom: 2 }}>{SHOW_ROUTER_RATING ? 'דירוג משתמשי Router' : 'הדירוג שלך'}</div>
                 <StarRating locationId={poiIdNum} initialSummary={ratingSummary} isLoggedIn={isLoggedIn}
                   onChanged={summary => queryClient.setQueryData<POIDetailData>(poiDetailKeys.detail(poiId), old => old ? { ...old, ratingSummary: summary } : old)} />
               </div>
-              <GoogleRatingBlock place={poi} />
             </div>
             <GooglePlaceInfo place={poi} />
-            <p style={{ fontSize: 15, color: '#475569', lineHeight: 1.8, textAlign: 'right', marginBottom: poi.description_source === 'wikipedia' ? 6 : 24 }}>{poi.description}</p>
+            {poi.description && !isGeneratedDescription(poi.description) ? (
+              <p style={{ fontSize: 15, color: '#475569', lineHeight: 1.8, textAlign: 'right', marginBottom: poi.description_source === 'wikipedia' ? 6 : 24 }}>{poi.description}</p>
+            ) : (
+              <p style={{ fontSize: 14, color: '#64748b', lineHeight: 1.7, textAlign: 'right', marginBottom: 24 }}>אין עדיין תיאור לאתר הזה. ביקרתם בו? ספרו עליו בביקורת.</p>
+            )}
             {poi.description_source === 'wikipedia' && poi.description_source_url && (
               // CC BY-SA 4.0 requires attribution with a link to the source and the license.
-              <p style={{ fontSize: 12, color: '#94a3b8', textAlign: 'right', marginTop: 0, marginBottom: 24, direction: 'rtl' }}>
+              <p style={{ fontSize: 12, color: '#64748b', textAlign: 'right', marginTop: 0, marginBottom: 24, direction: 'rtl' }}>
                 מתוך{' '}
                 <a href={poi.description_source_url} target="_blank" rel="noopener noreferrer" style={{ color: '#64748b' }}>ויקיפדיה</a>
                 {' · '}
@@ -875,12 +882,7 @@ export default function POIDetail() {
                 <div style={{ fontSize: 11, color: '#0d9e6e', fontWeight: 700, background: '#d1fae5', borderRadius: 8, padding: '3px 9px' }}>קהילה</div>
               </div>
             )}
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end', direction: 'rtl' }}>
-              {poi.duration_minutes && <span style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#f8fafc', borderRadius: 12, padding: '8px 14px', fontSize: 13, fontWeight: 700, color: '#64748b' }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>{poi.duration_minutes} דקות</span>}
-              {poi.has_water && <span style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#eff6ff', borderRadius: 12, padding: '8px 14px', fontSize: 13, fontWeight: 700, color: '#0284c7' }}><Droplets size={14} aria-hidden="true" />יש מים</span>}
-              {poi.has_shade && <span style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#f0fdf4', borderRadius: 12, padding: '8px 14px', fontSize: 13, fontWeight: 700, color: '#16a34a' }}><Leaf size={14} aria-hidden="true" />יש צל</span>}
-              {poi.accessible && <span style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#faf5ff', borderRadius: 12, padding: '8px 14px', fontSize: 13, fontWeight: 700, color: '#7c3aed' }}><Accessibility size={14} aria-hidden="true" />נגיש</span>}
-            </div>
+            <PracticalInfo poi={poi} />
             <button onClick={openGoogleMaps}
               style={{ width: '100%', marginTop: 20, padding: '14px', border: 'none', borderRadius: 16, background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: '#fff', fontSize: 16, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, boxShadow: '0 6px 20px rgba(13,158,110,0.25)' }}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></svg>
@@ -930,11 +932,11 @@ export default function POIDetail() {
 
           {tab === 'reports' && (
             <div style={{ direction: 'rtl' }}>
-              {reports.length === 0 && <div style={{ textAlign: 'center', padding: '30px 0', color: '#94a3b8' }}>אין דיווחים עדיין לאתר זה</div>}
+              {reports.length === 0 && <div style={{ textAlign: 'center', padding: '30px 0', color: '#64748b' }}>אין דיווחים עדיין לאתר זה</div>}
               {reports.slice(0, 5).map(r => (
                 <div key={r.id} style={{ background: '#fff', borderRadius: 18, padding: '16px', marginBottom: 12, boxShadow: '0 2px 12px rgba(0,0,0,0.04)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                    <span style={{ fontSize: 12, color: '#94a3b8' }}>
+                    <span style={{ fontSize: 12, color: '#64748b' }}>
                       {r.reporter_name}
                       {r.created_date && <> · <time dateTime={r.created_date}>{formatReportAge(r.created_date)}</time></>}
                       {r.created_date && !isRecentReport(r.created_date) && <span style={{ color: '#b45309' }}> · ייתכן שהמצב השתנה</span>}
@@ -957,14 +959,14 @@ export default function POIDetail() {
                   style={{ width: '100%', padding: '16px', border: '2px dashed #fbbf24', borderRadius: 18, background: '#fffbeb', color: '#92400e', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><Lock size={15} aria-hidden="true" />הוסף דיווח — דרוש חשבון</button>{reportLock.PromptComponent}</>
               ) : (
                 <button onClick={() => navigate('/Login')}
-                  style={{ width: '100%', padding: '16px', border: '2px dashed #94a3b8', borderRadius: 18, background: '#f8fafc', color: '#94a3b8', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><LogIn size={15} aria-hidden="true" />התחברו כדי להוסיף דיווח</button>
+                  style={{ width: '100%', padding: '16px', border: '2px dashed #94a3b8', borderRadius: 18, background: '#f8fafc', color: '#64748b', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><LogIn size={15} aria-hidden="true" />התחברו כדי להוסיף דיווח</button>
               )}
             </div>
           )}
 
           {tab === 'reviews' && (
             <div style={{ direction: 'rtl' }}>
-              {reviews.length === 0 && <div style={{ textAlign: 'center', padding: '30px 0', color: '#94a3b8' }}>אין ביקורות עדיין</div>}
+              {reviews.length === 0 && <div style={{ textAlign: 'center', padding: '30px 0', color: '#64748b' }}>אין ביקורות עדיין</div>}
               {reviews.map(r => (
                 <div key={r.id} style={{ background: '#fff', borderRadius: 18, padding: '16px', marginBottom: 12, boxShadow: '0 2px 12px rgba(0,0,0,0.04)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
@@ -987,7 +989,7 @@ export default function POIDetail() {
                   style={{ width: '100%', padding: '16px', border: '2px dashed #fbbf24', borderRadius: 18, background: '#fffbeb', color: '#92400e', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><Lock size={15} aria-hidden="true" />כתבו ביקורת — דרוש חשבון</button>{reviewLock.PromptComponent}</>
               ) : (
                 <button onClick={() => navigate('/Login')}
-                  style={{ width: '100%', padding: '16px', border: '2px dashed #94a3b8', borderRadius: 18, background: '#f8fafc', color: '#94a3b8', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><LogIn size={15} aria-hidden="true" />התחברו כדי לכתוב ביקורת</button>
+                  style={{ width: '100%', padding: '16px', border: '2px dashed #94a3b8', borderRadius: 18, background: '#f8fafc', color: '#64748b', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><LogIn size={15} aria-hidden="true" />התחברו כדי לכתוב ביקורת</button>
               )}
             </div>
           )}

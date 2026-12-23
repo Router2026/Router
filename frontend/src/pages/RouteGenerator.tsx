@@ -350,7 +350,7 @@ export default function RouteGenerator() {
   const buildRoutePayload = () => {
     const minutes = Math.max(0, toMinutesSafe(schedule.endTime) - toMinutesSafe(schedule.startTime));
     return {
-      name: routeName.trim() || `מסלול ב${regionName}`,
+      name: routeName.trim(),
       description: schedule.planned ? (plan?.overview || plan?.route_description || undefined) : undefined,
       why: schedule.planned ? (plan?.why || null) : null,
       region: regionName || undefined,
@@ -437,7 +437,7 @@ export default function RouteGenerator() {
             </button>
             <div style={{ flex: 1, textAlign: 'right', minWidth: 0 }}>
               <div style={{ fontSize: 18, fontWeight: 800, color: '#1a2e2a', lineHeight: 1.2 }}>{step === 'route' ? 'המסלול שלך' : 'בנה מסלול בעצמך'}</div>
-              <div style={{ fontSize: 12, color: '#94a3b8' }}>{step === 'route' ? 'בדקו, תנו שם ושמרו' : 'בוחרים מקומות, ואנחנו מסדרים את היום'}</div>
+              <div style={{ fontSize: 12, color: '#64748b' }}>{step === 'route' ? 'בדקו, תנו שם ושמרו' : 'בוחרים מקומות, ואנחנו מסדרים את היום'}</div>
             </div>
           </div>
 
@@ -555,7 +555,7 @@ export default function RouteGenerator() {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
                   <div style={{ fontWeight: 800, fontSize: 18, color: '#0f172a' }}>פרסם מסלול ציבורי</div>
-                  <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 3 }}>הוסף פרטים שיעזרו למטיילים אחרים</div>
+                  <div style={{ fontSize: 12, color: '#64748b', marginTop: 3 }}>הוסף פרטים שיעזרו למטיילים אחרים</div>
                 </div>
                 <button type="button" onClick={() => setShowPublishModal(false)} aria-label="סגור" style={{ border: 'none', background: '#f1f5f9', borderRadius: '50%', width: 36, height: 36, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b' }}><X size={18} aria-hidden="true" /></button>
               </div>
@@ -575,7 +575,7 @@ export default function RouteGenerator() {
               {/* Description */}
               <div>
                 <label htmlFor="rg-pub-desc" style={{ fontWeight: 700, fontSize: 14, color: '#374151', display: 'block', marginBottom: 8 }}>
-                  תיאור המסלול <span style={{ fontWeight: 400, color: '#94a3b8' }}>(מה מיוחד? למי מתאים?)</span>
+                  תיאור המסלול <span style={{ fontWeight: 400, color: '#64748b' }}>(מה מיוחד? למי מתאים?)</span>
                 </label>
                 <textarea
                   id="rg-pub-desc"
@@ -592,7 +592,7 @@ export default function RouteGenerator() {
               {/* Points of interest */}
               <div>
                 <label htmlFor="rg-pub-poi" style={{ fontWeight: 700, fontSize: 14, color: '#374151', display: 'block', marginBottom: 8 }}>
-                  נקודות עניין מיוחדות <span style={{ fontWeight: 400, color: '#94a3b8' }}>(אטרקציות שכדאי לשים לב)</span>
+                  נקודות עניין מיוחדות <span style={{ fontWeight: 400, color: '#64748b' }}>(אטרקציות שכדאי לשים לב)</span>
                 </label>
                 <textarea
                   id="rg-pub-poi"
@@ -609,7 +609,7 @@ export default function RouteGenerator() {
               {/* Recommended stops */}
               <div>
                 <label htmlFor="rg-pub-stops" style={{ fontWeight: 700, fontSize: 14, color: '#374151', display: 'block', marginBottom: 8 }}>
-                  עצירות מומלצות <span style={{ fontWeight: 400, color: '#94a3b8' }}>(היכן כדאי להתעכב?)</span>
+                  עצירות מומלצות <span style={{ fontWeight: 400, color: '#64748b' }}>(היכן כדאי להתעכב?)</span>
                 </label>
                 <textarea
                   id="rg-pub-stops"
@@ -631,7 +631,7 @@ export default function RouteGenerator() {
                     <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <div style={{ width: 22, height: 22, borderRadius: '50%', background: '#0d9e6e', color: '#fff', fontSize: 11, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{i + 1}</div>
                       <div style={{ fontSize: 13, color: '#374151', fontWeight: 600 }}>{p.name}</div>
-                      <div style={{ fontSize: 11, color: '#94a3b8', marginRight: 'auto' }}>{p.category}</div>
+                      <div style={{ fontSize: 11, color: '#64748b', marginRight: 'auto' }}>{p.category}</div>
                     </div>
                   ))}
                 </div>

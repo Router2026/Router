@@ -4,6 +4,7 @@
 // getLocationById() still fetches all columns — used only by POIDetail.
 
 import { rawDb } from "@/lib/db/raw-client";
+import { CATEGORY_ALIASES, DIFFICULTY_ALIASES, withAliases } from "./aliases";
 import { cacheDeletePrefix, cacheGet, cacheSet } from "@/lib/cache/mem-cache";
 
 /**
@@ -36,6 +37,9 @@ export interface Location {
   /** null = nobody rated it (no default since migration 0030). */
   difficulty?: string | null;
   duration_minutes?: number;
+  /** Migration 0033: a person set the value. Unverified ones are import guesses — don't show them. */
+  difficulty_verified?: boolean;
+  duration_verified?: boolean;
   has_water?: boolean;
   /** Water is unreliable (dry most of the year) — see migration 0012. */
   water_seasonal?: boolean;
@@ -155,6 +159,8 @@ function rowToLocation(row: Record<string, unknown>): Location {
     source_id: row.source_id as string | undefined,
     difficulty: (row.difficulty as string) || null,
     duration_minutes: row.duration_minutes as number | undefined,
+    difficulty_verified: row.difficulty_verified === true,
+    duration_verified: row.duration_verified === true,
     has_water: row.has_water as boolean | undefined,
     water_seasonal: (row.water_seasonal as boolean | undefined) ?? undefined,
     has_shade: row.has_shade as boolean | undefined,
@@ -194,6 +200,8 @@ export function rowToLocationSlim(row: Record<string, unknown>): Location {
     source: "manual",                  // not needed in list view
     difficulty: (row.difficulty as string) || null,
     duration_minutes: row.duration_minutes as number | undefined,
+    difficulty_verified: row.difficulty_verified === true,
+    duration_verified: row.duration_verified === true,
     has_water: row.has_water as boolean | undefined,
     water_seasonal: (row.water_seasonal as boolean | undefined) ?? undefined,
     has_shade: row.has_shade as boolean | undefined,
@@ -207,17 +215,23 @@ export function rowToLocationSlim(row: Record<string, unknown>): Location {
   };
 }
 
-// ── Explore default order: the ratings people see ─────────────────────────────
-// Google and Router-user ratings pooled by vote count, with RATING_PRIOR_VOTES votes of
-// RATING_PRIOR added (a Bayesian average), so "5.0 from 1 vote" doesn't outrank "4.6 from 800".
+// ── Explore default order: the rating each card shows ────────────────────────
+// Cards show Google's rating when there is one, else Router users' (RatingBadges). The list is
+// sorted by that same number (one decimal, as shown), then by how many people rated, so the order
+// on screen always reads high → low: a 5.0 never appears below a 4.8. (It used to be a Bayesian
+// blend of both ratings, which the cards don't show, so the order looked wrong.)
 // NULL when the place has neither rating (the same rule as the cards' hasGoogle / hasUsers).
-export const RATING_PRIOR = 3.5;
-export const RATING_PRIOR_VOTES = 5;
-const GOOGLE_VOTES = `(CASE WHEN COALESCE(l.google_rating, 0) > 0 THEN GREATEST(COALESCE(l.google_rating_count, 1), 1) ELSE 0 END)`;
-const USER_VOTES = `(CASE WHEN l.user_rating_avg IS NOT NULL THEN COALESCE(l.user_rating_count, 0) ELSE 0 END)`;
-export const RATING_SORT_SQL = `(CASE WHEN ${GOOGLE_VOTES} + ${USER_VOTES} = 0 THEN NULL ELSE
-    (COALESCE(l.google_rating, 0) * ${GOOGLE_VOTES} + COALESCE(l.user_rating_avg, 0) * ${USER_VOTES}
-     + ${RATING_PRIOR} * ${RATING_PRIOR_VOTES}) / (${GOOGLE_VOTES} + ${USER_VOTES} + ${RATING_PRIOR_VOTES}) END)`;
+// PRODUCT DECISION (Dec 2026): only Google's rating is shown for now (too few Router users), so
+// only it orders the list. Keep in step with SHOW_ROUTER_RATING in frontend/src/utils/ratings.ts.
+export const SHOW_ROUTER_RATING = false;
+const USER_RATING_SQL = SHOW_ROUTER_RATING
+  ? `WHEN l.user_rating_avg IS NOT NULL AND COALESCE(l.user_rating_count, 0) > 0 THEN l.user_rating_avg`
+  : '';
+const SHOWN_RATING_SQL = `(CASE WHEN COALESCE(l.google_rating, 0) > 0 THEN l.google_rating
+       ${USER_RATING_SQL} END)`;
+const SHOWN_VOTES_SQL = `(CASE WHEN COALESCE(l.google_rating, 0) > 0 THEN COALESCE(l.google_rating_count, 0)
+       ELSE ${SHOW_ROUTER_RATING ? 'COALESCE(l.user_rating_count, 0)' : '0'} END)`;
+export const RATING_ORDER_SQL = `ROUND(${SHOWN_RATING_SQL}::numeric, 1) DESC NULLS LAST, ${SHOWN_VOTES_SQL} DESC`;
 
 // Card image: the place's own main image, else its first gallery image, else the newest
 // community photo (a place with no picture of its own but with user photos used to show
@@ -235,7 +249,7 @@ export const LIST_COLUMNS = `
   l.id, l.name, l.category,
   l.latitude, l.longitude,
   ${CARD_IMAGE_SQL} AS main_image,
-  l.difficulty, l.duration_minutes,
+  l.difficulty, l.duration_minutes, l.difficulty_verified, l.duration_verified,
   l.has_water, l.water_seasonal, l.has_shade, l.accessible, l.is_featured,
   l.average_rating,
   l.google_rating, l.google_rating_count, l.google_maps_uri,
@@ -265,14 +279,14 @@ function buildLocationConditions(query: Omit<LocationQuery, "limit" | "offset">)
 
   // Category filter using ANY()
   if (query.category) {
-    const cats = query.category.split(',');
+    const cats = withAliases(query.category.split(','), CATEGORY_ALIASES);
     params.push(cats);
     conditions.push(`l.category = ANY($${params.length})`);
   }
 
   // Difficulty filter using ANY()
   if (query.difficulty) {
-    const diffs = query.difficulty.split(',');
+    const diffs = withAliases(query.difficulty.split(','), DIFFICULTY_ALIASES);
     params.push(diffs);
     conditions.push(`l.difficulty = ANY($${params.length})`);
   }
@@ -337,7 +351,7 @@ export async function getLocations(query: LocationQuery): Promise<LocationWithDi
   let distanceSelect = "";
   // By the ratings the cards show (Google, Router users), weighted by votes; unrated places last,
   // in ranking-score order. l.id last: a total order, so offset pages never repeat or skip rows.
-  let orderBy = `ORDER BY ${RATING_SORT_SQL} DESC NULLS LAST, l.average_rating DESC NULLS LAST, l.name, l.id`;
+  let orderBy = `ORDER BY ${RATING_ORDER_SQL}, l.average_rating DESC NULLS LAST, l.name, l.id`;
 
   if (hasCoords) {
     params.push(query.user_lng!);   // MakePoint(lng, lat)
@@ -424,7 +438,7 @@ export async function getFilteredCount(query: Omit<LocationQuery, "limit" | "off
 // ── getLocationMeta (filter dropdown data) ────────────────────────────────────
 
 export async function getLocationMeta(): Promise<LocationMeta> {
-  const cacheKey = "locations:meta";
+  const cacheKey = "locations:meta:v2";
   const cached = cacheGet<LocationMeta>(cacheKey);
   if (cached) return cached;
 
@@ -436,9 +450,12 @@ export async function getLocationMeta(): Promise<LocationMeta> {
     FROM locations
   `);
 
+  // One entry per category: "היסטוריה" and "אתר היסטורי" are the same filter.
+  const unique = (vals: string[] | null, aliases: Readonly<Record<string, string>>) =>
+    [...new Set((vals ?? []).map((v) => aliases[v] ?? v))].sort((a, b) => a.localeCompare(b, "he"));
   const meta: LocationMeta = {
-    categories: (rows[0].categories as string[]) || [],
-    difficulties: (rows[0].difficulties as string[]) || [],
+    categories: unique(rows[0].categories as string[] | null, CATEGORY_ALIASES),
+    difficulties: unique(rows[0].difficulties as string[] | null, DIFFICULTY_ALIASES),
     total_count: rows[0].total_count as number,
   };
 
@@ -720,7 +737,8 @@ export async function upsertLocation(
 /** Set one difficulty (or null = not rated) on many places. Returns how many rows changed. */
 export async function setDifficultyBulk(ids: readonly number[], difficulty: string | null): Promise<number> {
   const { rows } = await rawDb.query(
-    `UPDATE locations SET difficulty = $2, updated_at = NOW() WHERE id = ANY($1::int[]) RETURNING id`,
+    `UPDATE locations SET difficulty = $2, difficulty_verified = ($2::text IS NOT NULL), updated_at = NOW()
+      WHERE id = ANY($1::int[]) RETURNING id`,
     [ids, difficulty],
   );
   forgetCachedLocations();
@@ -747,6 +765,10 @@ export async function updateLocation(id: number, input: UpdateLocationInput): Pr
   }
 
   if (!fields.length) throw Object.assign(new Error("No fields to update"), { code: "VALIDATION_ERROR" });
+
+  // A person set these: show them from now on (migration 0033).
+  if (input.difficulty !== undefined) fields.push(`difficulty_verified = ${input.difficulty === null ? "FALSE" : "TRUE"}`);
+  if (input.duration_minutes !== undefined) fields.push(`duration_verified = TRUE`);
 
   // A person rewrote the description: it no longer comes from Wikipedia / the facts template.
   if (input.description !== undefined) fields.push(`description_source = NULL`, `description_source_url = NULL`);

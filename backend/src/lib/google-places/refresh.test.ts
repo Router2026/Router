@@ -9,6 +9,8 @@ import { buildDetailsFieldMask, distanceMeters } from './places-service'
 import { refreshLocation, refreshRows, selectBatch, type RefreshRow } from './refresh'
 
 const mockDb = rawDb as unknown as { query: ReturnType<typeof vi.fn> }
+/** DB calls other than the "who else holds this Google place" lookup. */
+const writes = () => mockDb.query.mock.calls.filter((c) => !String(c[0]).includes('WHERE google_place_id = $1'))
 const fetchMock = vi.fn()
 
 const row = (over: Partial<RefreshRow> = {}): RefreshRow => ({
@@ -50,6 +52,26 @@ describe('distanceMeters', () => {
 })
 
 describe('refreshLocation', () => {
+  it('refuses a Google place another location (different name) already holds, and clears ours', async () => {
+    fetchMock.mockResolvedValueOnce(json(detailsBody))
+    mockDb.query.mockImplementation(async (sql: string) =>
+      sql.includes('WHERE google_place_id = $1') ? { rows: [{ id: 99, name: 'מצפור כרמית' }] } : { rows: [] })
+    const res = await refreshLocation(row(), ['rating'])
+
+    expect(res).toMatchObject({ status: 'not_found', placeIdCleared: true, sharedWith: { id: 99, name: 'מצפור כרמית' } })
+    const sqls = mockDb.query.mock.calls.map((c) => c[0] as string)
+    expect(sqls.some((q) => q.includes('google_rating = NULL'))).toBe(true)
+    expect(sqls.some((q) => q.includes('google_rating = $'))).toBe(false)
+  })
+
+  it('lets a same-name duplicate row share the Google place', async () => {
+    fetchMock.mockResolvedValueOnce(json(detailsBody))
+    mockDb.query.mockImplementation(async (sql: string) =>
+      sql.includes('WHERE google_place_id = $1') ? { rows: [{ id: 99, name: 'עין  גדי' }] } : { rows: [] })
+    const res = await refreshLocation(row(), ['rating'])
+    expect(res.status).toBe('updated')
+  })
+
   it('writes the Google rating for a place with a stored id, without photos', async () => {
     fetchMock.mockResolvedValueOnce(json(detailsBody))
     const res = await refreshLocation(row(), ['rating'])
@@ -58,7 +80,7 @@ describe('refreshLocation', () => {
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toContain('/places/PID_OLD?languageCode=he')
     expect(init.headers['X-Goog-FieldMask']).not.toContain('photos')
-    const [sql, params] = mockDb.query.mock.calls[0]
+    const [sql, params] = writes()[0]
     expect(sql).toContain('google_rating = $4')
     expect(sql).not.toContain('google_website')
     expect(params).toEqual([7, 'PID_OLD', 'https://maps.google.com/?cid=1', 4.7, 1234])
@@ -80,11 +102,11 @@ describe('refreshLocation', () => {
 
     expect(res).toMatchObject({ status: 'updated', photosAdded: 1 })
     expect(String(fetchMock.mock.calls[1][0])).toContain('places/PID_OLD/photos/p1/media')
-    const [photoSql, photoParams] = mockDb.query.mock.calls[1]
+    const [photoSql, photoParams] = writes()[1]
     expect(photoSql).toContain("main_image IS NULL")
     expect(photoParams).toEqual([7, JSON.stringify(['https://lh3.googleusercontent.com/p1']), 'https://lh3.googleusercontent.com/p1', 'Dana'])
     // details part writes website / phone / opening hours
-    expect(mockDb.query.mock.calls[0][0]).toContain('google_opening_hours = $6::jsonb')
+    expect(writes()[0][0]).toContain('google_opening_hours = $6::jsonb')
   })
 
   it('re-searches when the stored id is gone, and stores the new id', async () => {
@@ -94,7 +116,7 @@ describe('refreshLocation', () => {
       .mockResolvedValueOnce(json({ ...detailsBody, id: 'PID_NEW' }))
     const res = await refreshLocation(row(), ['rating'])
     expect(res).toMatchObject({ status: 'updated', placeIdChanged: true })
-    expect(mockDb.query.mock.calls[0][1][1]).toBe('PID_NEW')
+    expect(writes()[0][1][1]).toBe('PID_NEW')
   })
 
   it('does not trust a stored id that points at a far-away place: re-searches instead', async () => {
@@ -104,7 +126,7 @@ describe('refreshLocation', () => {
       .mockResolvedValueOnce(json({ ...detailsBody, id: 'PID_NEW' }))
     const res = await refreshLocation(row(), ['rating'])
     expect(res).toMatchObject({ status: 'updated', placeIdChanged: true })
-    expect(mockDb.query.mock.calls[0][1][1]).toBe('PID_NEW')
+    expect(writes()[0][1][1]).toBe('PID_NEW')
   })
 
   it('clears a wrong stored id and its Google data when no nearby place is found', async () => {
@@ -113,7 +135,7 @@ describe('refreshLocation', () => {
       .mockResolvedValueOnce(json({ places: [{ id: 'PID_OLD', location: { latitude: 30.6, longitude: 34.8 } }] }))
     const res = await refreshLocation(row(), ['rating'])
     expect(res).toMatchObject({ status: 'not_found', placeIdCleared: true })
-    const [sql, params] = mockDb.query.mock.calls[0]
+    const [sql, params] = writes()[0]
     expect(sql).toContain('google_place_id = NULL')
     expect(sql).toContain('google_rating = NULL')
     expect(sql).not.toContain('images')

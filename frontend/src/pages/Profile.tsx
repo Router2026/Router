@@ -27,7 +27,7 @@ function LevelBar({ xp }: Readonly<{ xp: number }>) {
     ? Math.min(((xp - currentLevelXp) / (nextLevelXp - currentLevelXp)) * 100, 100) : 100;
   return (
     <div style={{ marginTop: 8 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#94a3b8', marginBottom: 4 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#64748b', marginBottom: 4 }}>
         <span>רמה {level}</span><span>{xp} / {nextLevelXp} XP</span>
       </div>
       <div style={{ height: 6, borderRadius: 999, background: '#e2e8f0', overflow: 'hidden' }}>
@@ -80,7 +80,7 @@ export default function Profile() {
       <div style={{ background: '#f8fafc', minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', direction: 'rtl', padding: 20 }}>
         <div style={{ fontSize: 48, marginBottom: 16 }}><Glyph e="👤" /></div>
         <div style={{ fontSize: 22, fontWeight: 800, color: '#1a2e2a', marginBottom: 8 }}>אינך מחובר</div>
-        <div style={{ fontSize: 14, color: '#94a3b8', textAlign: 'center', marginBottom: 24, maxWidth: 280 }}>כדי לראות את הפרופיל, המסלולים וההתקדמות שלך, אנא התחברו לחשבון.</div>
+        <div style={{ fontSize: 14, color: '#64748b', textAlign: 'center', marginBottom: 24, maxWidth: 280 }}>כדי לראות את הפרופיל, המסלולים וההתקדמות שלך, אנא התחברו לחשבון.</div>
         <button onClick={() => navigate('/Login')} style={{ padding: '12px 32px', border: 'none', borderRadius: 16, background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: '#fff', fontSize: 16, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', boxShadow: '0 4px 14px rgba(13,158,110,0.3)' }}>
           התחברו עכשיו
         </button>
@@ -134,7 +134,7 @@ export default function Profile() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
             <div>
               <div style={{ fontSize: 20, fontWeight: 800, color: '#1a2e2a' }}>{profile?.full_name || user?.full_name || 'משתמש'}</div>
-              <div style={{ fontSize: 13, color: '#94a3b8' }}>@{profile?.username || user?.username}</div>
+              <div style={{ fontSize: 13, color: '#64748b' }}>@{profile?.username || user?.username}</div>
               {profile?.bio && <div style={{ fontSize: 14, color: '#475569', marginTop: 6, maxWidth: 320, lineHeight: 1.5 }}>{profile.bio}</div>}
             </div>
             <div style={{ background: '#ecfdf5', border: '2px solid #0d9e6e', borderRadius: 12, padding: '6px 12px', textAlign: 'center' }}>
@@ -163,7 +163,7 @@ export default function Profile() {
       <div style={{ maxWidth: 600, margin: '0 auto', padding: '16px 20px' }}>
         {/* Stats */}
         <div style={{ background: '#fff', borderRadius: 16, padding: '16px 20px', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', marginBottom: 14 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8, textAlign: 'center' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, textAlign: 'center' }}>
             {[
               { label: 'דיווחים', value: profile?.reports_count ?? recentReports.length, emoji: '📊' },
               { label: 'ביקורות', value: profile?.reviews_count ?? recentReviews.length, emoji: '⭐' },
@@ -171,8 +171,8 @@ export default function Profile() {
               { label: 'מסלולים', value: profile?.trips_count ?? 0, emoji: '🗺️' },
             ].map(stat => (
               <div key={stat.label}>
-                <div style={{ fontSize: 22, fontWeight: 800, color: '#1a2e2a' }}>{stat.emoji} {stat.value}</div>
-                <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>{stat.label}</div>
+                <div style={{ fontSize: 20, fontWeight: 800, color: '#1a2e2a' }}>{stat.emoji} {stat.value}</div>
+                <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>{stat.label}</div>
               </div>
             ))}
           </div>
@@ -221,11 +221,11 @@ export default function Profile() {
             { label: '✏️ עריכת פרופיל', path: '/profile/edit' },
           ].map(item => (
             <button key={item.path} onClick={() => navigate(item.path)} style={{ width: '100%', padding: '14px 18px', border: 'none', borderRadius: 14, background: '#fff', color: '#1a2e2a', fontFamily: 'Heebo, sans-serif', fontWeight: 700, fontSize: 15, cursor: 'pointer', textAlign: 'right', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              {item.label} <span style={{ color: '#94a3b8', fontSize: 18 }}>›</span>
+              {item.label} <span style={{ color: '#64748b', fontSize: 18 }}>›</span>
             </button>
           ))}
           <button onClick={openOnboardingTour} style={{ width: '100%', padding: '14px 18px', border: 'none', borderRadius: 14, background: '#fff', color: '#1a2e2a', fontFamily: 'Heebo, sans-serif', fontWeight: 700, fontSize: 15, cursor: 'pointer', textAlign: 'right', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            🧭 הדרכה על האפליקציה <span style={{ color: '#94a3b8', fontSize: 18 }}>›</span>
+            🧭 הדרכה על האפליקציה <span style={{ color: '#64748b', fontSize: 18 }}>›</span>
           </button>
           <button onClick={handleLogout} style={{ width: '100%', padding: '14px 18px', border: '1.5px solid #fecaca', borderRadius: 14, background: '#fff', color: '#ef4444', fontFamily: 'Heebo, sans-serif', fontWeight: 700, fontSize: 15, cursor: 'pointer', marginTop: 8 }}>
             🚪 התנתקות
@@ -270,7 +270,7 @@ export default function Profile() {
                       </div>
                     </div>
                   ))}
-                  <div style={{ marginTop: 8, fontSize: 11, color: '#94a3b8', textAlign: 'center' }}>
+                  <div style={{ marginTop: 8, fontSize: 11, color: '#64748b', textAlign: 'center' }}>
                     פועל ב-Safari — Chrome ב-iOS אינו תומך בהתקנה
                   </div>
                 </div>

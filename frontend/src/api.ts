@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { toast } from 'sonner';
+import type { BillingStatus } from './utils/billing';
 
 export const BASE_URL = (import.meta.env.VITE_API_URL ?? '') + '/api';
 
@@ -176,8 +177,13 @@ export interface Region {
 export interface POI {
   id: string; name: string; description: string; category: string;
   region: string; region_id?: number; latitude: number; longitude: number;
-  images: string[]; main_image: string; thumbnail: string; difficulty: string;
-  duration_minutes?: number; has_water?: boolean; has_shade?: boolean;
+  images: string[]; main_image: string; thumbnail: string;
+  /** Shown difficulty: '' unless a person set it (import defaults are hidden, migration 0033). */
+  difficulty: string;
+  /** Shown visit length: undefined unless a person set it. */
+  duration_minutes?: number;
+  /** Stored values incl. import guesses — for edit forms and schedule estimates, never as a fact. */
+  raw_difficulty?: string; raw_duration_minutes?: number; has_water?: boolean; has_shade?: boolean;
   accessible?: boolean; is_featured?: boolean;
   /** Ranking score only (seeded / admin-set); 0 = none. Don't show it — show the two ratings below. */
   average_rating: number;
@@ -226,6 +232,8 @@ export interface GoogleSyncResult {
   id: number; name: string; status: 'updated' | 'not_found' | 'error';
   rating?: number | null; ratingCount?: number | null; photosAdded?: number;
   placeIdChanged?: boolean; placeIdCleared?: boolean; error?: string;
+  /** Google's place is already on this other location, so it was not used here. */
+  sharedWith?: { id: number; name: string };
 }
 export interface GoogleSyncBatch {
   results: GoogleSyncResult[];
@@ -450,11 +458,11 @@ export interface UserProfile {
   xp_points: number; xp?: number; level: string; level_number?: number;
   is_admin?: boolean; bio?: string; avatar_url?: string; cover_image?: string;
   favorite_regions?: string[]; instagram?: string; website?: string;
-  reports_count?: number; reviews_count?: number; trips_count?: number;
+  reports_count?: number; reviews_count?: number; trips_count?: number; places_count?: number;
 }
 
 export interface AppStats {
-  total_locations: number; total_regions: number; average_rating: number;
+  total_locations: number; total_regions: number;
 }
 
 /** A place that may already exist, for the add-a-place form (see backend place-link/duplicates). */
@@ -610,6 +618,21 @@ function numOrNull(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * Difficulty / visit length as shown: only what a person set (the API's *_verified flags).
+ * Rows without the flags (older shapes) keep their values.
+ */
+export function shownDetails(r: Record<string, unknown>): Pick<POI, 'difficulty' | 'duration_minutes' | 'raw_difficulty' | 'raw_duration_minutes'> {
+  const rawDifficulty = (r.difficulty as string) || '';
+  const rawDuration = typeof r.duration_minutes === 'number' ? r.duration_minutes : undefined;
+  return {
+    difficulty: r.difficulty_verified === false ? '' : rawDifficulty,
+    duration_minutes: r.duration_verified === false ? undefined : rawDuration,
+    raw_difficulty: rawDifficulty || undefined,
+    raw_duration_minutes: rawDuration,
+  };
+}
+
 function mapLocation(r: any): POI {
   const mainImage: string = r.main_image || '';
   let images: string[];
@@ -622,9 +645,10 @@ function mapLocation(r: any): POI {
     region_id: r.region_id, latitude: Number.parseFloat(r.latitude),
     longitude: Number.parseFloat(r.longitude),
     images,
-    main_image: mainImage, thumbnail: mainImage, difficulty: r.difficulty || '',
+    main_image: mainImage, thumbnail: mainImage,
+    ...shownDetails(r),
     // Seasonal water (dry most of the year) doesn't get the "מים" tag anywhere in the app.
-    duration_minutes: r.duration_minutes, has_water: !!r.has_water && !r.water_seasonal,
+    has_water: !!r.has_water && !r.water_seasonal,
     has_shade: r.has_shade, accessible: r.accessible,
     is_featured: r.is_featured ?? false,
     average_rating: Number.parseFloat(r.average_rating) || 0,
@@ -693,6 +717,7 @@ function mapUser(r: any): UserProfile {
     reports_count: r.reports_count || 0,
     reviews_count: r.reviews_count || 0,
     trips_count: r.trips_count || 0,
+    places_count: r.places_count || 0,
   };
 }
 
@@ -813,6 +838,13 @@ export function streamSmartBuild<T>(poiIds: string[], userLocation: { lat: numbe
 }
 
 export const api = {
+  // ── Billing (groundwork; payments are off) ────────────────────
+  billing: {
+    me: async (): Promise<BillingStatus> => (await apiFetch<{ data: BillingStatus }>('/billing/me')).data,
+    /** The provider's payment page. Fails with PAYMENTS_DISABLED while payments are off. */
+    checkout: async (plan: 'pro'): Promise<{ url: string }> =>
+      (await apiFetch<{ data: { url: string } }>('/billing/checkout', { method: 'POST', body: JSON.stringify({ plan }) })).data,
+  },
   // ── Auth ──────────────────────────────────────────────────────
   auth: {
     login: async (email: string, password: string): Promise<{ user: UserProfile; token: string; refresh_token?: string }> => {
@@ -841,6 +873,21 @@ export const api = {
     forgotPassword: async (email: string): Promise<void> => {
       await apiFetch('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
     },
+    /**
+     * Signed-in: change the password (the current one is checked by the server). The change ends
+     * every session, so the answer carries a new one for this device (null if it couldn't be made).
+     */
+    changePassword: async (current_password: string, new_password: string): Promise<{ token: string | null; refresh_token: string | null }> =>
+      (await apiFetch<{ data: { token: string | null; refresh_token: string | null } }>('/auth/change-password', {
+        method: 'POST', body: JSON.stringify({ current_password, new_password }),
+      })).data,
+    /** Signed-in: email a confirmation link to the new address. Nothing changes until it is opened. */
+    changeEmail: async (password: string, new_email: string): Promise<void> => {
+      await apiFetch('/auth/change-email', { method: 'POST', body: JSON.stringify({ password, new_email }) });
+    },
+    /** The link from the change-email message: applies the change and returns the new address. */
+    confirmEmailChange: async (token: string): Promise<{ email: string }> =>
+      (await apiFetch<{ data: { email: string } }>('/auth/confirm-email-change', { method: 'POST', body: JSON.stringify({ token }) })).data,
     resetPassword: async (access_token: string, password: string): Promise<void> => {
       await apiFetch('/auth/reset-password', {
         method: 'POST', body: JSON.stringify({ access_token, password }),
@@ -1362,13 +1409,17 @@ export async function geocodeCity(query: string): Promise<GeocodedCity | null> {
       addressdetails: '1',
       'accept-language': 'he,en',
     });
+    // Never leave "מחפש יישוב..." up: give Nominatim 5 s, then carry on without a town.
     const res = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, {
       headers: { 'User-Agent': 'RouterApp/1.0' },
+      signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) return null;
     const results = await res.json();
     if (!results.length) return null;
     const r = results[0];
+    // Only towns and areas count; a street or a shop that happens to match is not "a town near".
+    if (r.class !== 'place' && r.class !== 'boundary') return null;
     // Prefer city/town/village display name
     const displayName =
       r.address?.city ||
