@@ -354,9 +354,14 @@ export default function MyTrips() {
           )}
 
           {isLoading && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 16, marginTop: 48 }}>
-              <SkeletonCard /><SkeletonCard /><SkeletonCard />
-            </div>
+            <>
+              <output aria-live="polite" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 32, color: '#475569', fontSize: 14, fontWeight: 600 }}>
+                <Spinner size={16} color="#0d9e6e" /> טוען את המסלולים שלך…
+              </output>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 16, marginTop: 16 }}>
+                <SkeletonCard /><SkeletonCard /><SkeletonCard />
+              </div>
+            </>
           )}
 
           {isError && !isLoading && (

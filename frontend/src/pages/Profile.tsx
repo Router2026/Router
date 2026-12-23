@@ -15,6 +15,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api, type CommunityReport, type Review } from '../api';
 import { useAuth } from '../context/AuthContext';
+import Spinner from '../components/Spinner';
 import { useMe } from '../hooks/useUserProfile';
 import { useInstallPrompt } from '../hooks/useInstallPrompt';
 import Glyph from '../components/Glyph';
@@ -55,7 +56,7 @@ export default function Profile() {
   // ── OPTIMIZATION: three independent queries, not a single blocking gate ──
   // Reports and reviews load independently; the page renders progressively.
   // Same cache entry as ProfileEdit (useMe), so a saved bio shows at once.
-  const { data: profile, isLoading: profileLoading } = useMe(!!user);
+  const { data: profile, isLoading: profileLoading, isError: profileError, refetch: refetchProfile, isFetching: profileFetching } = useMe(!!user);
 
   const { data: recentReports = [], isLoading: reportsLoading } = useQuery<CommunityReport[]>({
     queryKey: ['reports', 'mine', user?.id],
@@ -94,7 +95,7 @@ export default function Profile() {
       <div style={{ background: '#f8fafc', minHeight: '100vh', direction: 'rtl' }}>
         <div style={{ height: 120, background: 'linear-gradient(135deg, #0d9e6e 0%, #34d399 60%, #0284c7 100%)' }} />
         <div style={{ background: '#fff', borderBottom: '1px solid #f0f0f0', paddingBottom: 20 }}>
-          <div style={{ maxWidth: 600, margin: '0 auto', padding: '0 20px' }}>
+          <div className="wide-on-desktop" style={{ maxWidth: 600, margin: '0 auto', padding: '0 20px' }}>
             <div style={{ transform: 'translateY(-32px)', marginBottom: -16 }}>
               <div style={{ width: 72, height: 72, borderRadius: '50%', background: '#e2e8f0' }} />
             </div>
@@ -103,9 +104,28 @@ export default function Profile() {
               <SkeletonLine width={100} height={14} />
               <SkeletonLine width="100%" height={6} style={{ marginTop: 8, borderRadius: 999 }} />
             </div>
+            {/* Visible from the first frame: the skeleton alone read as a blank page on a slow phone. */}
+            <output aria-live="polite" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 18, color: '#475569', fontSize: 14, fontWeight: 600, fontFamily: 'Heebo, sans-serif' }}>
+              <Spinner size={16} color="#0d9e6e" /> טוען את הפרופיל…
+            </output>
           </div>
         </div>
         <style>{`@keyframes shimmer { to { background-position: -200% 0; } }`}</style>
+      </div>
+    );
+  }
+
+  // The profile didn't load (a timeout or server error): say so, with a retry, instead of showing
+  // made-up defaults ("מטייל מתחיל", 0 XP) as if they were the user's.
+  if (profileError && !profile) {
+    return (
+      <div role="alert" style={{ background: '#f8fafc', minHeight: '70vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, direction: 'rtl', padding: 24, textAlign: 'center', fontFamily: 'Heebo, sans-serif' }}>
+        <h1 style={{ fontSize: 20, fontWeight: 800, color: '#1a2e2a', margin: 0 }}>הפרופיל לא נטען</h1>
+        <p style={{ fontSize: 15, color: '#475569', margin: 0, maxWidth: 320, lineHeight: 1.6 }}>החיבור איטי או שהשרת לא ענה. אפשר לנסות שוב.</p>
+        <button type="button" onClick={() => { void refetchProfile(); }} disabled={profileFetching} aria-busy={profileFetching}
+          style={{ padding: '12px 28px', border: 'none', borderRadius: 14, background: '#0d9e6e', color: '#fff', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', minHeight: 44, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          {profileFetching && <Spinner size={14} />} נסה שוב
+        </button>
       </div>
     );
   }
@@ -123,7 +143,7 @@ export default function Profile() {
 
       {/* Avatar + header */}
       <div style={{ background: '#fff', borderBottom: '1px solid #f0f0f0', paddingBottom: 20 }}>
-        <div style={{ maxWidth: 600, margin: '0 auto', padding: '0 20px' }}>
+        <div className="wide-on-desktop" style={{ maxWidth: 600, margin: '0 auto', padding: '0 20px' }}>
           <div style={{ transform: 'translateY(-32px)', marginBottom: -16 }}>
             <div style={{ width: 72, height: 72, borderRadius: '50%', border: '3px solid #fff', background: profile?.avatar_url ? 'none' : 'linear-gradient(135deg, #0d9e6e, #34d399)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 28, color: '#fff', fontWeight: 800, boxShadow: '0 2px 12px rgba(0,0,0,0.12)' }}>
               {profile?.avatar_url
@@ -160,7 +180,7 @@ export default function Profile() {
         </div>
       </div>
 
-      <div style={{ maxWidth: 600, margin: '0 auto', padding: '16px 20px' }}>
+      <div className="wide-on-desktop" style={{ maxWidth: 600, margin: '0 auto', padding: '16px 20px' }}>
         {/* Stats */}
         <div style={{ background: '#fff', borderRadius: 16, padding: '16px 20px', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', marginBottom: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, textAlign: 'center' }}>
@@ -204,10 +224,10 @@ export default function Profile() {
           return null;
         })()}
 
-        {/* Quick actions */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {/* Quick actions: one column on phones, two on desktop (index.css .actions-2col) */}
+        <div className="actions-2col" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {user?.is_admin && (
-            <button onClick={() => navigate('/Admin')} style={{ width: '100%', padding: '14px 18px', border: '2px solid #7c3aed', borderRadius: 14, background: 'linear-gradient(135deg, #faf5ff, #ede9fe)', color: '#6d28d9', fontFamily: 'Heebo, sans-serif', fontWeight: 800, fontSize: 15, cursor: 'pointer', textAlign: 'right', boxShadow: '0 2px 8px rgba(124,58,237,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <button className="span-all" onClick={() => navigate('/Admin')} style={{ width: '100%', padding: '14px 18px', border: '2px solid #7c3aed', borderRadius: 14, background: 'linear-gradient(135deg, #faf5ff, #ede9fe)', color: '#6d28d9', fontFamily: 'Heebo, sans-serif', fontWeight: 800, fontSize: 15, cursor: 'pointer', textAlign: 'right', boxShadow: '0 2px 8px rgba(124,58,237,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <span style={{ color: '#7c3aed', fontSize: 18 }}>›</span>
               <span>🛡️ לוח ניהול</span>
             </button>
@@ -227,12 +247,12 @@ export default function Profile() {
           <button onClick={openOnboardingTour} style={{ width: '100%', padding: '14px 18px', border: 'none', borderRadius: 14, background: '#fff', color: '#1a2e2a', fontFamily: 'Heebo, sans-serif', fontWeight: 700, fontSize: 15, cursor: 'pointer', textAlign: 'right', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             🧭 הדרכה על האפליקציה <span style={{ color: '#64748b', fontSize: 18 }}>›</span>
           </button>
-          <button onClick={handleLogout} style={{ width: '100%', padding: '14px 18px', border: '1.5px solid #fecaca', borderRadius: 14, background: '#fff', color: '#ef4444', fontFamily: 'Heebo, sans-serif', fontWeight: 700, fontSize: 15, cursor: 'pointer', marginTop: 8 }}>
+          <button className="span-all" onClick={handleLogout} style={{ width: '100%', padding: '14px 18px', border: '1.5px solid #fecaca', borderRadius: 14, background: '#fff', color: '#ef4444', fontFamily: 'Heebo, sans-serif', fontWeight: 700, fontSize: 15, cursor: 'pointer', marginTop: 8 }}>
             🚪 התנתקות
           </button>
 
           {installAvailable && (
-            <div style={{ marginTop: 4 }}>
+            <div className="span-all" style={{ marginTop: 4 }}>
               <button
                 onClick={() => installIsIos ? setShowIosInstructions(v => !v) : triggerInstall()}
                 style={{

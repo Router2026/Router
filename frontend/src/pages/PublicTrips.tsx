@@ -553,7 +553,7 @@ export default function PublicTrips() {
     <div style={{ background: C.bg, minHeight: '100vh', direction: 'rtl', paddingBottom: 96, fontFamily: 'Heebo, sans-serif' }}>
       {/* Header */}
       <header style={{ background: 'linear-gradient(135deg,#0d9e6e 0%,#059669 55%,#047857 100%)', padding: '24px 16px 20px' }}>
-        <div style={{ maxWidth: 1000, margin: '0 auto', display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
+        <div style={{ maxWidth: 1180, margin: '0 auto', display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 200 }}>
             <h1 style={{ margin: 0, fontSize: 26, fontWeight: 800, color: '#fff' }}>מסלולים מהקהילה</h1>
             <p style={{ margin: '4px 0 0', fontSize: 14, color: 'rgba(255,255,255,0.85)' }}>מסלולים שמטיילים בנו, טיילו ופרסמו</p>
@@ -567,7 +567,7 @@ export default function PublicTrips() {
 
       {/* Toolbar: search, sort, filters */}
       <div style={{ position: 'sticky', top: 0, zIndex: 20, background: 'rgba(244,247,246,0.94)', backdropFilter: 'blur(8px)', borderBottom: `1px solid ${C.line}` }}>
-        <div style={{ maxWidth: 1000, margin: '0 auto', padding: '10px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ maxWidth: 1180, margin: '0 auto', padding: '10px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <label style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8, background: '#fff', border: `1.5px solid ${C.line}`, borderRadius: 12, padding: '0 12px', minHeight: 40 }}>
               <Search size={16} color={C.faint} aria-hidden="true" />
@@ -633,7 +633,7 @@ export default function PublicTrips() {
       </div>
 
       {/* Feed */}
-      <main style={{ maxWidth: 1000, margin: '0 auto', padding: '16px 16px 0' }}>
+      <main style={{ maxWidth: 1180, margin: '0 auto', padding: '16px 16px 0' }}>
         {isLoading && (
           <div className="pt-grid">{Array.from({ length: 4 }, (_, i) => <CardSkeleton key={i} />)}</div>
         )}
@@ -685,6 +685,7 @@ export default function PublicTrips() {
       <style>{`
         .pt-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
         @media (min-width: 760px) { .pt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        @media (min-width: 1280px) { .pt-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
         .pt-shimmer { background: linear-gradient(90deg, #eef2f1 25%, #f7faf9 50%, #eef2f1 75%); background-size: 200% 100%; animation: pt-shimmer 1.2s infinite; }
         @keyframes pt-shimmer { to { background-position: -200% 0; } }
         @media (prefers-reduced-motion: reduce) { .pt-shimmer { animation: none } }

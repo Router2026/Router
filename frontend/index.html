@@ -52,7 +52,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;700;800;900&display=swap" />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;700;800;900&display=swap" />
+    <!-- Not render-blocking: the page paints at once in the fallback font and swaps to Heebo when it
+         arrives (the blocking stylesheet held the first paint ~1 s on fast Wi-Fi, longer on cellular). -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;700;800;900&display=swap" media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;700;800;900&display=swap" /></noscript>
 
     <!-- OSRM routing (used by MiniMap route feature) -->
     <link rel="dns-prefetch" href="https://router.project-osrm.org" />
@@ -64,7 +67,13 @@
     -->
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Shown until the app's JavaScript runs (React replaces it), so a slow phone never sits on a white page. -->
+    <div id="root"><div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-family:Heebo,Arial,sans-serif;direction:rtl;color:#475569;background:#f8fafc">
+      <div style="font-size:28px;font-weight:800;color:#0d9e6e">Router</div>
+      <div style="width:28px;height:28px;border:3px solid #d1fae5;border-top-color:#0d9e6e;border-radius:50%;animation:router-boot-spin .8s linear infinite"></div>
+      <div style="font-size:15px;font-weight:600">טוען…</div>
+      <style>@keyframes router-boot-spin{to{transform:rotate(360deg)}}</style>
+    </div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

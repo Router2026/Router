@@ -147,7 +147,12 @@ export default function Reports() {
   return (
     <div style={{ background: '#f8fafc', minHeight: '100vh', width: '100%', direction: 'rtl' }}>
       <div style={{ background: 'linear-gradient(160deg, #d97706 0%, #f59e0b 100%)', width: '100%' }}>
-        <div style={{ maxWidth: 600, margin: '0 auto', padding: '48px 20px 40px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <div className="wide-on-desktop" style={{ maxWidth: 600, margin: '0 auto', padding: '48px 20px 40px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          {/* Title first: in RTL that is the right (start) side; it sat on the left before. */}
+          <div style={{ textAlign: 'right' }}>
+            <h1 style={{ color: '#fff', fontSize: 24, fontWeight: 800, marginBottom: 4 }}>דיווחי קהילה</h1>
+            <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>מה מטיילים מספרים מהשטח, מהחדש לישן</p>
+          </div>
           <button
             onClick={() => reportLock.guardAction(() => navigate('/AddReport'))}
             aria-label={isGuest ? 'דיווח חדש — דרוש חשבון' : 'דיווח חדש'}
@@ -159,16 +164,12 @@ export default function Reports() {
             {isGuest ? 'דיווח — דרוש חשבון' : 'דיווח חדש'}
           </button>
           {reportLock.PromptComponent}
-          <div style={{ textAlign: 'right' }}>
-            <h1 style={{ color: '#fff', fontSize: 24, fontWeight: 800, marginBottom: 4 }}>דיווחי קהילה</h1>
-            <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>מה מטיילים מספרים מהשטח, מהחדש לישן</p>
-          </div>
         </div>
       </div>
 
-      <div style={{ maxWidth: 600, margin: '0 auto', paddingBottom: 100 }}>
-        {/* Filter chips */}
-        <div style={{ padding: '16px 16px 8px', overflowX: 'auto' }}>
+      <div className="wide-on-desktop" style={{ maxWidth: 600, margin: '0 auto', paddingBottom: 100 }}>
+        {/* Filter chips: scroll on phones, wrap on desktop (index.css .chips-row) */}
+        <div className="chips-row" style={{ padding: '16px 16px 8px', overflowX: 'auto' }}>
           <div style={{ display: 'flex', gap: 8, paddingBottom: 4, scrollbarWidth: 'none', direction: 'rtl' }}>
             {TYPE_FILTER_OPTIONS.map(type => {
               const active = selectedType === type;
@@ -195,16 +196,18 @@ export default function Reports() {
             {recent.length > 0 && (
               <h2 style={sectionTitle}>עדכונים מ-{RECENT_REPORT_DAYS} הימים האחרונים</h2>
             )}
-            {recent.map(report => (
-              <ReportCard key={report.id} report={report} voted={votedIds.has(report.id)} onUpvote={onUpvote} />
-            ))}
+            <div className="cards-2col">
+              {recent.map(report => (
+                <ReportCard key={report.id} report={report} voted={votedIds.has(report.id)} onUpvote={onUpvote} />
+              ))}
+            </div>
             {older.length > 0 && (
               <>
                 <h2 style={sectionTitle}>דיווחים ישנים יותר</h2>
                 <p style={{ fontSize: 12, color: '#64748b', margin: '-4px 0 10px', textAlign: 'right' }}>
                   ייתכן שהמצב בשטח השתנה מאז. כדאי לבדוק לפני היציאה.
                 </p>
-                <div style={{ opacity: 0.75 }}>
+                <div className="cards-2col" style={{ opacity: 0.75 }}>
                   {older.map(report => (
                     <ReportCard key={report.id} report={report} voted={votedIds.has(report.id)} onUpvote={onUpvote} />
                   ))}

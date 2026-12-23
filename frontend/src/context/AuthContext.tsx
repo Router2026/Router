@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
-import { api, ApiError, setAuthToken, type UserProfile } from "../api";
+import { api, ApiError, setAuthToken, onSessionExpired, onTokenRefreshed, tokenSecondsLeft, type UserProfile } from "../api";
+import { toast } from "sonner";
+import { userKeys } from "../hooks/useUserProfile";
 import { clearSavedTrips } from "../utils/offlineTrips";
 import { clearSession } from "../hooks/useSessionState";
 
@@ -18,9 +20,13 @@ interface AuthState {
   isLoggedIn: boolean;
   isGuest: boolean;
   isLoading: boolean;
+  /** The saved session couldn't be checked (slow or no network) and there is no saved profile. */
+  restoreFailed: boolean;
 }
 
 interface AuthContextValue extends AuthState {
+  /** Checks the saved session with the server again (after restoreFailed). */
+  retryRestore: () => void;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, fullName: string, username: string) => Promise<{ requiresVerification: true }>;
   /** Signs in with a token the server issued; a refresh token from the same sign-in may come with it. */
@@ -50,56 +56,93 @@ function readCachedUser(): UserProfile | null {
 
 export function AuthProvider({ children }: Readonly<{ children: React.ReactNode }>) {
   const [state, setState] = useState<AuthState>({
-    user: null, token: null, isLoggedIn: false, isGuest: false, isLoading: true,
+    user: null, token: null, isLoggedIn: false, isGuest: false, isLoading: true, restoreFailed: false,
   });
+  const queryClient = useContext(QueryClientContext);
 
-  useEffect(() => {
+  const restore = useCallback(() => {
     const stored = localStorage.getItem(TOKEN_KEY);
     const isGuest = localStorage.getItem(GUEST_KEY) === 'true';
+    const signedOut = { user: null, token: null, isLoggedIn: false, isGuest: false, isLoading: false, restoreFailed: false };
 
-    if (stored) {
-      // Render at once with the last profile we saw; /auth/me confirms it in the background.
-      // Waiting for it left protected pages (/Profile) blank for seconds on a direct visit.
-      const cachedAtBoot = readCachedUser();
-      if (cachedAtBoot) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setState({ user: cachedAtBoot, token: stored, isLoggedIn: true, isGuest: false, isLoading: false });
-      }
-      api.auth.me(stored)
-        .then(user => {
-          localStorage.removeItem(GUEST_KEY); // a real session wins over a stale guest flag
-          setState({ user, token: stored, isLoggedIn: true, isGuest: false, isLoading: false });
-        })
-        .catch((err) => {
-          // Only a real rejection ends the session. A network error (offline in the field) or a
-          // 5xx keeps the token and uses the last profile we saw, so saved trips still open.
-          const rejected = err instanceof ApiError && (err.status === 401 || err.status === 403);
-          const cached = rejected ? null : readCachedUser();
-          if (cached) {
-            setState({ user: cached, token: stored, isLoggedIn: true, isGuest: false, isLoading: false });
-            return;
-          }
-          localStorage.removeItem(TOKEN_KEY);
-          if (rejected) {
-            localStorage.removeItem(REFRESH_KEY);
-            localStorage.removeItem(CACHED_USER_KEY);
-          }
-          if (isGuest) {
-            setState({ user: GUEST_USER, token: null, isLoggedIn: false, isGuest: true, isLoading: false });
-          } else {
-            setState({ user: null, token: null, isLoggedIn: false, isGuest: false, isLoading: false });
-          }
-        });
-    } else if (isGuest) {
-      setState({ user: GUEST_USER, token: null, isLoggedIn: false, isGuest: true, isLoading: false });
-    } else {
-      setState(s => ({ ...s, isLoading: false }));
+    if (!stored) {
+      setState(isGuest ? { ...signedOut, user: GUEST_USER, isGuest: true } : signedOut);
+      return;
     }
+    // Render at once with the last profile we saw; /auth/me confirms it in the background.
+    // Waiting for it left protected pages (/Profile) blank for seconds on a direct visit.
+    const cachedAtBoot = readCachedUser();
+    setState(cachedAtBoot
+      ? { user: cachedAtBoot, token: stored, isLoggedIn: true, isGuest: false, isLoading: false, restoreFailed: false }
+      : s => ({ ...s, isLoading: true, restoreFailed: false }));
+    // The profile page's data in parallel with the session check, not after it (each call is
+    // seconds on the current server region).
+    void queryClient?.prefetchQuery({ queryKey: userKeys.me(), queryFn: () => api.users.me() });
+
+    api.auth.me(stored)
+      .then(user => {
+        localStorage.removeItem(GUEST_KEY); // a real session wins over a stale guest flag
+        // A refresh during the check stored a new token: use it, not the expired one.
+        const token = localStorage.getItem(TOKEN_KEY) ?? stored;
+        setState({ user, token, isLoggedIn: true, isGuest: false, isLoading: false, restoreFailed: false });
+      })
+      .catch((err) => {
+        const rejected = err instanceof ApiError && (err.status === 401 || err.status === 403);
+        if (rejected) {
+          // The server says the session is over: nothing saved may keep showing "signed in".
+          localStorage.removeItem(TOKEN_KEY);
+          localStorage.removeItem(REFRESH_KEY);
+          localStorage.removeItem(CACHED_USER_KEY);
+          setState(isGuest ? { ...signedOut, user: GUEST_USER, isGuest: true } : signedOut);
+          return;
+        }
+        // Slow or no network, or a 5xx: keep the token. With a saved profile the app keeps working
+        // (saved trips open offline); without one, say so and offer a retry, instead of signing
+        // the user out (it used to drop the token here) or showing a blank page.
+        const cached = readCachedUser();
+        if (cached) {
+          setState({ user: cached, token: stored, isLoggedIn: true, isGuest: false, isLoading: false, restoreFailed: false });
+        } else {
+          setState({ user: null, token: null, isLoggedIn: false, isGuest: false, isLoading: false, restoreFailed: true });
+        }
+      });
+  }, [queryClient]);
+
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- restoring the saved session once
+  useEffect(() => { restore(); }, [restore]);
+
+  // One source of truth with the server: a refreshed token replaces the stored one, and a
+  // session the server ended signs the app out (protected pages then go to Login and come back).
+  useEffect(() => {
+    const offToken = onTokenRefreshed(token => setState(s => (s.isLoggedIn ? { ...s, token } : s)));
+    const offExpired = onSessionExpired(() => {
+      if (!localStorage.getItem(TOKEN_KEY)) return;
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(REFRESH_KEY);
+      localStorage.removeItem(CACHED_USER_KEY);
+      setAuthToken(null);
+      setState({ user: null, token: null, isLoggedIn: false, isGuest: false, isLoading: false, restoreFailed: false });
+      toast.error('החיבור פג. התחברו שוב כדי להמשיך.', { id: 'session-expired' });
+    });
+    return () => { offToken(); offExpired(); };
+  }, []);
+
+  // Back from the background (Android): an expired token is renewed now, before the user acts,
+  // so the screen never says "signed in" while the server would see a guest.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      const token = localStorage.getItem(TOKEN_KEY);
+      if (!token) return;
+      const left = tokenSecondsLeft(token);
+      if (left !== null && left < 120) void api.auth.me().catch(() => { /* expired → onSessionExpired */ });
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
   }, []);
 
   // Another account (or none) means another user's data: drop every cached query
   // (profile, my reports, my reviews…) so the previous account's numbers never show.
-  const queryClient = useContext(QueryClientContext);
   const accountId = state.user && !('isGuest' in state.user) ? state.user.id : null;
   const lastAccountId = useRef<UserProfile['id'] | null | undefined>(undefined);
   useEffect(() => {
@@ -121,7 +164,7 @@ export function AuthProvider({ children }: Readonly<{ children: React.ReactNode 
     if (refresh_token) localStorage.setItem(REFRESH_KEY, refresh_token); // NOSONAR S5808
     else localStorage.removeItem(REFRESH_KEY);
     localStorage.removeItem(GUEST_KEY);
-    setState({ user, token, isLoggedIn: true, isGuest: false, isLoading: false });
+    setState({ user, token, isLoggedIn: true, isGuest: false, isLoading: false, restoreFailed: false });
   }, []);
 
   const register = useCallback(async (email: string, password: string, fullName: string, username: string) => {
@@ -135,7 +178,7 @@ export function AuthProvider({ children }: Readonly<{ children: React.ReactNode 
     else localStorage.removeItem(REFRESH_KEY);
     localStorage.removeItem(CACHED_USER_KEY);
     const user = await api.auth.me(token);
-    setState({ user, token, isLoggedIn: true, isGuest: false, isLoading: false });
+    setState({ user, token, isLoggedIn: true, isGuest: false, isLoading: false, restoreFailed: false });
   }, []);
 
   const loginAsGuest = useCallback(() => {
@@ -146,12 +189,12 @@ export function AuthProvider({ children }: Readonly<{ children: React.ReactNode 
     localStorage.removeItem(REFRESH_KEY);
     localStorage.removeItem(CACHED_USER_KEY);
     setAuthToken(null);
-    setState({ user: GUEST_USER, token: null, isLoggedIn: false, isGuest: true, isLoading: false });
+    setState({ user: GUEST_USER, token: null, isLoggedIn: false, isGuest: true, isLoading: false, restoreFailed: false });
   }, []);
 
   const upgradeGuest = useCallback(() => {
     localStorage.removeItem(GUEST_KEY);
-    setState({ user: null, token: null, isLoggedIn: false, isGuest: false, isLoading: false });
+    setState({ user: null, token: null, isLoggedIn: false, isGuest: false, isLoading: false, restoreFailed: false });
   }, []);
 
   const logout = useCallback(() => {
@@ -161,12 +204,12 @@ export function AuthProvider({ children }: Readonly<{ children: React.ReactNode 
     localStorage.removeItem(CACHED_USER_KEY);
     clearSavedTrips();
     clearSession();
-    setState({ user: null, token: null, isLoggedIn: false, isGuest: false, isLoading: false });
+    setState({ user: null, token: null, isLoggedIn: false, isGuest: false, isLoading: false, restoreFailed: false });
   }, []);
 
   const value = useMemo(
-    () => ({ ...state, login, register, loginWithToken, loginAsGuest, upgradeGuest, logout }),
-    [state, login, register, loginWithToken, loginAsGuest, upgradeGuest, logout],
+    () => ({ ...state, retryRestore: restore, login, register, loginWithToken, loginAsGuest, upgradeGuest, logout }),
+    [state, restore, login, register, loginWithToken, loginAsGuest, upgradeGuest, logout],
   );
 
   return (
