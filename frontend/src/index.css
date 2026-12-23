@@ -123,6 +123,8 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
   }
   .app-nav-inner { flex-direction: column; justify-content: flex-start !important; gap: 10px; max-width: none !important; padding: 0 !important; }
   .fab-bucket { right: calc(var(--rail-w, 0px) + var(--fab-side)); }
+  /* The guest banner sits above the shell, so the rail covered its start (right) edge and cut the text. */
+  body:has(.app-shell.has-nav) .guest-banner { margin-right: 92px; }
   /* Wider reading column for pages built for phones. */
   .wide-on-desktop { max-width: 1080px !important; }
 }

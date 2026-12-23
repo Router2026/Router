@@ -210,9 +210,28 @@ function MarkersLayer({ pois, onMarkerClick, onMapClick, zoom }: MarkersLayerPro
 // ── Helper components ─────────────────────────────────────────────
 
 interface ViewTarget {
-  center: [number, number];
-  zoom: number;
+  /** No center: fit the whole country (the "all regions" view). */
+  center?: [number, number];
+  zoom?: number;
   id: number;
+}
+
+// Israel from Metula to Eilat. The map opens on this box and can't zoom out past it, so on a wide
+// screen it doesn't spread to Egypt, Jordan and Iraq (at a fixed zoom 7 a 1900px map reached Baghdad).
+const ISRAEL_BOUNDS = L.latLngBounds([29.45, 34.25], [33.35, 35.9]);
+const ISRAEL_PADDING = L.point(12, 12);
+
+/** Sets the lowest zoom to the one that shows all of Israel, and fits it when asked. */
+function FitIsrael({ fitOnMount }: Readonly<{ fitOnMount: boolean }>) {
+  const map = useMap();
+  useEffect(() => {
+    const limit = () => map.setMinZoom(map.getBoundsZoom(ISRAEL_BOUNDS, false, ISRAEL_PADDING));
+    limit();
+    if (fitOnMount) map.fitBounds(ISRAEL_BOUNDS, { padding: [12, 12], animate: false });
+    map.on('resize', limit);
+    return () => { map.off('resize', limit); };
+  }, [map, fitOnMount]);
+  return null;
 }
 
 function PanController({ target }: { target: ViewTarget | null }) {
@@ -222,7 +241,8 @@ function PanController({ target }: { target: ViewTarget | null }) {
     if (!target) return;
     if (target.id === prev.current) return;
     prev.current = target.id;
-    map.flyTo(target.center, target.zoom, { duration: 1.2 });
+    if (target.center) map.flyTo(target.center, target.zoom, { duration: 1.2 });
+    else map.flyToBounds(ISRAEL_BOUNDS, { padding: [12, 12], duration: 1.2 });
     const t = setTimeout(() => map.invalidateSize(), 500);
     return () => clearTimeout(t);
   }, [target, map]);
@@ -325,7 +345,7 @@ export default function MapView() {
   const urlRegion = searchParams.get('region') || '';
   const urlLat = Number.parseFloat(searchParams.get('lat') || '0');
   const urlLng = Number.parseFloat(searchParams.get('lng') || '0');
-  const urlZoom = Number.parseInt(searchParams.get('zoom') || '7');
+  const urlZoom = Number.parseFloat(searchParams.get('zoom') || '0');
 
   const [selectedRegion, setSelectedRegion] = useState<Region | null>(null);
   const [panTarget, setPanTarget] = useState<ViewTarget | null>(null);
@@ -392,7 +412,7 @@ export default function MapView() {
   const resetView = useCallback(() => {
     setSelectedRegion(null);
     setMapZoom(7);
-    setPanTarget({ center: [31.5, 35], zoom: 7, id: Date.now() });
+    setPanTarget({ id: Date.now() });
   }, []);
 
   const handleRegionClick = useCallback((region: Region) => {
@@ -449,11 +469,12 @@ export default function MapView() {
         hasWater={hasWater} setHasWater={setHasWater} hasShade={hasShade} setHasShade={setHasShade}
         accessible={accessible} setAccessible={setAccessible} />
 
-      <MapContainer center={urlLat && urlLng ? [urlLat, urlLng] : [31.5, 35]} zoom={urlZoom || 7} minZoom={7} maxZoom={18}
+      <MapContainer center={urlLat && urlLng ? [urlLat, urlLng] : [31.5, 35]} zoom={urlZoom || 7} minZoom={6} maxZoom={18} zoomSnap={0.5}
         maxBounds={[[29, 34], [33.8, 36.3]]} maxBoundsViscosity={0.85}
         style={{ width: '100%', height: '100%', zIndex: 1 }} zoomControl={false}>
         {/* The shared basemap: the OSM tile server blocks apps, so this map used to load broken tiles. */}
         <BaseTileLayer />
+        <FitIsrael fitOnMount={!(urlLat && urlLng && urlZoom > 7)} />
         <PanController target={panTarget} />
         <MapStateTracker onChange={handleMapState} />
 

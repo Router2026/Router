@@ -26,6 +26,7 @@ export default function GuestBanner() {
 
   return (
     <output
+      className="guest-banner"
       aria-label="מצב אורח — חלק מהתכונות נעולות"
       style={{
         position: 'relative', zIndex: 1,

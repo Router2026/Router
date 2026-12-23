@@ -55,6 +55,7 @@ import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import { useSeo } from '../seo';
 import { shareLink } from '../utils/share';
+import { SHOW_ROUTER_RATING } from '../utils/ratings';
 import { isGeneratedDescription } from '../utils/generatedDescription';
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl;
 L.Icon.Default.mergeOptions({ iconUrl: markerIcon, iconRetinaUrl: markerIcon2x, shadowUrl: markerShadow });
@@ -357,7 +358,8 @@ function StarRating({
     } finally { setSaving(false); }
   };
 
-  const displayRating = summary?.average ?? 0;
+  // The Router average is hidden while SHOW_ROUTER_RATING is off: the stars show only the user's own.
+  const displayRating = SHOW_ROUTER_RATING ? summary?.average ?? 0 : 0;
   const userRating = summary?.userRating ?? 0;
   const ratingCount = summary?.count ?? 0;
   const activeStars = hovered || pending || userRating;
@@ -378,7 +380,9 @@ function StarRating({
             </button>
           ))}
         </div>
-        {ratingCount > 0 ? (
+        {!SHOW_ROUTER_RATING ? (
+          userRating > 0 ? null : <span style={{ fontSize: 12, color: '#64748b' }}>{isLoggedIn ? 'ביקרתם? דרגו את המקום' : 'התחברו כדי לדרג'}</span>
+        ) : ratingCount > 0 ? (
           <>
             <span style={{ fontWeight: 800, color: '#1a2e2a', fontSize: 18 }}>{displayRating.toFixed(1)}</span>
             <span style={{ fontSize: 12, color: '#64748b' }}>Router · {ratingCount} {ratingCount === 1 ? 'מדרג' : 'מדרגים'}</span>
@@ -844,14 +848,14 @@ export default function POIDetail() {
             <div style={{ marginBottom: 16, direction: 'rtl' }}>
               <span style={{ background: '#f0fdf8', color: '#0d9e6e', borderRadius: 10, padding: '6px 14px', fontSize: 13, fontWeight: 800 }}>{poi.category}</span>
             </div>
-            {/* Two ratings, kept apart: Google's and Router users' (the stars a user can set) */}
+            {/* Google's rating, and the stars the user sets (their average shows only with SHOW_ROUTER_RATING) */}
             <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start', marginBottom: 16, direction: 'rtl' }}>
+              <GoogleRatingBlock place={poi} />
               <div>
-                <div style={{ fontSize: 11, color: '#64748b', fontWeight: 700, marginBottom: 2 }}>דירוג משתמשי Router</div>
+                <div style={{ fontSize: 11, color: '#64748b', fontWeight: 700, marginBottom: 2 }}>{SHOW_ROUTER_RATING ? 'דירוג משתמשי Router' : 'הדירוג שלך'}</div>
                 <StarRating locationId={poiIdNum} initialSummary={ratingSummary} isLoggedIn={isLoggedIn}
                   onChanged={summary => queryClient.setQueryData<POIDetailData>(poiDetailKeys.detail(poiId), old => old ? { ...old, ratingSummary: summary } : old)} />
               </div>
-              <GoogleRatingBlock place={poi} />
             </div>
             <GooglePlaceInfo place={poi} />
             {poi.description && !isGeneratedDescription(poi.description) ? (

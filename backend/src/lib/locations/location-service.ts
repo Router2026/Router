@@ -221,10 +221,16 @@ export function rowToLocationSlim(row: Record<string, unknown>): Location {
 // on screen always reads high → low: a 5.0 never appears below a 4.8. (It used to be a Bayesian
 // blend of both ratings, which the cards don't show, so the order looked wrong.)
 // NULL when the place has neither rating (the same rule as the cards' hasGoogle / hasUsers).
+// PRODUCT DECISION (Dec 2026): only Google's rating is shown for now (too few Router users), so
+// only it orders the list. Keep in step with SHOW_ROUTER_RATING in frontend/src/utils/ratings.ts.
+export const SHOW_ROUTER_RATING = false;
+const USER_RATING_SQL = SHOW_ROUTER_RATING
+  ? `WHEN l.user_rating_avg IS NOT NULL AND COALESCE(l.user_rating_count, 0) > 0 THEN l.user_rating_avg`
+  : '';
 const SHOWN_RATING_SQL = `(CASE WHEN COALESCE(l.google_rating, 0) > 0 THEN l.google_rating
-       WHEN l.user_rating_avg IS NOT NULL AND COALESCE(l.user_rating_count, 0) > 0 THEN l.user_rating_avg END)`;
+       ${USER_RATING_SQL} END)`;
 const SHOWN_VOTES_SQL = `(CASE WHEN COALESCE(l.google_rating, 0) > 0 THEN COALESCE(l.google_rating_count, 0)
-       ELSE COALESCE(l.user_rating_count, 0) END)`;
+       ELSE ${SHOW_ROUTER_RATING ? 'COALESCE(l.user_rating_count, 0)' : '0'} END)`;
 export const RATING_ORDER_SQL = `ROUND(${SHOWN_RATING_SQL}::numeric, 1) DESC NULLS LAST, ${SHOWN_VOTES_SQL} DESC`;
 
 // Card image: the place's own main image, else its first gallery image, else the newest
