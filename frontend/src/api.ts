@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { toast } from 'sonner';
+import type { BillingStatus } from './utils/billing';
 
 export const BASE_URL = (import.meta.env.VITE_API_URL ?? '') + '/api';
 
@@ -837,6 +838,13 @@ export function streamSmartBuild<T>(poiIds: string[], userLocation: { lat: numbe
 }
 
 export const api = {
+  // ── Billing (groundwork; payments are off) ────────────────────
+  billing: {
+    me: async (): Promise<BillingStatus> => (await apiFetch<{ data: BillingStatus }>('/billing/me')).data,
+    /** The provider's payment page. Fails with PAYMENTS_DISABLED while payments are off. */
+    checkout: async (plan: 'pro'): Promise<{ url: string }> =>
+      (await apiFetch<{ data: { url: string } }>('/billing/checkout', { method: 'POST', body: JSON.stringify({ plan }) })).data,
+  },
   // ── Auth ──────────────────────────────────────────────────────
   auth: {
     login: async (email: string, password: string): Promise<{ user: UserProfile; token: string; refresh_token?: string }> => {

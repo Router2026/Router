@@ -197,7 +197,23 @@ export const routerUsers = pgTable("users", {
   reportsCount: integer("reports_count").default(0),
   reviewsCount: integer("reviews_count").default(0),
   tripsCount:   integer("trips_count").default(0),
+  // Paid-plan groundwork (0034); read only when PAYMENTS_ENABLED=true (lib/billing).
+  plan:          varchar("plan", { length: 20 }).notNull().default("free"),
+  planExpiresAt: timestamp("plan_expires_at", { withTimezone: true }),
   createdAt:    timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
+
+export const subscriptions = pgTable("subscriptions", {
+  id:                     serial("id").primaryKey(),
+  userId:                 integer("user_id").notNull().references(() => routerUsers.id, { onDelete: "cascade" }),
+  provider:               varchar("provider", { length: 30 }).notNull(),
+  providerCustomerId:     varchar("provider_customer_id", { length: 255 }),
+  providerSubscriptionId: varchar("provider_subscription_id", { length: 255 }).notNull(),
+  plan:                   varchar("plan", { length: 20 }).notNull(),
+  status:                 varchar("status", { length: 20 }).notNull(),
+  currentPeriodEnd:       timestamp("current_period_end", { withTimezone: true }),
+  createdAt:              timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt:              timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const syncJobs = pgTable("sync_jobs", {

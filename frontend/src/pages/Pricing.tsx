@@ -7,6 +7,8 @@ import { PageBackLink } from '../components/PageBackLink';
  * Pricing. Everything is free today, so the page says so.
  * OWNER DECISION: paid plans and their prices are not decided. When they are, add them to
  * PAID_PLANS; until then the page shows no prices and no "coming soon" plans.
+ * The payment groundwork is in place and off: backend lib/billing (PAYMENTS_ENABLED, PAID_FEATURES,
+ * provider adapter), migration 0034, and frontend useEntitlements.
  */
 const PAID_PLANS: { name: string; price: string; features: string[] }[] = [];
 
