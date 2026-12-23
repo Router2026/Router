@@ -127,6 +127,13 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
   body:has(.app-shell.has-nav) .guest-banner { margin-right: 92px; }
   /* Wider reading column for pages built for phones. */
   .wide-on-desktop { max-width: 1080px !important; }
+  /* Filter chips: a scroll strip on phones, wrapped rows on a wide screen (no cut-off chip, no scrollbar). */
+  .chips-row { overflow-x: visible !important; }
+  .chips-row > div { flex-wrap: wrap; }
+  /* Card lists in two columns once the column is wide. */
+  .actions-2col { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .actions-2col > .span-all, .cards-2col > .span-all { grid-column: 1 / -1; }
+  .cards-2col { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; align-items: start; }
 }
 @media (min-width: 1024px) {
   .home-actions { grid-template-columns: repeat(4, 1fr) !important; }

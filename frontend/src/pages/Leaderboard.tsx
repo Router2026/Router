@@ -36,7 +36,8 @@ export default function Leaderboard() {
       </div>
 
       {/* My Rank Card */}
-      <div style={{ padding: '0 16px', marginTop: -28, position: 'relative', zIndex: 10, marginBottom: 16 }}>
+      {/* Capped at 860px: on a wide screen the rows stretched edge to edge, name far from score. */}
+      <div style={{ padding: '0 16px', marginTop: -28, position: 'relative', zIndex: 10, marginBottom: 16, maxWidth: 860, marginInline: 'auto' }}>
         <div style={{
           background: '#fff', borderRadius: 16,
           boxShadow: '0 8px 32px rgba(0,0,0,0.10)', padding: '20px',
@@ -57,7 +58,7 @@ export default function Leaderboard() {
       </div>
 
       {/* Leaderboard List */}
-      <div style={{ padding: '0 16px 24px' }}>
+      <div style={{ padding: '0 16px 24px', maxWidth: 860, marginInline: 'auto' }}>
         {users.map((user, i) => (
           <div key={user.id} style={{
             background: i === 0 ? 'linear-gradient(135deg, #fffbeb, #fef3c7)' : '#fff',
