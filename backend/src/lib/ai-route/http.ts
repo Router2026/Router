@@ -14,11 +14,21 @@ import { MAX_PINNED, MAX_PIN_MINUTES, MIN_PIN_MINUTES, type DayConstraints, type
 /** Shortest day window we accept, in minutes. */
 export const MIN_WINDOW_MINUTES = 60;
 
-const TimeSchema = z.string().regex(/^([01]?\d|2[0-3]):[0-5]\d$/);
+export const TimeSchema = z.string().regex(/^([01]?\d|2[0-3]):[0-5]\d$/);
 
 /** Israel and the Golan, generously. */
 const PointSchema = z.object({ lat: z.number().min(29.3).max(33.5), lng: z.number().min(34).max(36) });
 const LabelSchema = z.string().trim().min(1).max(100);
+
+/** A stop with a fixed place, start and length. */
+export const PinnedSchema = PointSchema.extend({
+  key: z.string().min(1).max(40),
+  /** A place from `locations`; absent for a free name with a position. */
+  locationId: z.number().int().positive().nullable().optional(),
+  name: LabelSchema,
+  start: TimeSchema,
+  minutes: z.number().int().min(MIN_PIN_MINUTES).max(MAX_PIN_MINUTES),
+});
 
 const RequestSchema = z.object({
   region: z.string().trim().min(1).max(100),
@@ -43,14 +53,7 @@ const RequestSchema = z.object({
   // The user's hard rules (lib/trip-agents/day-constraints.ts). Any of them turns on the strict day.
   /** Stops in the day, pinned ones included. */
   stopsRange: z.object({ min: z.number().int().min(MIN_STOPS).max(MAX_STOPS), max: z.number().int().min(MIN_STOPS).max(MAX_STOPS) }).optional(),
-  pinned: z.array(PointSchema.extend({
-    key: z.string().min(1).max(40),
-    /** A place from `locations`; absent for a free name with a position. */
-    locationId: z.number().int().positive().nullable().optional(),
-    name: LabelSchema,
-    start: TimeSchema,
-    minutes: z.number().int().min(MIN_PIN_MINUTES).max(MAX_PIN_MINUTES),
-  })).max(MAX_PINNED).optional(),
+  pinned: z.array(PinnedSchema).max(MAX_PINNED).optional(),
   /** What the start point (userLocation) is called. */
   startLabel: LabelSchema.nullable().optional(),
   /** Where the day ends: back at the start point, another place, or (absent) at the last stop. */
@@ -91,7 +94,7 @@ export type ParseResult =
   | { ok: false; message: string };
 
 /** Normalizes "9:05" to "09:05". */
-function normalizeTime(t: string): string {
+export function normalizeTime(t: string): string {
   const [h, m] = t.split(":");
   return `${h.padStart(2, "0")}:${m}`;
 }
