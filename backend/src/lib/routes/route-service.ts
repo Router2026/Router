@@ -32,6 +32,8 @@ export interface DayFramePoint {
   distance_km?: number;
 }
 export interface DayFrame { departure: DayFramePoint | null; arrival: DayFramePoint | null }
+/** The same for people who joined the trip: when, never where. */
+export interface SharedDayFrame { departure: { time: string } | null; arrival: { time: string } | null }
 
 export interface Route {
   id: number;
@@ -41,8 +43,8 @@ export interface Route {
   why?: string | null;
   /** Weather and safety for the trip day (trip agents, migration 0024). */
   conditions?: RouteConditions | null;
-  /** Where the day starts and ends (migration 0035). Often a home address: see forOutsiders. */
-  day_frame?: DayFrame | null;
+  /** Where the day starts and ends (migration 0035). Often a home address: see frameFor and forOutsiders. */
+  day_frame?: DayFrame | SharedDayFrame | null;
   region_id?: number;
   region?: string;
   user_id?: number;
@@ -63,7 +65,8 @@ export interface Route {
   created_at: Date;
 }
 
-export async function getRoutes(userId?: number): Promise<Route[]> {
+/** `viewerId`: who the list is for, when it isn't only their trips (an admin). */
+export async function getRoutes(userId?: number, viewerId: number | undefined = userId): Promise<Route[]> {
   const { rows: routeRows } = userId
     ? await rawDb.query(
         // Own routes plus routes the user joined through an invite link (migration 0015).
@@ -95,7 +98,7 @@ export async function getRoutes(userId?: number): Promise<Route[]> {
 
   // Only the routes' people (or an admin) get this list, so each row carries its link key.
   return routeRows.map(route => withShareKey({
-    ...route,
+    ...frameFor(route as unknown as Route, viewerId),
     total_duration_hours: Number.parseFloat(route.total_duration_hours as string) || 0,
     stops: stopRows
       .filter(s => s.route_id === route.id)
@@ -134,6 +137,17 @@ export async function canViewRoute(route: ViewableRoute, viewer: Viewer, key?: s
 export function withShareKey<T extends { id: number; share_version?: number | null }>(route: T): Omit<T, "share_version"> & { share_key: string } {
   const { share_version, ...rest } = route;
   return { ...rest, share_key: shareKey(route.id, share_version ?? 1) };
+}
+
+/**
+ * The start and end point are often the owner's home: only the owner gets the place. Everyone else
+ * on the route (members, admins) gets the times, so they know when the day starts and ends.
+ */
+export function frameFor<T extends { user_id?: number | null; day_frame?: Route["day_frame"] }>(route: T, viewerId: number | null | undefined): T {
+  const frame = route.day_frame;
+  if (!frame || (viewerId != null && viewerId === route.user_id)) return route;
+  const time = (p: { time: string } | null) => (p ? { time: p.time } : null);
+  return { ...route, day_frame: { departure: time(frame.departure), arrival: time(frame.arrival) } };
 }
 
 /** What someone outside the route sees: no version (a key is derived from it), no start and end

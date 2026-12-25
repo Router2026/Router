@@ -6,6 +6,8 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import RouteMap from "../components/RouteMap";
+import DayEdge from "../components/DayEdge";
+import { frameTexts } from "../utils/savedTrip";
 import StopPopup from "../components/StopPopup";
 import { fromMinutes, googleMapsRouteUrl, toMinutes } from "../utils/routeSchedule";
 import { api } from "../api";
@@ -19,7 +21,7 @@ import { toast } from "sonner";
 import Glyph from '../components/Glyph';
 import { shareLink, tripShareUrl } from "../utils/share";
 import { askConfirm } from '../utils/confirm';
-import { ArrowRight, Pencil } from 'lucide-react';
+import { ArrowRight, Flag, House, Navigation, Pencil, Pin } from 'lucide-react';
 import { ROUTE_NAME_MAX, routeNameError } from '../utils/validation';
 import PageSkeleton from '../components/PageSkeleton';
 
@@ -193,6 +195,9 @@ export default function TripDetail() {
 
   const isOwner = userId != null && userId === trip.user_id && !fromOffline;
   const stopsWithCoords = (trip.stops || []).filter((s: any) => s.latitude && s.longitude);
+  const departure = trip.day_frame?.departure ?? null;
+  const arrival = trip.day_frame?.arrival ?? null;
+  const frame = trip.day_frame ? frameTexts(trip.day_frame) : null;
   const stopKey = (s: any, i: number) => s.location_id ?? `${i}-${s.poi_name}`;
   const mapsUrl = googleMapsRouteUrl(stopsWithCoords.map((s: any) => ({ lat: s.latitude, lng: s.longitude })));
   const first = stopsWithCoords[0];
@@ -284,6 +289,7 @@ export default function TripDetail() {
                   image: s.main_image,
                   time: s.arrival_time || null,
                 }))}
+                start={departure?.lat !== undefined && departure.lng !== undefined ? { lat: departure.lat, lng: departure.lng } : null}
               />
             </div>
           )}
@@ -302,6 +308,7 @@ export default function TripDetail() {
             {!(trip.stops || []).length && (
               <p style={{ margin: 0, fontSize: 14, color: "#64748b", textAlign: "right" }}>אין עדיין עצירות במסלול הזה.</p>
             )}
+            {frame && departure && <DayEdge flat icon={Navigation} time={departure.time} text={frame.departure} />}
             {(trip.stops || []).map((stop: any, index: number) => (
               <div key={stop.location_id ?? stop.poi_name ?? index} role="button" tabIndex={0}
                 onClick={() => { if (stopsWithCoords.includes(stop)) focusStop(stopKey(stop, stopsWithCoords.indexOf(stop))); }}
@@ -324,7 +331,14 @@ export default function TripDetail() {
                       <img src={stop.main_image} alt="" loading="lazy" decoding="async" style={{ width: 44, height: 44, borderRadius: 10, objectFit: "cover", flexShrink: 0 }} />
                     )}
                     <div style={{ flex: 1, minWidth: 0, textAlign: "right" }}>
-                      <div style={{ fontWeight: 800, fontSize: 15, color: "#1a2e2a" }}>{stop.poi_name}</div>
+                      <div style={{ fontWeight: 800, fontSize: 15, color: "#1a2e2a" }}>
+                        {stop.poi_name}
+                        {stop.is_pinned && (
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 4, marginInlineStart: 8, background: "#f0fdf8", color: "#047857", borderRadius: 999, padding: "2px 8px", fontSize: 11.5, verticalAlign: "middle" }}>
+                            <Pin size={12} aria-hidden="true" /> נעוצה
+                          </span>
+                        )}
+                      </div>
                       {stop.category && <div style={{ fontSize: 12, color: "#64748b" }}>{stop.category}</div>}
                     </div>
                   </div>
@@ -353,6 +367,10 @@ export default function TripDetail() {
                 </div>
               </div>
             ))}
+            {frame && arrival && (
+              <DayEdge flat icon={frame.returns ? House : Flag} time={arrival.time} text={frame.arrival}
+                drive={arrival.drive_minutes ? `${arrival.drive_minutes} דק׳ נסיעה${arrival.distance_km ? ` (${arrival.distance_km} ק״מ)` : ""}` : undefined} />
+            )}
           </div>
 
           {/* Live trip mode — the day itself: next stop, on-time status, sunset */}

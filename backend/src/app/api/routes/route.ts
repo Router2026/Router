@@ -10,7 +10,7 @@ export async function GET(req: NextRequest) {
     // Admin sees all routes; regular users see their own and the ones they joined;
     // signed out sees nothing (getRoutes() with no user id means *every* route).
     if (!user) return NextResponse.json(successResponse([]));
-    const data = await getRoutes(user.is_admin ? undefined : user.id);
+    const data = await getRoutes(user.is_admin ? undefined : user.id, user.id);
     return NextResponse.json(successResponse(data));
   } catch (err) {
     console.error("[GET /api/routes]", err);

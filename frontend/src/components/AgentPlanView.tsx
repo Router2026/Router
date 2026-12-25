@@ -10,7 +10,7 @@
 
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowDown, ArrowLeftRight, ArrowUp, Clock, Droplets, Feather, Flag, GripVertical, Hourglass, House, Navigation, Pencil, Pin, Plus, Route as RouteIcon, RotateCcw, Trash2, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowLeftRight, ArrowUp, Clock, Droplets, Feather, Flag, GripVertical, Hourglass, House, Navigation, Pencil, Pin, Plus, Route as RouteIcon, RotateCcw, Trash2, TriangleAlert, X } from 'lucide-react';
 import { toast, type AgentAlternative, type AgentPlan, type AgentPlanStop, type PlanTweak, type Revision } from '../api';
 import {
   addStop, alternativesFor, arrivalAfter, centroid, dayProblems, dayTotals, editStop, includeStop, isFixed, lateStops, MAX_DAY_STOPS, moveStop, removeStop, swapStop,
@@ -20,6 +20,8 @@ import { useDragReorder } from '../hooks/useDragReorder';
 import ReviseBox, { RevisionSummary } from './planner/ReviseBox';
 import StopForm, { type StopDraft } from './planner/StopForm';
 import { CONDITION_LABEL, DROP_LABEL, SLOT_LABEL, planWarnings } from '../utils/planLabels';
+import DayEdge from './DayEdge';
+import { samePoint } from '../utils/savedTrip';
 import RouteMap from './RouteMap';
 import Glyph from './Glyph';
 
@@ -49,6 +51,9 @@ export interface PlanEdits {
   warnings: string[];
   driveMinutes: number;
   distanceKm: number;
+  /** When the day ends, and the drive to where it ends (when it ends at a chosen place). */
+  endTime: string;
+  home?: AgentPlan['arrivalHome'];
   /** Why this day can't be saved as it is (Hebrew), or null. */
   blocked: string | null;
 }
@@ -349,7 +354,7 @@ export default function AgentPlanView({
 
       <div style={{ ...card, fontSize: 13, color: C.muted, lineHeight: 1.6 }}>{plan.safetyFooter}</div>
 
-      {children({ stops, edited: !!edited, warnings: planWarnings(plan, stops), driveMinutes: totals.driveMinutes, distanceKm: totals.km, blocked })}
+      {children({ stops, edited: !!edited, warnings: planWarnings(plan, stops), driveMinutes: totals.driveMinutes, distanceKm: totals.km, endTime, home, blocked })}
     </>
   );
 }
@@ -368,21 +373,7 @@ function waitText(s: AgentPlanStop): string {
   return s.slot === 'sunset' && !s.pinnedKey ? ` · המתנה ${s.waitMinutes} דק׳ לשקיעה` : ` · ${s.waitMinutes} דק׳ פנויות לפני העצירה`;
 }
 
-const isReturn = ({ departure: d, arrivalHome: h }: AgentPlan) => !!d && !!h && d.lat === h.lat && d.lng === h.lng;
-
-/** Where the day starts or ends: a slim row before the first stop and after the last. */
-function DayEdge({ icon: Icon, time, text, drive }: Readonly<{ icon: LucideIcon; time: string; text: string; drive?: string }>) {
-  return (
-    <div style={{ ...card, padding: '12px 18px', display: 'grid', gap: 4 }}>
-      {drive && <div style={{ fontSize: 12, color: C.muted }}><Glyph e="🚗" /> {drive}</div>}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <bdi dir="ltr" style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 800, color: '#2563eb', fontSize: 15, minWidth: 48 }}>{time}</bdi>
-        <Icon size={16} color="#2563eb" aria-hidden="true" style={{ flexShrink: 0 }} />
-        <span style={{ fontSize: 15, fontWeight: 700, color: C.ink }}>{text}</span>
-      </div>
-    </div>
-  );
-}
+const isReturn = (p: AgentPlan) => samePoint(p.departure, p.arrivalHome);
 
 /** Up to 5 places to put instead of a stop, nearest first. */
 function SwapPanel({ options, onPick, onClose }: Readonly<{

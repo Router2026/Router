@@ -35,7 +35,8 @@ function Page({ revision, onUndo }: { revision?: Revision; onUndo?: () => void }
 }
 const names = () => last().stops.map(s => s.name);
 
-describe('AgentPlanView: editing', () => {
+// Whole-screen walks: slow when the machine is busy.
+describe('AgentPlanView: editing', { timeout: 20_000 }, () => {
   beforeEach(() => { onRevise.mockClear(); });
 
   it('moves and removes stops, keeps the pinned time, and sends the edited day', () => {

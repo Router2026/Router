@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getRouteById, deleteRoute, updateRoute, canViewRoute, isRoutePerson, withShareKey, forOutsiders } from "@/lib/routes/route-service";
+import { getRouteById, deleteRoute, updateRoute, canViewRoute, isRoutePerson, withShareKey, forOutsiders, frameFor } from "@/lib/routes/route-service";
 import { getUserFromRequest } from "@/lib/auth/tokens";
 import { routeNameProblem } from "@/lib/routes/route-name";
 import { successResponse, errorResponse } from "@/lib/api/response";
@@ -17,7 +17,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       return NextResponse.json(errorResponse("Route not found", "NOT_FOUND"), { status: 404 });
     }
     // The route's people get the link key so they can share; nobody else gets the version or the start point.
-    const body = (await isRoutePerson(route, viewer)) ? withShareKey(route) : forOutsiders(route);
+    const body = (await isRoutePerson(route, viewer)) ? withShareKey(frameFor(route, viewer?.id)) : forOutsiders(route);
     return NextResponse.json(successResponse(body));
   } catch (err) {
     console.error("[GET /api/routes/[id]]", err);
@@ -29,7 +29,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
  * Changing a route needs a signed-in owner (or an admin). Returns the route id, or the error
  * response to send.
  */
-async function authorizeOwner(req: NextRequest, rawId: string): Promise<{ routeId: number } | { error: NextResponse }> {
+async function authorizeOwner(req: NextRequest, rawId: string): Promise<{ routeId: number; userId: number } | { error: NextResponse }> {
   const auth = await getUserFromRequest(req);
   if (!auth) {
     return { error: NextResponse.json(errorResponse("Unauthorized", "AUTH_ERROR"), { status: 401 }) };
@@ -45,7 +45,7 @@ async function authorizeOwner(req: NextRequest, rawId: string): Promise<{ routeI
   if (!auth.is_admin && existing.user_id !== auth.id) {
     return { error: NextResponse.json(errorResponse("Forbidden", "FORBIDDEN"), { status: 403 }) };
   }
-  return { routeId };
+  return { routeId, userId: auth.id };
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -77,7 +77,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
     const updated = await updateRoute(authz.routeId, body);
     invalidatePublicTripsCache();
-    return NextResponse.json(successResponse(withShareKey(updated)));
+    return NextResponse.json(successResponse(withShareKey(frameFor(updated, authz.userId))));
   } catch (err) {
     console.error("[PATCH /api/routes/[id]]", err);
     return NextResponse.json(errorResponse("Failed to update route", "DB_ERROR"), { status: 500 });

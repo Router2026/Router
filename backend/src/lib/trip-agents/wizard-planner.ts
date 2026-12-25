@@ -26,13 +26,13 @@ export class AgentsTimeoutError extends Error {
 }
 
 /** Every place that suits the request in the region, nearest to the pinned stop / start point first. */
-export async function regionPlaces(input: ParsedRouteRequest, region: { id: number; name: string }): Promise<PoiCandidate[]> {
-  const [{ fetchCandidatesWithFallback }, { resolveCategories }, { fromAiRouteCandidate }] = await Promise.all([
+export async function regionPlaces(input: ParsedRouteRequest, region: { id: number; name: string }, anyStyle = false): Promise<PoiCandidate[]> {
+  const [{ fetchCandidatesWithFallback }, { resolveCategories, LOCATION_CATEGORIES }, { fromAiRouteCandidate }] = await Promise.all([
     import("@/lib/ai-route/candidates"), import("@/lib/ai-route/categories"), import("@/lib/trip-agents/search-agent"),
   ]);
   const pin = input.constraints?.pinned[0]?.place;
   const { candidates } = await fetchCandidatesWithFallback({
-    regionId: region.id, categories: resolveCategories(input.styles), start: pin ? { lat: pin.lat, lng: pin.lng } : input.start,
+    regionId: region.id, categories: anyStyle ? [...LOCATION_CATEGORIES] : resolveCategories(input.styles), start: pin ? { lat: pin.lat, lng: pin.lng } : input.start,
   });
   return candidates.map((c) => fromAiRouteCandidate(c, region.name, false));
 }
