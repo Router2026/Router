@@ -8,11 +8,17 @@
  * user opens a place and comes back. Clear them for a new plan: they belong to one plan.
  */
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeftRight, Droplets, Feather, Flag, Hourglass, House, Navigation, Pin, Plus, Route as RouteIcon, RotateCcw, X, type LucideIcon } from 'lucide-react';
-import { toast, type AgentAlternative, type AgentPlan, type AgentPlanStop, type PlanTweak } from '../api';
-import { alternativesFor, arrivalAfter, centroid, dayTotals, includeStop, latePin, swapStop } from '../utils/planEdit';
+import { ArrowDown, ArrowLeftRight, ArrowUp, Clock, Droplets, Feather, Flag, GripVertical, Hourglass, House, Navigation, Pencil, Pin, Plus, Route as RouteIcon, RotateCcw, Trash2, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import { toast, type AgentAlternative, type AgentPlan, type AgentPlanStop, type PlanTweak, type Revision } from '../api';
+import {
+  addStop, alternativesFor, arrivalAfter, centroid, dayProblems, dayTotals, editStop, includeStop, isFixed, lateStops, MAX_DAY_STOPS, moveStop, removeStop, swapStop,
+} from '../utils/planEdit';
+import { hasEdits } from '../utils/planRevision';
+import { useDragReorder } from '../hooks/useDragReorder';
+import ReviseBox, { RevisionSummary } from './planner/ReviseBox';
+import StopForm, { type StopDraft } from './planner/StopForm';
 import { CONDITION_LABEL, DROP_LABEL, SLOT_LABEL, planWarnings } from '../utils/planLabels';
 import RouteMap from './RouteMap';
 import Glyph from './Glyph';
@@ -43,10 +49,29 @@ export interface PlanEdits {
   warnings: string[];
   driveMinutes: number;
   distanceKm: number;
+  /** Why this day can't be saved as it is (Hebrew), or null. */
+  blocked: string | null;
 }
 
+/** Editing every stop by hand and updating the day with the agent (the route planner form only). */
+export interface PlanEditor {
+  /** The hour the user asked to finish by, and the fewest stops they asked for. */
+  dayEnd: string;
+  minStops: number;
+  onRevise: (stops: AgentPlanStop[], instruction: string) => Promise<boolean>;
+  onCancelRevise: () => void;
+  revising: boolean;
+  error: string | null;
+  /** What the last update changed, and a way back from it. */
+  revision?: Revision;
+  onUndo?: () => void;
+}
+
+/** The stop form: an existing stop's id, or 'new'. */
+type OpenForm = { id: number | 'new'; draft: StopDraft };
+
 export default function AgentPlanView({
-  plan, edited, onEdited, running, tweakRunning, onTweak, resultRef, children,
+  plan, edited, onEdited, running, tweakRunning, onTweak, editor, resultRef, children,
 }: Readonly<{
   plan: AgentPlan;
   edited: AgentPlanStop[] | null;
@@ -55,6 +80,7 @@ export default function AgentPlanView({
   tweakRunning: PlanTweak | null;
   /** Runs the request again with one change; `near` is the day's middle (for "less driving"). */
   onTweak: (tweak: PlanTweak, near: { lat: number; lng: number } | null) => void;
+  editor?: PlanEditor;
   resultRef?: React.Ref<HTMLDivElement>;
   children: (edits: PlanEdits) => React.ReactNode;
 }>) {
@@ -72,16 +98,62 @@ export default function AgentPlanView({
   const endTime = edited ? home?.time ?? stops.at(-1)?.departure ?? plan.endTime : plan.endTime;
   const totals = edited ? dayTotals(stops, home) : { driveMinutes: plan.totalDriveMinutes, km: plan.totalDistanceKm };
 
-  /** A change that would make a pinned stop late isn't made: the pin's time is the user's. */
+  const [form, setForm] = useState<OpenForm | null>(null);
+  const problems = editor && edited ? dayProblems(stops, { departure: plan.departure, home, dayEnd: editor.dayEnd, minStops: editor.minStops }) : { blocking: [], notes: [] };
+  /** The day must not change under an update that is on its way. */
+  const locked = running || !!editor?.revising;
+  function move(from: number, to: number) {
+    if (locked) return;
+    onEdited(moveStop(stops, from, to, dayStart, plan.departure));
+  }
+
+  const listRef = useRef<HTMLOListElement>(null);
+  const { grab, follow, drop, cancel, dragging, dropSide } = useDragReorder(listRef, move);
+
+  /** Swapping or adding a suggestion never makes a stop at a fixed time late: that time is the user's. */
   function apply(next: AgentPlanStop[], placeName: string): boolean {
-    const late = latePin(next);
-    if (late) {
-      toast.error(`עם ${placeName} אי אפשר להגיע ל${late.name} עד ${late.arrival}, ולכן המסלול לא השתנה.`);
+    const late = lateStops(next, plan.departure);
+    if (late.length > lateStops(stops, plan.departure).length) {
+      toast.error(`עם ${placeName} אי אפשר להגיע ל${late[0].name} עד ${late[0].arrival}, ולכן המסלול לא השתנה.`);
       return false;
     }
     onEdited(next);
     return true;
   }
+
+  function openForm(s: AgentPlanStop) {
+    setSwapFor(null);
+    setForm({
+      id: s.id,
+      draft: {
+        place: { locationId: s.id > 0 ? s.id : null, name: s.name, lat: s.lat, lng: s.lng, category: s.category, region: s.region ?? undefined, image: s.image ?? undefined },
+        start: s.arrival, minutes: String(s.visitMinutes),
+        // A pinned stop always has its time.
+        ...(s.pinnedKey ? {} : { flexible: !isFixed(s) }),
+      },
+    });
+  }
+
+  /** Saved as asked, even when it clashes: the problem is shown and the user decides what gives. */
+  function saveForm() {
+    if (!form?.draft.place) return;
+    const { draft, id } = form;
+    const place = { ...draft.place!, name: draft.place!.name.trim() };
+    if (place.locationId && place.locationId !== id && inDay.has(place.locationId)) {
+      toast.error(`${place.name} כבר במסלול.`);
+      return;
+    }
+    const values = { place, start: draft.flexible ? null : draft.start, minutes: Number(draft.minutes) };
+    onEdited(id === 'new' ? addStop(stops, values, dayStart, plan.departure) : editStop(stops, id, values, dayStart, plan.departure));
+    setForm(null);
+  }
+
+  const stopForm = form && (
+    <StopForm draft={form.draft} center={centroid(stops) ?? { lat: 32, lng: 34.9 }} onChange={(draft) => setForm({ ...form, draft })} onSave={saveForm} onCancel={() => setForm(null)} />
+  );
+  let blocked: string | null = null;
+  if (form) blocked = 'יש עצירה פתוחה לעריכה. צריך לשמור או לבטל אותה קודם.';
+  else if (problems.blocking.length) blocked = 'צריך לסדר את השעות לפני ששומרים את המסלול.';
 
   function swap(stopId: number, alt: AgentAlternative) {
     if (!apply(swapStop(stops, stopId, alt, dayStart, plan.departure), alt.name)) return;
@@ -120,17 +192,27 @@ export default function AgentPlanView({
         </div>
       </div>
 
+      {editor?.revision && !edited && <RevisionSummary revision={editor.revision} onUndo={locked ? undefined : editor.onUndo} />}
+
       {edited && (
         <div role="status" style={{ ...card, padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: '#334155' }}>
           <span style={{ flex: 1 }}>שינית את המסלול. השעות והנסיעות מחושבות מחדש בהערכה.</span>
-          <button type="button" onClick={() => { onEdited(null); setSwapFor(null); }}
+          <button type="button" disabled={locked} onClick={() => { onEdited(null); setSwapFor(null); setForm(null); }}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', color: C.accent, fontWeight: 800, cursor: 'pointer', fontSize: 13, fontFamily: 'inherit' }}>
             <RotateCcw size={13} aria-hidden="true" /> חזרה לתוכנית המקורית
           </button>
         </div>
       )}
 
-      {(plan.shortfall || plan.adjusted) && (
+      {problems.blocking.length + problems.notes.length > 0 && (
+        <div role="alert" style={{ ...card, padding: '12px 16px', fontSize: 14, lineHeight: 1.55, display: 'grid', gap: 6, ...(problems.blocking.length ? { background: '#fef2f2', color: '#b91c1c' } : { background: C.warnSoft, color: C.warn }) }}>
+          {[...problems.blocking, ...problems.notes].map((text) => (
+            <div key={text} style={{ display: 'flex', gap: 7 }}><TriangleAlert size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: 3 }} /><span>{text}</span></div>
+          ))}
+        </div>
+      )}
+
+      {!edited && (plan.shortfall || plan.adjusted) && (
         <div role="status" style={{ ...card, background: '#eff6ff', color: '#1e40af', fontSize: 14, lineHeight: 1.6, display: 'grid', gap: 6 }}>
           {plan.shortfall && <div>{plan.shortfall.message}</div>}
           {plan.adjusted && <div>{plan.adjusted}</div>}
@@ -165,9 +247,9 @@ export default function AgentPlanView({
 
       {plan.departure && <DayEdge icon={Navigation} time={plan.departure.time} text={`יציאה מ${plan.departure.label}`} />}
 
-      <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 10 }}>
+      <ol ref={listRef} style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 10 }}>
         {stops.map((s, i) => (
-          <li key={s.id} onClick={() => setActiveStop(s.id)} style={{ ...card, display: 'grid', gap: 6, cursor: 'pointer', outline: activeStop === s.id ? `2px solid ${C.accent}` : 'none' }}>
+          <li key={s.id} onClick={() => setActiveStop(s.id)} style={{ ...card, display: 'grid', gap: 6, cursor: 'pointer', outline: activeStop === s.id ? `2px solid ${C.accent}` : 'none', opacity: dragging === i ? 0.45 : 1, ...dropLine(dropSide(i, stops.length)) }}>
             {(i > 0 || plan.departure) && s.driveMinutesFromPrev > 0 && (
               <div style={{ fontSize: 12, color: C.muted }}><Glyph e="🚗" /> {s.driveMinutesFromPrev} דק׳ נסיעה ({s.distanceFromPrevKm} ק״מ){waitText(s)}</div>
             )}
@@ -182,9 +264,14 @@ export default function AgentPlanView({
                   <Pin size={13} aria-hidden="true" /> נעוצה
                 </span>
               )}
-              {alternatives.length > 0 && !s.pinnedKey && (
+              {!s.pinnedKey && isFixed(s) && (
+                <span title="שעה שקבעת" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, alignSelf: 'center', color: '#047857', fontSize: 12, fontWeight: 800 }}>
+                  <Clock size={13} aria-hidden="true" /> שעה קבועה
+                </span>
+              )}
+              {alternatives.length > 0 && !s.pinnedKey && !locked && (
                 <button type="button" aria-expanded={swapFor === s.id} aria-label={`החלף את ${s.name}`}
-                  onClick={(e) => { e.stopPropagation(); setSwapFor(swapFor === s.id ? null : s.id); }}
+                  onClick={(e) => { e.stopPropagation(); setForm(null); setSwapFor(swapFor === s.id ? null : s.id); }}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: 4, alignSelf: 'center', background: swapFor === s.id ? C.accentSoft : '#fff', border: `1px solid ${swapFor === s.id ? C.accent : C.line}`, color: C.accent, borderRadius: 999, padding: '4px 10px', fontSize: 12, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>
                   <ArrowLeftRight size={13} aria-hidden="true" /> החלף
                 </button>
@@ -211,9 +298,28 @@ export default function AgentPlanView({
             {swapFor === s.id && (
               <SwapPanel options={alternativesFor(s, stops, alternatives)} onPick={(a) => swap(s.id, a)} onClose={() => setSwapFor(null)} />
             )}
+            {editor && form?.id === s.id && <div onClick={(e) => e.stopPropagation()} style={{ cursor: 'default' }}>{stopForm}</div>}
+            {editor && form?.id !== s.id && (
+              <div onClick={(e) => e.stopPropagation()} style={{ display: 'flex', alignItems: 'center', gap: 6, borderTop: `1px solid ${C.line}`, paddingTop: 8, marginTop: 2, cursor: 'default' }}>
+                <span onPointerDown={(e) => grab(e, i)} onPointerMove={follow} onPointerUp={drop} onPointerCancel={cancel}
+                  aria-hidden="true" title="גרירה לשינוי הסדר" style={{ ...tool, touchAction: 'none', cursor: dragging === null ? 'grab' : 'grabbing', border: 'none', ...(locked ? { visibility: 'hidden' } : {}) }}><GripVertical size={18} /></span>
+                <button type="button" disabled={locked || i === 0} onClick={() => move(i, i - 1)} aria-label={`להקדים את ${s.name}`} style={toolStyle(locked || i === 0)}><ArrowUp size={16} aria-hidden="true" /></button>
+                <button type="button" disabled={locked || i === stops.length - 1} onClick={() => move(i, i + 1)} aria-label={`לאחר את ${s.name}`} style={toolStyle(locked || i === stops.length - 1)}><ArrowDown size={16} aria-hidden="true" /></button>
+                <button type="button" disabled={locked} onClick={() => openForm(s)} aria-label={`עריכת ${s.name}`} style={{ ...toolStyle(locked), width: 'auto', padding: '0 12px', gap: 5, marginInlineStart: 'auto', fontSize: 13, fontWeight: 800 }}><Pencil size={14} aria-hidden="true" /> עריכה</button>
+                <button type="button" disabled={locked || stops.length === 1} onClick={() => onEdited(removeStop(stops, s.id, dayStart, plan.departure))} aria-label={`הסרת ${s.name}`} style={toolStyle(locked || stops.length === 1)}><Trash2 size={15} aria-hidden="true" /></button>
+              </div>
+            )}
           </li>
         ))}
       </ol>
+
+      {editor && form?.id === 'new' && <div style={card}>{stopForm}</div>}
+      {editor && !form && stops.length < MAX_DAY_STOPS && (
+        <button type="button" disabled={locked} onClick={() => { setSwapFor(null); setForm({ id: 'new', draft: { place: null, start: '12:00', minutes: '60', flexible: true } }); }}
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: 13, border: '1.5px dashed #6ee7b7', borderRadius: 14, background: C.accentSoft, color: '#047857', fontSize: 14, fontWeight: 800, cursor: locked ? 'default' : 'pointer', fontFamily: 'inherit' }}>
+          <Plus size={16} aria-hidden="true" /> הוספת עצירה
+        </button>
+      )}
 
       {home && (
         <DayEdge
@@ -223,11 +329,16 @@ export default function AgentPlanView({
         />
       )}
 
+      {editor && (
+        <ReviseBox edited={!!edited || hasEdits(plan, stops)} busy={editor.revising} disabled={running || !!form} error={editor.error}
+          onRevise={(text) => { setSwapFor(null); return editor.onRevise(stops, text); }} onCancel={editor.onCancelRevise} />
+      )}
+
       <div style={{ ...card, display: 'grid', gap: 10 }}>
         <div style={{ fontSize: 14, fontWeight: 800, color: C.ink }}>לכוונן את התוכנית</div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           {TWEAKS.map(({ id, label, icon: Icon }) => (
-            <button key={id} type="button" disabled={running} onClick={() => onTweak(id, id === 'less_driving' ? centroid(stops) : null)}
+            <button key={id} type="button" disabled={locked} onClick={() => onTweak(id, id === 'less_driving' ? centroid(stops) : null)}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#fff', border: `1.5px solid ${C.line}`, color: '#334155', borderRadius: 999, padding: '7px 14px', fontSize: 13, fontWeight: 700, cursor: running ? 'default' : 'pointer', fontFamily: 'inherit' }}>
               <Icon size={14} aria-hidden="true" color={C.accent} /> {tweakRunning === id ? 'מכוונן…' : label}
             </button>
@@ -238,9 +349,18 @@ export default function AgentPlanView({
 
       <div style={{ ...card, fontSize: 13, color: C.muted, lineHeight: 1.6 }}>{plan.safetyFooter}</div>
 
-      {children({ stops, edited: !!edited, warnings: planWarnings(plan, stops), driveMinutes: totals.driveMinutes, distanceKm: totals.km })}
+      {children({ stops, edited: !!edited, warnings: planWarnings(plan, stops), driveMinutes: totals.driveMinutes, distanceKm: totals.km, blocked })}
     </>
   );
+}
+
+const tool: React.CSSProperties = { width: 36, height: 36, border: `1px solid ${C.line}`, borderRadius: 10, background: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0, color: C.muted, fontFamily: 'inherit', flexShrink: 0 };
+const toolStyle = (off: boolean): React.CSSProperties => ({ ...tool, cursor: off ? 'default' : 'pointer', color: off ? '#cbd5e1' : C.muted });
+
+/** The line between two cards where a dragged stop would land. */
+function dropLine(side: 'before' | 'after' | null): React.CSSProperties {
+  if (!side) return {};
+  return { boxShadow: `0 ${side === 'before' ? -6 : 6}px 0 -2px ${C.accent}` };
 }
 
 function waitText(s: AgentPlanStop): string {

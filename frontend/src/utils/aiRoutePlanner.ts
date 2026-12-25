@@ -64,6 +64,17 @@ export function describeRouteError(err: unknown): RouteErrorInfo {
   return { kind: 'server', message: 'משהו השתבש ביצירת המסלול. נסו שוב בעוד רגע', canRetry: true };
 }
 
+/** Same for an update of an existing day: the server's own texts say what clashes and what to change. */
+export function describeReviseError(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.status === 401) return describeRouteError(err).message;
+    const own = ['PIN_CONFLICT', 'EDIT_CONFLICT', 'DUPLICATE_STOP', 'HOURLY_QUOTA', 'VALIDATION_ERROR'];
+    if (own.includes(err.code ?? '') && err.message) return err.message;
+    return 'עדכון המסלול נכשל. המסלול שלך לא השתנה, ואפשר לנסות שוב.';
+  }
+  return err instanceof TypeError ? describeRouteError(err).message : 'עדכון המסלול נכשל. המסלול שלך לא השתנה, ואפשר לנסות שוב.';
+}
+
 // ── Draft persistence across the login redirect ─────────────────────────────
 
 export const DRAFT_KEY = 'router.tripPlannerDraft';

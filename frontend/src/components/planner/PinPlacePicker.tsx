@@ -12,7 +12,11 @@ import { BaseTileLayer } from '../../utils/mapTiles';
 import { inIsrael } from '../../utils/tripWizard';
 import { C, chip } from '../route-builder/ui';
 
-export interface PickedPlace { locationId: number | null; name: string; lat: number; lng: number }
+export interface PickedPlace {
+  locationId: number | null; name: string; lat: number; lng: number;
+  /** Known for the site's places. */
+  category?: string; region?: string; image?: string;
+}
 
 const PAUSE_MS = 350;
 const DOT = L.divIcon({
@@ -111,7 +115,7 @@ export default function PinPlacePicker({ center, onPick }: Readonly<{
         <ul aria-label="מקומות באתר" style={list}>
           {places.map(p => (
             <Row key={p.id} name={p.name} detail={[p.category, p.region].filter(Boolean).join(' · ')}
-              onPick={() => onPick({ locationId: Number(p.id), name: p.name, lat: p.latitude, lng: p.longitude })} />
+              onPick={() => onPick({ locationId: Number(p.id), name: p.name, lat: p.latitude, lng: p.longitude, category: p.category, region: p.region, image: p.thumbnail || p.main_image })} />
           ))}
         </ul>
       )}

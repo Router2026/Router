@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import type { AgentAlternative, AgentPlanStop } from '../api';
-import { alternativesFor, arrivalAfter, centroid, dayTotals, includeStop, latePin, reschedule, swapStop } from './planEdit';
+import {
+  addStop, alternativesFor, arrivalAfter, centroid, dayProblems, dayTotals, editStop, includeStop, lateStops, moveStop, removeStop, reschedule, swapStop,
+} from './planEdit';
 
 const stop = (id: number, lat: number, extra: Partial<AgentPlanStop> = {}): AgentPlanStop => ({
   id, name: `s${id}`, category: 'מעיין', region: 'גליל', lat, lng: 35.5, image: null, difficulty: 'קל',
@@ -64,31 +66,108 @@ describe('helpers', () => {
 });
 
 describe('pinned stops and the way home', () => {
-  const pinnedDay = [stop(1, 33.0, { arrival: '09:00', departure: '10:00' }), stop(-1, 33.1, { arrival: '12:00', departure: '13:00', pinnedKey: 'p1' }), stop(3, 33.2)];
+  const pinnedDay = [stop(1, 33.0, { arrival: '09:00', departure: '10:00' }), stop(-1, 33.1, { arrival: '12:00', departure: '13:00', pinnedKey: 'p1', driveMinutesFromPrev: 15 }), stop(3, 33.2, { driveMinutesFromPrev: 15 })];
   const departure = { lat: 32.9, lng: 35.5, label: 'בית', time: '08:00' };
 
   it('keeps the pinned time when another stop is swapped', () => {
     const s = swapStop(pinnedDay, 1, alt(9, 33.05), '09:00', departure);
     expect(s.map(x => x.arrival)).toEqual(['08:25', '12:00', '13:15']);
     expect(s[1].waitMinutes).toBeGreaterThan(0);
-    expect(latePin(s)).toBeNull();
+    expect(lateStops(s, departure)).toEqual([]);
   });
 
   it('reports a pinned stop that would be reached late', () => {
     const long = { ...alt(9, 33.05), visitMinutes: 300 };
-    expect(latePin(swapStop(pinnedDay, 1, long, '09:00', departure))?.id).toBe(-1);
+    expect(lateStops(swapStop(pinnedDay, 1, long, '09:00', departure), departure).map(x => x.id)).toEqual([-1]);
   });
 
   it('adds a place where the pinned stop stays on time, even with more driving', () => {
-    const long = { ...alt(9, 33.05), visitMinutes: 150 };
+    const long = { ...alt(9, 33.05), visitMinutes: 200 };
     const s = includeStop(pinnedDay, long, '09:00', departure);
     expect(s.map(x => x.id).indexOf(9)).toBeGreaterThan(1);
-    expect(latePin(s)).toBeNull();
+    expect(lateStops(s, departure)).toEqual([]);
   });
 
   it('estimates the drive after the last stop again', () => {
     const home = arrivalAfter(reschedule(pinnedDay, '09:00', departure), { ...departure, driveMinutes: 1, distanceKm: 1 });
     expect(home).toMatchObject({ label: 'בית', driveMinutes: 50, time: '15:05' });
     expect(arrivalAfter(pinnedDay, undefined)).toBeUndefined();
+  });
+});
+
+describe('editing by hand', () => {
+  const departure = { lat: 32.9, lng: 35.5, label: 'בית', time: '08:00' };
+  // Road times that differ from the estimate (15), to see which ones are kept.
+  const real = [
+    stop(1, 33.0, { arrival: '08:22', departure: '09:22', driveMinutesFromPrev: 22 }),
+    stop(2, 33.1, { arrival: '09:40', departure: '10:40', driveMinutesFromPrev: 18 }),
+    stop(-1, 33.2, { arrival: '12:00', departure: '13:00', driveMinutesFromPrev: 19, pinnedKey: 'p1' }),
+    stop(4, 33.3, { arrival: '13:17', departure: '14:17', driveMinutesFromPrev: 17 }),
+  ];
+  const times = (s: AgentPlanStop[]) => s.map(x => x.arrival);
+  const values = (s: AgentPlanStop, over = {}) => ({ place: { locationId: s.id > 0 ? s.id : null, name: s.name, lat: s.lat, lng: s.lng }, start: null, minutes: s.visitMinutes, ...over });
+
+  it('a new length moves only what comes after it, with the real drives', () => {
+    const s = editStop(real, 2, values(real[1], { minutes: 90 }), '08:00', departure);
+    expect(times(s)).toEqual(['08:22', '09:40', '12:00', '13:17']);
+    expect(s[1]).toMatchObject({ departure: '11:10', edits: ['duration'] });
+    expect(s[0].edits).toBeUndefined();
+  });
+
+  it('a set time holds, sits where it belongs in the day, and can be let go', () => {
+    const s = editStop(real, 1, values(real[0], { start: '15:00' }), '08:00', departure);
+    expect(s.map(x => x.id)).toEqual([2, -1, 4, 1]);
+    expect(s[3]).toMatchObject({ arrival: '15:00', edits: ['time'] });
+    expect(moveStop(s, 0, 1, '08:00', departure).find(x => x.id === 1)?.arrival).toBe('15:00');
+    const free = editStop(s, 1, values(s[3]), '08:00', departure);
+    expect(free[3].edits).toEqual([]);
+    expect(free[3].arrival).not.toBe('15:00');
+  });
+
+  it('the user may change their own pinned stop, and it stays pinned', () => {
+    const s = editStop(real, -1, values(real[2], { start: '12:30', minutes: 45 }), '08:00', departure);
+    expect(s[2]).toMatchObject({ pinnedKey: 'p1', arrival: '12:30', departure: '13:15' });
+    const other = editStop(real, -1, { place: { locationId: 50, name: 'אחר', lat: 33.21, lng: 35.5 }, start: '12:00', minutes: 60 }, '08:00', departure);
+    expect(other[2]).toMatchObject({ id: 50, pinnedKey: 'p1', arrival: '12:00' });
+  });
+
+  it('moving marks only the moved stop and drops reasons about the old drive', () => {
+    const s = moveStop(real, 3, 0, '08:00', departure);
+    expect(s.map(x => x.id)).toEqual([4, 1, 2, -1]);
+    expect(s.map(x => x.edits)).toEqual([['moved'], undefined, undefined, undefined]);
+    expect(s.map(x => x.reason)).toEqual(['', '', 'סיבה', 'סיבה']);
+    expect(s[2].driveMinutesFromPrev).toBe(18);
+  });
+
+  it('removing the first stop starts from the departure point again', () => {
+    const s = removeStop(real, 1, '08:00', departure);
+    expect(s[0]).toMatchObject({ id: 2, arrival: '08:35', driveMinutesFromPrev: 35 });
+  });
+
+  it('adds a place of the user\'s own, at a time or wherever it fits', () => {
+    const place = { locationId: null, name: 'קפה', lat: 33.25, lng: 35.5 };
+    const at = addStop(real, { place, start: '13:10', minutes: 20 }, '08:00', departure);
+    expect(at.map(x => x.id)).toEqual([1, 2, -1, -2, 4]);
+    expect(at[3]).toMatchObject({ arrival: '13:10', edits: ['added', 'time'] });
+    const free = addStop(real, { place, start: null, minutes: 20 }, '08:00', departure);
+    expect(free.find(x => x.id === -2)?.edits).toEqual(['added']);
+    expect(lateStops(free, departure)).toEqual([]);
+  });
+
+  it('a viewpoint planned for sunset still waits for it, unless moved', () => {
+    const day = [real[0], stop(7, 33.05, { arrival: '16:20', departure: '17:00', slot: 'sunset', visitMinutes: 40 })];
+    expect(editStop(day, 1, values(day[0], { minutes: 30 }), '08:00', departure)[1].arrival).toBe('16:20');
+    expect(moveStop(day, 1, 0, '08:00', departure)[0].arrival).toBe('08:25');
+  });
+
+  it('says what is impossible, and what only goes against the request', () => {
+    const day = { departure, dayEnd: '14:00', minStops: 5 };
+    const late = editStop(real, 2, values(real[1], { minutes: 200 }), '08:00', departure);
+    expect(dayProblems(late, day).blocking).toEqual([expect.stringContaining('"s-1" עד 12:00')]);
+    const ok = dayProblems(real, day);
+    expect(ok.blocking).toEqual([]);
+    expect(ok.notes).toEqual([expect.stringContaining('14:17'), expect.stringContaining('לפחות 5')]);
+    const night = editStop(real, 4, values(real[3], { minutes: 480 }), '08:00', departure);
+    expect(dayProblems(editStop(night, -1, values(real[2], { start: '12:00', minutes: 300 }), '08:00', departure), day).blocking).toEqual([expect.stringContaining('חצות')]);
   });
 });
