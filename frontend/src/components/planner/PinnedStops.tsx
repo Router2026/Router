@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { CloudAlert, Pencil, Pin as PinIcon, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import type { DayCheck } from '../../api';
 import { MAX_PINS, type Pin } from '../../utils/tripWizard';
+import { stayText } from '../../utils/stayText';
 import { fromMinutes, toMinutes } from '../../utils/routeSchedule';
 import { C, chip } from '../route-builder/ui';
 import StopForm, { type StopDraft } from './StopForm';
@@ -34,13 +35,13 @@ export default function PinnedStops({ pins, onChange, conflicts, risks, center, 
   useEffect(() => { onEditing(open); }, [open, onEditing]);
 
   const edit = (p: Pin, replace = false) => setDraft({
-    key: p.key, start: p.start, minutes: String(p.minutes),
+    key: p.key, start: p.start, minutes: p.minutes,
     place: replace ? null : { locationId: p.locationId, name: p.name, lat: p.lat, lng: p.lng },
   });
   const save = () => {
     if (!draft?.place) return;
     const { locationId, name, lat, lng } = draft.place;
-    const pin: Pin = { key: draft.key, locationId, name: name.trim(), lat, lng, start: draft.start, minutes: Number(draft.minutes) };
+    const pin: Pin = { key: draft.key, locationId, name: name.trim(), lat, lng, start: draft.start, minutes: draft.minutes };
     onChange([...pins.filter(p => p.key !== pin.key), pin].sort(byStart));
     setDraft(null);
   };
@@ -61,7 +62,7 @@ export default function PinnedStops({ pins, onChange, conflicts, risks, center, 
                   <PinIcon size={17} color={C.accent} aria-hidden="true" style={{ flexShrink: 0 }} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 15, fontWeight: 800, color: C.ink }}>{p.name}</div>
-                    <div style={{ fontSize: 13, color: C.muted }}><bdi dir="ltr">{p.start}–{fromMinutes(toMinutes(p.start) + p.minutes)}</bdi> · {p.minutes} דק׳</div>
+                    <div style={{ fontSize: 13, color: C.muted }}><bdi dir="ltr">{p.start}–{fromMinutes(toMinutes(p.start) + p.minutes)}</bdi> · {stayText(p.minutes)}</div>
                   </div>
                   <button type="button" aria-label={`עריכת ${p.name}`} onClick={() => edit(p)} style={iconButton}><Pencil size={15} aria-hidden="true" /></button>
                   <button type="button" aria-label={`מחיקת ${p.name}`} onClick={() => onChange(pins.filter(x => x.key !== p.key))} style={iconButton}><Trash2 size={15} aria-hidden="true" /></button>
@@ -100,7 +101,7 @@ export default function PinnedStops({ pins, onChange, conflicts, risks, center, 
       {draft && !pins.some(p => p.key === draft.key) && editor}
 
       {!draft && (pins.length < MAX_PINS ? (
-        <button type="button" onClick={() => setDraft({ key: newKey(), place: null, start: defaultStart, minutes: '60' })}
+        <button type="button" onClick={() => setDraft({ key: newKey(), place: null, start: defaultStart, minutes: 60 })}
           style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '12px', border: '1.5px dashed #6ee7b7', borderRadius: 14, background: C.soft, color: '#047857', fontSize: 14, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>
           <Plus size={16} aria-hidden="true" /> הוסף עצירה משלי
         </button>

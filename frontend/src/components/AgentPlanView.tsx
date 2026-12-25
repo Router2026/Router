@@ -20,6 +20,7 @@ import { useDragReorder } from '../hooks/useDragReorder';
 import ReviseBox, { RevisionSummary } from './planner/ReviseBox';
 import StopForm, { type StopDraft } from './planner/StopForm';
 import { CONDITION_LABEL, DROP_LABEL, SLOT_LABEL, planWarnings } from '../utils/planLabels';
+import { stayText } from '../utils/stayText';
 import DayEdge from './DayEdge';
 import { samePoint } from '../utils/savedTrip';
 import RouteMap from './RouteMap';
@@ -132,7 +133,7 @@ export default function AgentPlanView({
       id: s.id,
       draft: {
         place: { locationId: s.id > 0 ? s.id : null, name: s.name, lat: s.lat, lng: s.lng, category: s.category, region: s.region ?? undefined, image: s.image ?? undefined },
-        start: s.arrival, minutes: String(s.visitMinutes),
+        start: s.arrival, minutes: s.visitMinutes,
         // A pinned stop always has its time.
         ...(s.pinnedKey ? {} : { flexible: !isFixed(s) }),
       },
@@ -148,7 +149,7 @@ export default function AgentPlanView({
       toast.error(`${place.name} כבר במסלול.`);
       return;
     }
-    const values = { place, start: draft.flexible ? null : draft.start, minutes: Number(draft.minutes) };
+    const values = { place, start: draft.flexible ? null : draft.start, minutes: draft.minutes };
     onEdited(id === 'new' ? addStop(stops, values, dayStart, plan.departure) : editStop(stops, id, values, dayStart, plan.departure));
     setForm(null);
   }
@@ -320,7 +321,7 @@ export default function AgentPlanView({
 
       {editor && form?.id === 'new' && <div style={card}>{stopForm}</div>}
       {editor && !form && stops.length < MAX_DAY_STOPS && (
-        <button type="button" disabled={locked} onClick={() => { setSwapFor(null); setForm({ id: 'new', draft: { place: null, start: '12:00', minutes: '60', flexible: true } }); }}
+        <button type="button" disabled={locked} onClick={() => { setSwapFor(null); setForm({ id: 'new', draft: { place: null, start: '12:00', minutes: 60, flexible: true } }); }}
           style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: 13, border: '1.5px dashed #6ee7b7', borderRadius: 14, background: C.accentSoft, color: '#047857', fontSize: 14, fontWeight: 800, cursor: locked ? 'default' : 'pointer', fontFamily: 'inherit' }}>
           <Plus size={16} aria-hidden="true" /> הוספת עצירה
         </button>
@@ -398,7 +399,7 @@ function SwapPanel({ options, onPick, onClose }: Readonly<{
           <span style={{ flex: 1, minWidth: 0 }}>
             <span style={{ display: 'block', fontSize: 14, fontWeight: 800, color: C.ink }}>{a.name}</span>
             <span style={{ display: 'block', fontSize: 12, color: C.muted }}>
-              {a.category} · {a.km} ק״מ מכאן · כ-{a.visitMinutes} דק׳{a.kind !== 'spare' ? ` · ${ALT_NOTE[a.kind]}` : ''}
+              {a.category} · {a.km} ק״מ מכאן · {stayText(a.visitMinutes)}{a.kind !== 'spare' ? ` · ${ALT_NOTE[a.kind]}` : ''}
               {a.hasShade ? ' · צל' : ''}{a.accessible ? ' · נגיש' : ''}
             </span>
           </span>

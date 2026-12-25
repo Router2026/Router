@@ -28,9 +28,8 @@ describe('PinnedStops', () => {
     fireEvent.change(screen.getByLabelText('חיפוש מקום לעצירה'), { target: { value: 'גמלא' } });
     // The search waits for a pause in typing; a busy machine needs more than the default second.
     fireEvent.click(await screen.findByText('גמלא', {}, { timeout: 8000 }));
-    fireEvent.change(screen.getByLabelText('כמה דקות?'), { target: { value: '5' } });
-    expect(screen.getByRole('button', { name: 'שמירת העצירה' })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('כמה דקות?'), { target: { value: '75' } });
+    fireEvent.click(screen.getByRole('button', { name: 'יותר זמן' }));
+    expect(screen.getByText('שעה ורבע')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('שעת התחלה של העצירה: שעה'), { target: { value: '13' } });
     fireEvent.click(screen.getByRole('button', { name: 'שמירת העצירה' }));
     expect(seen.at(-1)).toMatchObject([{ locationId: 7, name: 'גמלא', start: '13:00', minutes: 75 }]);
@@ -40,7 +39,7 @@ describe('PinnedStops', () => {
   it('edits and deletes', () => {
     render(<Page initial={[winery]} />);
     fireEvent.click(screen.getByRole('button', { name: 'עריכת יקב' }));
-    fireEvent.click(screen.getByRole('button', { name: '90' }));
+    fireEvent.click(screen.getByRole('button', { name: 'שעה וחצי' }));
     fireEvent.click(screen.getByRole('button', { name: 'שמירת העצירה' }));
     expect(seen.at(-1)).toEqual([{ ...winery, minutes: 90 }]);
     fireEvent.click(screen.getByRole('button', { name: 'מחיקת יקב' }));

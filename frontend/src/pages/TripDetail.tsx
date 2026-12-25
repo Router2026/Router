@@ -6,6 +6,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import RouteMap from "../components/RouteMap";
+import { stayText } from "../utils/stayText";
 import DayEdge from "../components/DayEdge";
 import { frameTexts } from "../utils/savedTrip";
 import StopPopup from "../components/StopPopup";
@@ -324,7 +325,7 @@ export default function TripDetail() {
                     <bdi dir="ltr" style={{ fontSize: 11, fontWeight: 800, color: "#0d9e6e", background: "#f0fdf8", padding: "2px 6px", borderRadius: 6, fontVariantNumeric: "tabular-nums" }}>
                       {stop.arrival_time ? `${stop.arrival_time}–${fromMinutes(toMinutes(stop.arrival_time) + (stop.duration_minutes || 60))}` : ""}
                     </bdi>
-                    <span style={{ fontSize: 11, color: "#64748b" }}>{stop.duration_minutes} דק'</span>
+                    <span style={{ fontSize: 11, color: "#64748b" }}>{stayText(stop.duration_minutes)}</span>
                   </div>
                   <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
                     {stop.main_image && (

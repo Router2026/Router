@@ -8,7 +8,7 @@ import type { DayWeather } from './conditions-agent'
 import { planConstrainedBackup } from './constrained-backup'
 import { EditConflictError } from './day-scheduler'
 import { resolveConstraints } from './day-request'
-import { ReviseSchema, reviseRoute, type Proposal } from './revise'
+import { ReviseSchema, reviseRoute, stayText, type Proposal } from './revise'
 import type { PoiCandidate } from './types'
 
 const NOW = new Date('2026-12-25T06:00:00Z')
@@ -205,4 +205,8 @@ describe('a written request', () => {
     expect(refused.revision.note).toContain('לא הצלחתי')
     expect((await revise(day, { client: model({ note: 'הערה' }).client })).revision.note).toContain('לא היה צריך')
   })
+})
+
+it('says how long a visit is in hours', () => {
+  expect([20, 45, 60, 90, 120, 200].map(stayText)).toEqual(["20 דק'", 'שלושת רבעי שעה', 'שעה', 'שעה וחצי', 'שעתיים', "3 שעות ו-20 דק'"])
 })

@@ -134,6 +134,17 @@ export interface RevisionChange {
   why: string;
 }
 
+/** A visit's length in hours, as people say it. Same wording as the site's utils/stayText.ts. */
+export function stayText(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  const part = ({ 15: "רבע", 30: "חצי", 45: "שלושת רבעי" } as Record<number, string>)[rest];
+  if (hours === 0) return part ? `${part} שעה` : `${rest} דק'`;
+  const text = hours === 1 ? "שעה" : hours === 2 ? "שעתיים" : `${hours} שעות`;
+  if (rest === 0) return text;
+  return rest === 15 || rest === 30 ? `${text} ו${part}` : `${text} ו-${rest} דק'`;
+}
+
 /** Compares the two days. The model only supplies the reasons, so nothing can change unreported. */
 export function diffDay(before: Current[], after: DayPlan["stops"], why: Map<number, string>, pushedOut: ReadonlySet<number>): RevisionChange[] {
   const out: RevisionChange[] = [];
@@ -147,7 +158,7 @@ export function diffDay(before: Current[], after: DayPlan["stops"], why: Map<num
     const old = then.get(s.place.id);
     const { id, name } = s.place;
     if (!old) { out.push({ type: "added", name, detail: `נוספה ב-${s.arrivalTime}`, why: why.get(id) || "להשלמת כמות העצירות שביקשת" }); continue; }
-    if (old.minutes !== s.visitMinutes) out.push({ type: "duration", name, detail: `${old.minutes} → ${s.visitMinutes} דק'`, why: why.get(id) || "" });
+    if (old.minutes !== s.visitMinutes) out.push({ type: "duration", name, detail: `${stayText(old.minutes)} → ${stayText(s.visitMinutes)}`, why: why.get(id) || "" });
     if (old.arrival !== s.arrivalTime) out.push({ type: "time", name, detail: `${old.arrival} → ${s.arrivalTime}`, why: "חישוב מחדש של הנסיעות והזמנים" });
   }
   const order = (ids: number[]) => ids.filter((id) => then.has(id) && now.has(id)).join();

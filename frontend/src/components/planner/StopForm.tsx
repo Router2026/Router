@@ -1,30 +1,36 @@
 // The form for one stop: where, when and for how long. For a pinned stop in the planner form, and for
 // adding or editing a stop of a finished route (where the time may be left open).
 
-import { MAX_PIN_MINUTES, MIN_PIN_MINUTES, validPinMinutes } from '../../utils/tripWizard';
+import { Minus, Plus } from 'lucide-react';
+import { stayText, stepStay } from '../../utils/stayText';
+import { MAX_PIN_MINUTES, MIN_PIN_MINUTES } from '../../utils/tripWizard';
 import TimeField from '../TimeField';
 import { C, chip } from '../route-builder/ui';
 import PinPlacePicker, { PointPreview, type PickedPlace } from './PinPlacePicker';
 
-const LENGTHS = [30, 60, 90, 120];
+const LENGTHS = [30, 60, 90, 120, 180];
 
 export interface StopDraft {
   place: PickedPlace | null;
   start: string;
-  minutes: string;
+  minutes: number;
   /** true: no set time, whenever it fits. Missing: the time is always set, with no choice. */
   flexible?: boolean;
 }
 
 const fieldLabel: React.CSSProperties = { fontSize: 13, fontWeight: 700, color: C.muted, marginBottom: 6 };
 
+const stepButton = (off: boolean): React.CSSProperties => ({
+  width: 40, height: 40, borderRadius: 12, border: `1.5px solid ${C.line}`, background: '#fff', color: off ? '#cbd5e1' : C.accent,
+  cursor: off ? 'default' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0,
+});
+
 export default function StopForm({ draft, center, onChange, onSave, onCancel }: Readonly<{
   draft: StopDraft; center: { lat: number; lng: number }; onChange: (d: StopDraft) => void; onSave: () => void; onCancel: () => void;
 }>) {
-  const { place } = draft;
-  const minutes = Number(draft.minutes);
-  const minutesOk = validPinMinutes(minutes);
-  const ready = !!place?.name.trim() && minutesOk;
+  const { place, minutes } = draft;
+  const step = (direction: 1 | -1) => onChange({ ...draft, minutes: stepStay(minutes, direction, MIN_PIN_MINUTES, MAX_PIN_MINUTES) });
+  const ready = !!place?.name.trim();
   return (
     <div style={{ border: `1.5px solid ${C.accent}`, borderRadius: 14, padding: 14, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 14, background: '#fcfffd' }}>
       <div>
@@ -65,14 +71,15 @@ export default function StopForm({ draft, center, onChange, onSave, onCancel }: 
             style={{ padding: '9px 12px', border: `1.5px solid ${C.line}`, borderRadius: 12, background: '#fff', color: C.ink }} />}
         </div>
         <div style={{ flex: '1 1 200px' }}>
-          <label htmlFor="pin-minutes" style={{ ...fieldLabel, display: 'block' }}>כמה דקות?</label>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-            <input id="pin-minutes" type="number" inputMode="numeric" min={MIN_PIN_MINUTES} max={MAX_PIN_MINUTES} step={5} value={draft.minutes} aria-invalid={!minutesOk}
-              onChange={e => onChange({ ...draft, minutes: e.target.value })}
-              style={{ width: 76, border: `1.5px solid ${minutesOk ? C.line : '#fca5a5'}`, borderRadius: 12, padding: '9px 10px', fontSize: 16, fontFamily: 'inherit', textAlign: 'center', color: C.ink }} />
-            {LENGTHS.map(n => <button key={n} type="button" aria-pressed={minutes === n} onClick={() => onChange({ ...draft, minutes: String(n) })} style={chip(minutes === n)}>{n}</button>)}
+          <div style={fieldLabel}>כמה זמן?</div>
+          <div role="group" aria-label="כמה זמן בעצירה" style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+            <button type="button" aria-label="פחות זמן" disabled={minutes <= MIN_PIN_MINUTES} onClick={() => step(-1)} style={stepButton(minutes <= MIN_PIN_MINUTES)}><Minus size={16} aria-hidden="true" /></button>
+            <output aria-live="polite" style={{ minWidth: 118, textAlign: 'center', fontSize: 16, fontWeight: 800, color: C.ink }}>{stayText(minutes)}</output>
+            <button type="button" aria-label="יותר זמן" disabled={minutes >= MAX_PIN_MINUTES} onClick={() => step(1)} style={stepButton(minutes >= MAX_PIN_MINUTES)}><Plus size={16} aria-hidden="true" /></button>
           </div>
-          {!minutesOk && <div role="alert" style={{ fontSize: 12, color: '#dc2626', marginTop: 4 }}>בין {MIN_PIN_MINUTES} ל-{MAX_PIN_MINUTES} דקות</div>}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {LENGTHS.map(n => <button key={n} type="button" aria-pressed={minutes === n} onClick={() => onChange({ ...draft, minutes: n })} style={chip(minutes === n)}>{stayText(n)}</button>)}
+          </div>
         </div>
       </div>
 
