@@ -8,7 +8,7 @@ import type { DayWeather } from './conditions-agent'
 import { planConstrainedBackup } from './constrained-backup'
 import { EditConflictError } from './day-scheduler'
 import { resolveConstraints } from './day-request'
-import { ReviseSchema, reviseRoute, type Proposal } from './revise'
+import { ReviseSchema, reviseRoute, stayText, type Proposal } from './revise'
 import type { PoiCandidate } from './types'
 
 const NOW = new Date('2026-12-25T06:00:00Z')
@@ -50,12 +50,12 @@ const model = (p: Partial<Proposal>) => {
   }))
   return { parse, client: { messages: { parse } } as never }
 }
-async function revise(stops: Stop[], over: { removed?: object[]; instruction?: string; client?: never; useModel?: boolean } = {}) {
+async function revise(stops: Stop[], over: { removed?: object[]; instruction?: string; client?: never; useModel?: boolean; places?: PoiCandidate[]; anyPlaces?: PoiCandidate[] } = {}) {
   const day = ReviseSchema.parse({ title: 'היום שלי', overview: 'תיאור קודם', stops, removed: over.removed ?? [], instruction: over.instruction ?? '' })
   const input = await request()
   const all = await resolveConstraints({ ...input.rules!, pinned: day.stops.map((s) => ({ ...s, locationId: s.locationId ?? null })) }, load)
   return reviseRoute({ ...input, constraints: { ...all, pinned: [] } }, day, all.pinned, REGION,
-    { places: async () => AREA, fetchWeather, now: NOW, client: over.client, useModel: over.useModel })
+    { places: async () => over.places ?? AREA, anyPlaces: async () => over.anyPlaces ?? [], fetchWeather, now: NOW, client: over.client, useModel: over.useModel })
 }
 const ids = (r: ApiRoute) => r.stops.map((s) => s.location_id)
 
@@ -174,4 +174,39 @@ describe('when it cannot work', () => {
       expect(r.description).not.toContain('ברחוק')
     } finally { AREA.pop() }
   })
+})
+
+describe('a written request', () => {
+  const spring: PoiCandidate = { ...AREA[4], id: 90, name: 'מעיין קרוב', category: 'מעיין', hasWater: true, lat: 32.715, lng: 35.125 }
+
+  it('may use a place outside the chosen styles, and says how close it is', async () => {
+    const out = day.find((s) => !s.pinned)!
+    const m = model({ remove: [{ id: out.locationId!, why: 'ביקשת מים' }], add: [{ id: 90, why: 'מים ליד היקב', tip: 'מגבת' }], note: 'החלפתי במעיין' })
+    const r = await revise(day, { instruction: 'משהו עם מים ליד היקב', client: m.client, places: [], anyPlaces: [spring] })
+    expect(m.parse.mock.calls[0][0].messages[0].content).toMatch(/"name":"מעיין קרוב".*"water":true.*"km":0\.\d/)
+    expect(ids(r)).toContain(90)
+    expect(ids(r)).not.toContain(out.locationId)
+    expect(r.revision.note).toBe('החלפתי במעיין')
+  })
+
+  it('without one, other styles are neither fetched into the prompt nor used', async () => {
+    const m = model({ add: [{ id: 90, why: 'x', tip: 'x' }] })
+    const r = await revise(day, { client: m.client, anyPlaces: [spring] })
+    expect(m.parse.mock.calls[0][0].messages[0].content).not.toContain('מעיין קרוב')
+    expect(ids(r)).not.toContain(90)
+  })
+
+  it('gets an answer of its own when nothing changed', async () => {
+    const none = await revise(day, { instruction: 'משהו עם מים', client: model({ note: 'לא מצאתי מקום עם מים באזור' }).client })
+    expect(none.revision).toMatchObject({ changes: [], note: 'לא מצאתי מקום עם מים באזור' })
+    const locked = day.find((s) => s.pinned)!
+    const refused = await revise(day.map((s) => ({ ...s, edits: ['duration'] })), { instruction: 'תוריד הכל', client: model({ remove: [{ id: day.find((s) => s !== locked)!.locationId!, why: 'x' }], note: 'הסרתי' }).client })
+    expect(refused.revision.changes).toEqual([])
+    expect(refused.revision.note).toContain('לא הצלחתי')
+    expect((await revise(day, { client: model({ note: 'הערה' }).client })).revision.note).toContain('לא היה צריך')
+  })
+})
+
+it('says how long a visit is in hours', () => {
+  expect([20, 45, 60, 90, 120, 200].map(stayText)).toEqual(["20 דק'", 'שלושת רבעי שעה', 'שעה', 'שעה וחצי', 'שעתיים', "3 שעות ו-20 דק'"])
 })

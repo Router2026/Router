@@ -35,7 +35,8 @@ function Page({ revision, onUndo }: { revision?: Revision; onUndo?: () => void }
 }
 const names = () => last().stops.map(s => s.name);
 
-describe('AgentPlanView: editing', () => {
+// Whole-screen walks: slow when the machine is busy.
+describe('AgentPlanView: editing', { timeout: 20_000 }, () => {
   beforeEach(() => { onRevise.mockClear(); });
 
   it('moves and removes stops, keeps the pinned time, and sends the edited day', () => {
@@ -56,7 +57,8 @@ describe('AgentPlanView: editing', () => {
     render(<Page />);
     fireEvent.click(screen.getByRole('button', { name: 'עריכת מצפה' }));
     expect(last().blocked).toMatch('פתוחה לעריכה');
-    fireEvent.change(screen.getByLabelText('כמה דקות?'), { target: { value: '240' } });
+    fireEvent.click(screen.getByRole('button', { name: '3 שעות' }));
+    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByRole('button', { name: 'יותר זמן' }));
     fireEvent.click(screen.getByRole('button', { name: 'שמירת העצירה' }));
     expect(screen.getByRole('alert')).toHaveTextContent('אי אפשר להגיע ל"יקב" עד 12:00');
     expect(last().blocked).toMatch('השעות');

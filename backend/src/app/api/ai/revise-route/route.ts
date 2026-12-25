@@ -65,8 +65,9 @@ export async function POST(req: NextRequest) {
     }
 
     const useModel = routePlanner() === "agents" && (await consumeDailyAiBudget());
+    const nearFirstStop = { ...input, constraints: { ...all, pinned: all.pinned.slice(0, 1) } };
     const route = await reviseRoute(input, day.data, all.pinned, region, {
-      useModel, places: () => regionPlaces({ ...input, constraints: { ...all, pinned: all.pinned.slice(0, 1) } }, region),
+      useModel, places: () => regionPlaces(nearFirstStop, region), anyPlaces: () => regionPlaces(nearFirstStop, region, true),
     });
     return NextResponse.json(successResponse(route));
   } catch (err) {

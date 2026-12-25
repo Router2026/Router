@@ -5,7 +5,7 @@ vi.mock('@/lib/db/raw-client', () => ({
 }))
 
 import { rawDb } from '@/lib/db/raw-client'
-import { getRoutes, getRouteById, createRoute, deleteRoute, canViewRoute, withShareKey, forOutsiders } from './route-service'
+import { getRoutes, getRouteById, createRoute, deleteRoute, canViewRoute, withShareKey, forOutsiders, frameFor } from './route-service'
 import { routeNameProblem } from './route-name'
 import { shareKey } from './share-link'
 
@@ -309,5 +309,23 @@ describe('day frame, pinned stops and own positions (migration 0035)', () => {
 
   it('never shows the start and end point to people outside the route', () => {
     expect(forOutsiders({ id: 1, share_version: 2, day_frame: frame })).toEqual({ id: 1 })
+  })
+
+  it('gives the place to the owner only; members and admins get the times', async () => {
+    const full = { departure: { label: 'קרית אתא', lat: 32.8, lng: 35.1, time: '08:00' }, arrival: { label: 'קרית אתא', lat: 32.8, lng: 35.1, time: '16:00', drive_minutes: 40 } }
+    const route = { user_id: 5, day_frame: full }
+    const times = { departure: { time: '08:00' }, arrival: { time: '16:00' } }
+    expect(frameFor(route, 5).day_frame).toEqual(full)
+    expect(frameFor(route, 6).day_frame).toEqual(times)
+    expect(frameFor(route, null).day_frame).toEqual(times)
+    expect(frameFor({ user_id: null, day_frame: full }, null).day_frame).toEqual(times)
+
+    const list = (userId?: number, viewerId?: number) => {
+      mockDb.query.mockResolvedValueOnce({ rows: [{ ...sampleRoute, user_id: 5, day_frame: full }] }).mockResolvedValueOnce({ rows: [] })
+      return getRoutes(userId, viewerId)
+    }
+    expect((await list(5))[0].day_frame).toEqual(full)
+    expect((await list(6))[0].day_frame).toEqual(times) // a trip they joined
+    expect((await list(undefined, 9))[0].day_frame).toEqual(times) // an admin's list of everyone's trips
   })
 })

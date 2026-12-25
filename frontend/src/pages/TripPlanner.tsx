@@ -8,6 +8,8 @@ import { useKeptOnlyOnBack, useSessionState } from '../hooks/useSessionState';
 import { editedConditions, routeToPlan } from '../utils/routePlan';
 import { FORM_AGENTS } from '../utils/agents';
 import { buildRevision, hasEdits, keepMarks } from '../utils/planRevision';
+import { frameToSave, stopsToSave } from '../utils/savedTrip';
+import { toMinutes } from '../utils/routeSchedule';
 import { defaultTripSchedule, describeReviseError, describeRouteError, isAbortError, saveDraft, takeDraft, type RouteErrorInfo } from '../utils/aiRoutePlanner';
 import {
   Baby, Droplets, FerrisWheel, Footprints, Gem, Heart, House, Landmark, MapPin,
@@ -301,10 +303,9 @@ export default function TripPlanner() {
   };
 
   /** Saves the day as shown (with the user's edits) and opens it. */
-  const saveTrip = async (route: AiRoute, plan: ReturnType<typeof routeToPlan>, { stops: dayStops, edited: wasEdited, distanceKm }: PlanEdits) => {
+  const saveTrip = async (route: AiRoute, plan: ReturnType<typeof routeToPlan>, { stops: dayStops, edited: wasEdited, distanceKm, endTime: dayEnds, home }: PlanEdits) => {
     setSavingTrip(true);
     try {
-      // Stops carry location_id, so the saved route links to real DB locations.
       const saved = await api.trips.create({
         name: route.name,
         description: route.description,
@@ -314,18 +315,12 @@ export default function TripPlanner() {
         region_id: route.region_id,
         group_type: GROUP_TYPES.find(g => g.id === route.group_type)?.name ?? route.group_type,
         style: route.style,
-        total_duration_hours: route.total_duration_hours,
+        day_frame: frameToSave(plan.departure, home),
+        total_duration_hours: wasEdited
+          ? Math.round(Math.max(0, toMinutes(dayEnds) - toMinutes(plan.departure?.time ?? plan.startTime)) / 6) / 10
+          : route.total_duration_hours,
         total_distance_km: wasEdited ? distanceKm : route.total_distance_km,
-        stops: dayStops.map((s, i) => ({
-          // A pinned stop that isn't one of the site's places is saved by name.
-          ...(s.id > 0 ? { location_id: s.id } : {}),
-          poi_name: s.name,
-          arrival_time: s.arrival,
-          duration_minutes: s.visitMinutes,
-          smart_insight: s.tip ?? '',
-          reason: s.reason || null,
-          order_index: i,
-        })),
+        stops: stopsToSave(dayStops),
       });
       setResult(null);
       setEdited(null);

@@ -323,10 +323,14 @@ export interface NearbyPOI extends POI {
 
 export interface TripStop {
   poi_name: string; arrival_time: string; duration_minutes: number;
-  smart_insight?: string; location_id?: number; order_index?: number;
+  smart_insight?: string;
+  /** Missing: not one of the site's places; its own latitude / longitude are saved with the trip. */
+  location_id?: number; order_index?: number;
+  /** The user fixed this stop's place, time and length. */
+  is_pinned?: boolean;
   /** Why the agents put this stop here, at this time. */
   reason?: string | null;
-  /** From the joined `locations` row (GET /routes/:id only). */
+  /** From the joined `locations` row, or saved with the stop when it isn't one of the site's places. */
   latitude?: number | null; longitude?: number | null; main_image?: string | null; category?: string | null;
 }
 
@@ -343,11 +347,16 @@ export interface RouteConditions {
 
 export interface AccountUiState { tour_done_at?: string; install_dismissed_at?: string }
 
+/** One end of a saved day. Only the owner gets the place (often their home); others get the time. */
+export interface DayFramePoint { time: string; label?: string; lat?: number; lng?: number; drive_minutes?: number; distance_km?: number }
+export interface DayFrame { departure: DayFramePoint | null; arrival: DayFramePoint | null }
+
 export interface Trip {
   id: string; name: string; description?: string; region?: string;
   /** How the agents built the day (null for hand-built routes). */
   why?: string | null;
   conditions?: RouteConditions | null;
+  day_frame?: DayFrame | null;
   /** ISO timestamp of when the route was saved. */
   created_at?: string;
   total_duration_hours: number; total_distance_km?: number;
@@ -764,7 +773,7 @@ function mapNearbyLocation(r: any): NearbyPOI {
 
 function mapTrip(r: any): Trip {
   return {
-    id: String(r.id), name: r.name, description: r.description, why: r.why ?? null, conditions: r.conditions ?? null, created_at: r.created_at,
+    id: String(r.id), name: r.name, description: r.description, why: r.why ?? null, conditions: r.conditions ?? null, day_frame: r.day_frame ?? null, created_at: r.created_at,
     region: r.region || r.region_name,
     total_duration_hours: Number.parseFloat(r.total_duration_hours) || 0,
     total_distance_km: r.total_distance_km, difficulty: r.difficulty,
@@ -775,7 +784,7 @@ function mapTrip(r: any): Trip {
       duration_minutes: s.duration_minutes || 60, smart_insight: s.smart_insight, reason: s.reason ?? null,
       location_id: s.location_id, order_index: s.order_index,
       latitude: s.latitude ?? null, longitude: s.longitude ?? null,
-      main_image: s.main_image ?? null, category: s.category ?? null,
+      main_image: s.main_image ?? null, category: s.category ?? null, ...(s.is_pinned ? { is_pinned: true } : {}),
     })),
   };
 }
