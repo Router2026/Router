@@ -2,7 +2,7 @@
 // that was left out. Times after an edit are estimated here (straight-line drive, like the
 // review step's estimate); the day still starts when the agents started it.
 
-import type { AgentAlternative, AgentPlanStop } from '../api';
+import type { AgentAlternative, AgentPlan, AgentPlanStop } from '../api';
 import { estimateDriveMinutes, fromMinutes, haversineKm, toMinutes } from './routeSchedule';
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -25,45 +25,71 @@ export function altToStop(a: AgentAlternative): AgentPlanStop {
   };
 }
 
-/** Times again from the first stop's arrival: drive estimated between stops, no waiting. */
-export function reschedule(stops: AgentPlanStop[], dayStart: string): AgentPlanStop[] {
-  let clock = toMinutes(dayStart);
+/** Where and when the day starts, when the user said where from. */
+type Departure = AgentPlan['departure'];
+
+/**
+ * Times again from the first stop's arrival: drive estimated between stops, no waiting. A pinned
+ * stop keeps its time whatever comes before it (check the result with `latePin`). A new first stop
+ * starts after the drive from the departure point, when there is one.
+ */
+export function reschedule(stops: AgentPlanStop[], dayStart: string, departure?: Departure): AgentPlanStop[] {
+  let clock = toMinutes((departure && stops[0]?.arrival) || dayStart);
   return stops.map((s, i) => {
     let drive = s.driveMinutesFromPrev;
     let km = s.distanceFromPrevKm;
-    if (i > 0) {
-      const d = haversineKm(stops[i - 1], s);
+    const newFirst = i === 0 && departure && !s.arrival ? departure : null;
+    const from = i > 0 ? stops[i - 1] : newFirst;
+    if (from) {
+      const d = haversineKm(from, s);
       drive = estimateDriveMinutes(d);
       km = round1(d * 1.3);
-      clock += drive;
+      clock = (newFirst ? toMinutes(newFirst.time) : clock) + drive;
     }
-    const arrival = clock;
-    clock += s.visitMinutes;
+    const arrival = s.pinnedKey ? toMinutes(s.arrival) : clock;
+    const waitMinutes = Math.max(0, arrival - clock);
+    clock = arrival + s.visitMinutes;
     return {
-      ...s, driveMinutesFromPrev: i === 0 ? s.driveMinutesFromPrev : drive, distanceFromPrevKm: i === 0 ? s.distanceFromPrevKm : km,
-      waitMinutes: 0, arrival: fromMinutes(arrival), departure: fromMinutes(clock),
+      ...s, driveMinutesFromPrev: drive, distanceFromPrevKm: km,
+      waitMinutes, arrival: fromMinutes(arrival), departure: fromMinutes(clock),
       slot: s.reason ? s.slot : slotAt(arrival),
     };
   });
 }
 
-/** Puts `alt` where `stopId` was. */
-export function swapStop(stops: AgentPlanStop[], stopId: number, alt: AgentAlternative, dayStart: string): AgentPlanStop[] {
-  return reschedule(stops.map(s => (s.id === stopId ? altToStop(alt) : s)), dayStart);
+/** The first pinned stop the day can't reach on time, or null. */
+export function latePin(stops: AgentPlanStop[]): AgentPlanStop | null {
+  return stops.find((s, i) => i > 0 && s.pinnedKey && toMinutes(stops[i - 1].departure) + s.driveMinutesFromPrev > toMinutes(s.arrival)) ?? null;
 }
 
-/** Adds `alt` where it adds the least driving (before the first stop, between two, or last). */
-export function includeStop(stops: AgentPlanStop[], alt: AgentAlternative, dayStart: string): AgentPlanStop[] {
+/** Puts `alt` where `stopId` was. */
+export function swapStop(stops: AgentPlanStop[], stopId: number, alt: AgentAlternative, dayStart: string, departure?: Departure): AgentPlanStop[] {
+  return reschedule(stops.map(s => (s.id === stopId ? altToStop(alt) : s)), dayStart, departure);
+}
+
+/**
+ * Adds `alt` where it adds the least driving (before the first stop, between two, or last), among
+ * the places in the order that leave every pinned stop on time (if none does, see `latePin`).
+ */
+export function includeStop(stops: AgentPlanStop[], alt: AgentAlternative, dayStart: string, departure?: Departure): AgentPlanStop[] {
   const add = altToStop(alt);
-  let best = stops.length;
-  let bestCost = Infinity;
-  for (let i = 0; i <= stops.length; i++) {
+  const options = Array.from({ length: stops.length + 1 }, (_, i) => {
     const prev = stops[i - 1];
     const next = stops[i];
     const cost = (prev ? haversineKm(prev, add) : 0) + (next ? haversineKm(add, next) : 0) - (prev && next ? haversineKm(prev, next) : 0);
-    if (cost < bestCost) { bestCost = cost; best = i; }
-  }
-  return reschedule([...stops.slice(0, best), add, ...stops.slice(best)], dayStart);
+    return { i, cost };
+  }).sort((a, b) => a.cost - b.cost)
+    .map(({ i }) => reschedule([...stops.slice(0, i), add, ...stops.slice(i)], dayStart, departure));
+  return options.find(o => !latePin(o)) ?? options[0];
+}
+
+/** The drive after the last stop, estimated again for an edited day. */
+export function arrivalAfter(stops: AgentPlanStop[], home: AgentPlan['arrivalHome']): AgentPlan['arrivalHome'] {
+  const last = stops.at(-1);
+  if (!home || !last) return home;
+  const d = haversineKm(last, home);
+  const driveMinutes = estimateDriveMinutes(d);
+  return { ...home, driveMinutes, distanceKm: round1(d * 1.3), time: fromMinutes(toMinutes(last.departure) + driveMinutes) };
 }
 
 /** Alternatives for one stop: not already in the day, nearest to it first. */
@@ -82,10 +108,10 @@ export function centroid(stops: { lat: number; lng: number }[]): { lat: number; 
   return { lat: stops.reduce((t, s) => t + s.lat, 0) / stops.length, lng: stops.reduce((t, s) => t + s.lng, 0) / stops.length };
 }
 
-/** Total drive between stops and the distance, after edits. */
-export function dayTotals(stops: AgentPlanStop[]): { driveMinutes: number; km: number } {
+/** Total drive between stops (and to the day's end point) and the distance, after edits. */
+export function dayTotals(stops: AgentPlanStop[], home?: AgentPlan['arrivalHome']): { driveMinutes: number; km: number } {
   return {
-    driveMinutes: stops.reduce((t, s) => t + s.driveMinutesFromPrev, 0),
-    km: round1(stops.reduce((t, s) => t + s.distanceFromPrevKm, 0)),
+    driveMinutes: stops.reduce((t, s) => t + s.driveMinutesFromPrev, home?.driveMinutes ?? 0),
+    km: round1(stops.reduce((t, s) => t + s.distanceFromPrevKm, home?.distanceKm ?? 0)),
   };
 }

@@ -446,10 +446,38 @@ export interface AiRouteRequest {
   tweak?: PlanTweak;
   /** The previous day's middle, for the "less_driving" tweak. */
   near?: { lat: number; lng: number } | null;
+  // The user's hard rules (backend lib/trip-agents/day-constraints.ts): checked in code after planning.
+  /** What `userLocation` is called. */
+  startLabel?: string | null;
+  /** Where the day ends: back at `userLocation`, another place, or (null) at the last stop. */
+  endPoint?: 'start' | { lat: number; lng: number; label: string } | null;
+  /** Stops in the day, pinned ones included. */
+  stopsRange?: { min: number; max: number };
+  pinned?: { key: string; locationId: number | null; name: string; lat: number; lng: number; start: string; minutes: number }[];
+}
+
+/** POST /api/ai/day-check: the planner form's forecast and pinned-stop problems, before planning. */
+export interface DayCheck {
+  date: string;
+  notice: string | null;
+  weather: {
+    available: boolean;
+    reason?: 'too_far' | 'failed';
+    tempMinC: number | null; tempMaxC: number | null;
+    rainMm: number | null; rainProb: number | null; gustsKmh: number | null;
+    storm: boolean;
+    /** Hebrew, one short line. */
+    advice: string;
+  };
+  /** Pinned stops the forecast makes risky. They stay: the user decides. */
+  pin_risks: { key: string; name: string; codes: string[]; message: string }[];
+  /** Pinned stops that can't be kept together. */
+  conflicts: { code: string; keys: string[]; message: string }[];
 }
 
 export interface AiRouteStop {
-  location_id: number;
+  /** null: a pinned stop that isn't one of the site's places. */
+  location_id: number | null;
   poi_name: string;
   category: string;
   latitude: number;
@@ -464,6 +492,8 @@ export interface AiRouteStop {
   smart_insight: string;
   /** Why this stop is here, at this time (trip agents only). */
   reason?: string;
+  /** The user's pinned stop: fixed place, time and length. */
+  pinned_key?: string;
 }
 
 export interface AiRoute {
@@ -786,6 +816,7 @@ function mapUser(r: any): UserProfile {
 export type AgentStep = 'intent' | 'search' | 'conditions' | 'planner' | 'review' | 'summary' | 'fallback';
 
 export interface AgentPlanStop {
+  /** Negative: a pinned stop that isn't one of the site's places (no page to open). */
   id: number; name: string; category: string; region: string | null;
   lat: number; lng: number; image: string | null; difficulty: string | null;
   hasWater: boolean; hasShade: boolean; accessible: boolean;
@@ -793,6 +824,8 @@ export interface AgentPlanStop {
   driveMinutesFromPrev: number; distanceFromPrevKm: number; waitMinutes: number;
   slot: 'morning' | 'midday' | 'afternoon' | 'sunset';
   tip: string | null; reason?: string; conditions: string[];
+  /** The user's pinned stop: fixed place, time and length. */
+  pinnedKey?: string;
 }
 
 export interface AgentPlan {
@@ -806,6 +839,15 @@ export interface AgentPlan {
   alternatives?: AgentAlternative[];
   /** "backup": the agents couldn't run, so the non-AI planner built the day. */
   source?: 'backup';
+  /** Where and when the day starts, when the user said where from. */
+  departure?: { lat: number; lng: number; label: string; time: string };
+  /** The drive after the last stop, when the day ends at a chosen place. */
+  arrivalHome?: { lat: number; lng: number; label: string; time: string; driveMinutes: number; distanceKm: number };
+  /** Hebrew: what was fixed to keep the user's rules. */
+  adjusted?: string;
+  /** Fewer stops than asked, and why. */
+  shortfall?: { min: number; max: number; actual: number; message: string };
+  pinRisks?: { key: string; name: string; codes: string[]; message: string }[];
 }
 
 export interface AgentAlternative {
@@ -1089,6 +1131,8 @@ export const api = {
     /** Plans a route from DB locations only. Pass an AbortSignal to support cancel. */
     generateRoute: async (body: AiRouteRequest, signal?: AbortSignal): Promise<AiRoute> =>
       (await apiFetch<{ data: AiRoute }>('/ai/generate-route', { method: 'POST', body: JSON.stringify(body), signal })).data,
+    dayCheck: async (body: AiRouteRequest, signal?: AbortSignal): Promise<DayCheck> =>
+      (await apiFetch<{ data: DayCheck }>('/ai/day-check', { method: 'POST', body: JSON.stringify(body), signal })).data,
   },
 
   trips: {

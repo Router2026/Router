@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { api, streamGenerateRoute, toast, type AgentPlanStop, type AiGroupType, type AiRoute, type AiRouteRequest, type PlanTweak } from '../api';
+import { api, streamGenerateRoute, toast, type AgentPlanStop, type AiRoute, type AiRouteRequest, type PlanTweak } from '../api';
 import RouteGeneratingOverlay, { type GeneratingPhase } from '../components/RouteGeneratingOverlay';
 import AgentPlanView, { type PlanEdits } from '../components/AgentPlanView';
 import { useAgentRun } from '../hooks/useAgentRun';
@@ -10,11 +10,20 @@ import { FORM_AGENTS } from '../utils/agents';
 import { defaultTripSchedule, describeRouteError, isAbortError, saveDraft, takeDraft, type RouteErrorInfo } from '../utils/aiRoutePlanner';
 import {
   Baby, Droplets, FerrisWheel, Footprints, Gem, Heart, House, Landmark, MapPin,
-  Mountain, PenLine, Save, Search, Sparkles, TriangleAlert, User, Users, Waves, Wine, type LucideIcon,
+  Mountain, PenLine, Save, Sparkles, TriangleAlert, User, Users, Waves, Wine, type LucideIcon,
 } from 'lucide-react';
 import IconText from '../components/IconText';
 import DateField from '../components/DateField';
 import TimeField from '../components/TimeField';
+import StartPoint from '../components/route-builder/StartPoint';
+import { chip } from '../components/route-builder/ui';
+import DayWeatherCard from '../components/planner/DayWeatherCard';
+import PinnedStops from '../components/planner/PinnedStops';
+import StopCount from '../components/planner/StopCount';
+import { useDayCheck } from '../hooks/useDayCheck';
+import {
+  buildRequest, checkRequest, cleanAnswers, dayLongEnough, emptyAnswers, inIsrael, LAST_STEP, readWizard, WIZARD_STEPS, writeWizard, type WizardAnswers,
+} from '../utils/tripWizard';
 import { REGION_ICONS } from '../utils/regionIcons';
 import { askConfirm } from '../utils/confirm';
 
@@ -43,54 +52,30 @@ const STYLES: { id: string; name: string; icon: LucideIcon }[] = [
   { id: 'family_activities', name: 'פעילויות לילדים', icon: FerrisWheel },
 ];
 
-/** Styles as the server knows them: the merged landscape chip stands for nature + photo. */
-const requestStyles = (chosen: string[]) => [...new Set(chosen.flatMap(s => (s === 'nature' || s === 'photo' ? ['nature', 'photo'] : [s])))];
+const FALLBACK_CENTER = { lat: 32.0, lng: 34.9 };
 
-const STOP_COUNTS = ['3', '5', '7'];
+const END_TEXTS = {
+  title: 'איפה מסיימים?', hint: 'יישוב, כתובת או נקודה', chosen: 'מסיימים ב', note: 'נחשב גם את הנסיעה לשם',
+  search: 'חיפוש נקודת סיום', change: 'שנה נקודת סיום',
+};
+const START_TEXTS = {
+  title: 'מאיפה יוצאים?', hint: 'לא חובה', chosen: 'יוצאים מ', note: 'נחשב את הנסיעה מכאן לעצירה הראשונה',
+  search: 'חיפוש נקודת יציאה', change: 'שנה נקודת יציאה',
+};
+const OUTSIDE_ISRAEL = 'הנקודה הזאת מחוץ לישראל. צריך לבחור נקודה בארץ.';
 
-/** The form's answers, kept with the result so "back to the questions" finds them after leaving the page. */
-interface Answers { region: string; groupType: string; styles: string[]; startTime: string; endTime: string; stops: string; date: string }
-const STEPS = ['אזור', 'הרכב', 'סגנון', 'פרטים'];
-
-/**
- * The questions in progress, kept on this device so a refresh or a closed tab doesn't lose them.
- * A day old at most; cleared once the day is planned and saved, or by "start over".
- */
-const WIZARD_KEY = 'router:tripPlanner.wizard';
-const WIZARD_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-type WizardDraft = Answers & { step: number; savedAt: number };
-
-function readWizard(): WizardDraft | null {
-  try {
-    const raw = localStorage.getItem(WIZARD_KEY);
-    if (!raw) return null;
-    const d = JSON.parse(raw) as Partial<WizardDraft>;
-    if (typeof d.savedAt !== 'number' || Date.now() - d.savedAt > WIZARD_MAX_AGE_MS) return null;
-    if (typeof d.region !== 'string' || typeof d.groupType !== 'string' || !Array.isArray(d.styles)) return null;
-    return d as WizardDraft;
-  } catch { return null; }
-}
-function writeWizard(d: WizardDraft | null) {
-  try {
-    if (d) localStorage.setItem(WIZARD_KEY, JSON.stringify(d));
-    else localStorage.removeItem(WIZARD_KEY);
-  } catch { /* not kept; the wizard still works */ }
-}
-
+const fieldTitle: React.CSSProperties = { fontSize: 14, fontWeight: 800, color: '#475569', display: 'block', marginBottom: 8, textAlign: 'right' };
+const timeBox: React.CSSProperties = { padding: '10px 12px', border: '2px solid #e2e8f0', borderRadius: 12, background: '#f8fafc', color: '#334155' };
 
 export default function TripPlanner() {
   const navigate = useNavigate();
   const location = useLocation();
   const [step, setStep] = useState(0);
-  const [region, setRegion] = useState('');
-  const [groupType, setGroupType] = useState('');
-  const [styles, setStyles] = useState<string[]>([]);
   // Opens on a time that hasn't passed: later today, or tomorrow when it's too late (e.g. 20:09).
   const [initialSchedule] = useState(() => defaultTripSchedule());
-  const [startTime, setStartTime] = useState(initialSchedule.startTime);
-  const [endTime, setEndTime] = useState(initialSchedule.endTime);
-  const [stops, setStops] = useState('5');
-  const [date, setDate] = useState(initialSchedule.date);
+  const [form, setForm] = useState<WizardAnswers>(() => emptyAnswers(initialSchedule));
+  const set = (change: Partial<WizardAnswers>) => setForm(f => ({ ...f, ...change }));
+  const { region, groupType, styles, startTime, endTime, date, start, end, pins } = form;
   const [phase, setPhase] = useState<GeneratingPhase | null>(null);
   const [genError, setGenError] = useState<RouteErrorInfo | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -101,7 +86,7 @@ export default function TripPlanner() {
   const [result, setResult] = useSessionState<AiRoute | null>('tripPlanner.result', null);
   const [edited, setEdited] = useSessionState<AgentPlanStop[] | null>('tripPlanner.edited', null);
   const [lastRequest, setLastRequest] = useSessionState<AiRouteRequest | null>('tripPlanner.request', null);
-  const [answers, setAnswers] = useSessionState<Answers | null>('tripPlanner.answers', null);
+  const [answers, setAnswers] = useSessionState<WizardAnswers | null>('tripPlanner.answers', null);
   const [tweakRunning, setTweakRunning] = useState<PlanTweak | null>(null);
   const [savingTrip, setSavingTrip] = useState(false);
 
@@ -112,32 +97,28 @@ export default function TripPlanner() {
   // on this device (a refresh or a closed tab used to send the user back to question 1, empty).
   useEffect(() => {
     const kept = readWizard();
-    const draft = takeDraft() ?? (answers ? { ...answers, step: STEPS.length - 1 } : null) ?? kept;
+    const back = answers && cleanAnswers(answers);
+    const draft = takeDraft() ?? (back ? { ...back, step: LAST_STEP } : null) ?? kept;
     if (!draft) return;
     if (draft === kept && (kept.region || kept.groupType || kept.styles.length)) setRestored(true);
-    setStep(draft.step);
-    setRegion(draft.region);
-    setGroupType(draft.groupType);
-    setStyles([...new Set(draft.styles.map(s => (s === 'photo' ? 'nature' : s)))]);
-    setStartTime(draft.startTime);
-    setEndTime(draft.endTime);
-    setStops(draft.stops);
-    if (draft.date) setDate(draft.date);
+    const { step: keptStep, ...keptForm } = draft;
+    setStep(keptStep);
+    setForm(f => ({ ...keptForm, date: keptForm.date || f.date }));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, []);
 
   // Keep the questions on every change (skipped while nothing is chosen yet).
   useEffect(() => {
     if (result) return;
-    if (!region && !groupType && styles.length === 0 && step === 0) return;
-    writeWizard({ step, region, groupType, styles, startTime, endTime, stops, date, savedAt: Date.now() });
-  }, [step, region, groupType, styles, startTime, endTime, stops, date, result]);
+    if (!region && !groupType && !start && step === 0) return;
+    writeWizard({ ...form, step });
+  }, [step, form, region, groupType, start, result]);
 
   const startOver = () => {
     writeWizard(null);
     setRestored(false);
-    setStep(0); setRegion(''); setGroupType(''); setStyles([]); setStops('5');
-    setStartTime(initialSchedule.startTime); setEndTime(initialSchedule.endTime); setDate(initialSchedule.date);
+    setStep(0);
+    setForm(emptyAnswers(initialSchedule));
   };
 
   /** Header back: one question back; on the first question, leave (asking first if answers would be dropped). */
@@ -158,27 +139,40 @@ export default function TripPlanner() {
 
   // Cancel an in-flight request if the user leaves the page.
   useEffect(() => () => abortRef.current?.abort(), []);
-  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
-  const [locationLoading, setLocationLoading] = useState(false);
-  const [apiRegions, setApiRegions] = useState<Array<{ id: string; name: string; icon: LucideIcon }>>([]);
+  const [locating, setLocating] = useState(false);
+  const [startError, setStartError] = useState('');
+  const [endError, setEndError] = useState('');
+  /** "Another place" was chosen and the place isn't yet. */
+  const [endOther, setEndOther] = useState(false);
+  const [pinOpen, setPinOpen] = useState(false);
+  const [apiRegions, setApiRegions] = useState<Array<{ id: string; name: string; icon: LucideIcon; center?: { lat: number; lng: number } }>>([]);
 
-  useEffect(() => {
-    if (navigator.geolocation) {
-      setLocationLoading(true);
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-          setLocationLoading(false);
-        },
-        () => setLocationLoading(false),
-        { timeout: 8000 }
-      );
-    }
-  }, []);
+  const pickStart = (point: { lat: number; lng: number }, label: string) => {
+    if (!inIsrael(point)) { setStartError(OUTSIDE_ISRAEL); return; }
+    setStartError('');
+    set({ start: { lat: point.lat, lng: point.lng, label } });
+  };
+  const pickEnd = (point: { lat: number; lng: number }, label: string) => {
+    if (!inIsrael(point)) { setEndError(OUTSIDE_ISRAEL); return; }
+    setEndError('');
+    setEndOther(false);
+    set({ end: { lat: point.lat, lng: point.lng, label } });
+  };
+  /** Only when asked: the place the user leaves from isn't always where they are now. */
+  const locate = () => {
+    setStartError('');
+    if (!navigator.geolocation) { setStartError('הדפדפן לא מאפשר איתור מיקום. אפשר לחפש יישוב או כתובת.'); return; }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { setLocating(false); pickStart({ lat: pos.coords.latitude, lng: pos.coords.longitude }, 'המיקום הנוכחי'); },
+      () => { setLocating(false); setStartError('לא הצלחנו לאתר את המיקום. אפשר לחפש יישוב או כתובת.'); },
+      { timeout: 8000 },
+    );
+  };
 
   useEffect(() => {
     api.regions.list().then(regions => {
-      setApiRegions(regions.map(r => ({ id: r.slug || String(r.id), name: r.name, icon: REGION_ICONS[r.name] || MapPin })));
+      setApiRegions(regions.map(r => ({ id: r.slug || String(r.id), name: r.name, icon: REGION_ICONS[r.name] || MapPin, center: { lat: Number(r.center_lat), lng: Number(r.center_lng) } })));
     }).catch(() => {
       // Fallback if regions fail to load
       setApiRegions([
@@ -191,14 +185,18 @@ export default function TripPlanner() {
   }, []);
 
   const REGIONS = apiRegions;
+  const chosenRegion = REGIONS.find(r => r.id === region);
+  // The forecast and the pinned stops are checked as the answers change; nothing is planned yet.
+  const check = useDayCheck(result ? null : checkRequest(form, chosenRegion?.name ?? ''));
+  const hoursOk = dayLongEnough(startTime, endTime);
 
   const toggleStyle = (id: string) => {
-    setStyles(prev => prev.includes(id) ? prev.filter(s => s !== id) : [...prev, id]);
+    set({ styles: styles.includes(id) ? styles.filter(s => s !== id) : [...styles, id] });
   };
 
   const goToLogin = () => {
     // Keep the user's choices so they land back on the last step after login.
-    saveDraft({ step, region, groupType, styles, startTime, endTime, stops, date });
+    saveDraft({ ...form, step });
     navigate('/Login', { state: { from: location } });
   };
 
@@ -208,17 +206,7 @@ export default function TripPlanner() {
 
   /** Plans the day from the answers, or (tweak) runs the last request again with one change. */
   const handleGenerate = async (tweak?: PlanTweak, near: { lat: number; lng: number } | null = null) => {
-    const selectedRegionName = REGIONS.find(r => r.id === region)?.name || region;
-    const base: AiRouteRequest = tweak && lastRequest ? lastRequest : {
-      region: selectedRegionName,
-      groupType: groupType as AiGroupType,
-      styles: requestStyles(styles),
-      startTime,
-      endTime,
-      maxStops: Number.parseInt(stops, 10) || undefined,
-      userLocation,
-      date: date || null,
-    };
+    const base = tweak && lastRequest ? lastRequest : buildRequest(form, chosenRegion?.name || region);
     const controller = new AbortController();
     abortRef.current = controller;
     setPhase('planning');
@@ -232,7 +220,7 @@ export default function TripPlanner() {
       setResult(route);
       setEdited(null);
       setLastRequest(base);
-      if (!tweak) setAnswers({ region, groupType, styles, startTime, endTime, stops, date });
+      if (!tweak) setAnswers(form);
       if (route.notice) toast.info(route.notice);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e) {
@@ -252,7 +240,7 @@ export default function TripPlanner() {
     setResult(null);
     setEdited(null);
     setGenError(null);
-    setStep(STEPS.length - 1);
+    setStep(LAST_STEP);
   };
 
   /** Saves the day as shown (with the user's edits) and opens it. */
@@ -272,7 +260,8 @@ export default function TripPlanner() {
         total_duration_hours: route.total_duration_hours,
         total_distance_km: wasEdited ? distanceKm : route.total_distance_km,
         stops: dayStops.map((s, i) => ({
-          location_id: s.id,
+          // A pinned stop that isn't one of the site's places is saved by name.
+          ...(s.id > 0 ? { location_id: s.id } : {}),
           poi_name: s.name,
           arrival_time: s.arrival,
           duration_minutes: s.visitMinutes,
@@ -296,12 +285,17 @@ export default function TripPlanner() {
     }
   };
 
+  /** Without a start point there is nowhere to return to. */
+  const endsAtLast = end === 'last' || (end === 'start' && !start);
+
   const canNext = [
     !!region,
+    hoursOk && !endOther,
     !!groupType,
     styles.length > 0,
-    true,
-  ][step];
+  ][step] ?? false;
+  /** Known problems with the pinned stops are fixed by the user before planning. */
+  const canPlan = hoursOk && check.conflicts.length === 0 && !pinOpen;
 
   return (
     <div style={{ minHeight: '100vh', background: '#f8fafc', display: 'flex', flexDirection: 'column', width: '100%' }}>
@@ -374,7 +368,7 @@ export default function TripPlanner() {
             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
             marginBottom: 24,
           }}>
-            {STEPS.map((label, i) => {
+            {WIZARD_STEPS.map((label, i) => {
               const done = i < step;
               const active = i === step;
               const stepBg = done || active ? '#0d9e6e' : '#f1f5f9';
@@ -395,7 +389,7 @@ export default function TripPlanner() {
                     </div>
                     <span style={{ fontSize: 11, fontWeight: 700, color: active ? '#0d9e6e' : '#94a3b8' }}>{label}</span>
                   </div>
-                  {i < STEPS.length - 1 && (
+                  {i < WIZARD_STEPS.length - 1 && (
                     <div style={{ flex: 1, height: 3, background: i < step ? '#0d9e6e' : '#e2e8f0', marginBottom: 16, borderRadius: 3, margin: '0 4px' }} />
                   )}
                 </React.Fragment>
@@ -450,7 +444,7 @@ export default function TripPlanner() {
                     <div key={i} aria-hidden="true" style={{ height: 106, borderRadius: 16, background: 'linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%)', backgroundSize: '200% 100%', animation: 'shimmer 1.4s infinite' }} />
                   ))}
                   {REGIONS.map(r => (
-                    <button key={r.id} type="button" aria-pressed={region === r.id} onClick={() => setRegion(r.id)} style={{
+                    <button key={r.id} type="button" aria-pressed={region === r.id} onClick={() => set({ region: r.id })} style={{
                       border: `2px solid ${region === r.id ? '#0d9e6e' : '#f1f5f9'}`,
                       borderRadius: 16, padding: '20px 12px', background: region === r.id ? '#f0fdf8' : '#fff',
                       cursor: 'pointer', display: 'flex', flexDirection: 'column',
@@ -462,17 +456,62 @@ export default function TripPlanner() {
                     </button>
                   ))}
                 </div>
+                <div style={{ marginTop: 28 }}>
+                  <label htmlFor="tp-date" style={fieldTitle}>מתי?</label>
+                  <DateField id="tp-date" value={date} min={todayIso()} onChange={d => set({ date: d })} placeholder="היום" style={{
+                    width: '100%', padding: '14px 16px', border: '2px solid #e2e8f0', boxSizing: 'border-box',
+                    borderRadius: 14, fontSize: 15, marginBottom: 12, fontFamily: 'Heebo, sans-serif',
+                    background: '#f8fafc', color: '#334155',
+                  }} />
+                  {chosenRegion && <DayWeatherCard check={check} regionName={chosenRegion.name} />}
+                </div>
               </>
             )}
 
-            {/* STEP 1: Group type */}
+            {/* STEP 1: Where from, when, and where the day ends */}
             {step === 1 && (
+              <div style={{ maxWidth: 460, margin: '0 auto', direction: 'rtl' }}>
+                <h2 style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>מאיפה ומתי יוצאים?</h2>
+                <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, textAlign: 'center' }}>נחשב את הנסיעה לעצירה הראשונה ובחזרה</p>
+
+                <StartPoint start={start} label={start?.label ?? ''} geoLoading={locating} geoError={startError}
+                  onLocate={locate} onPick={pickStart} onClear={() => { set({ start: null }); setStartError(''); }} texts={START_TEXTS} />
+
+                <div style={{ display: 'flex', gap: 12, margin: '24px 0 8px', alignItems: 'center' }}>
+                  {/* RTL row: start on the right, end on the left */}
+                  <div style={{ flex: 1 }}>
+                    <div style={{ ...fieldTitle, textAlign: 'center' }}>שעת יציאה</div>
+                    <TimeField label="שעת יציאה" idPrefix="tp-start" value={startTime} onChange={t => set({ startTime: t })} style={timeBox} />
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ ...fieldTitle, textAlign: 'center' }}>שעת סיום</div>
+                    <TimeField label="שעת סיום" idPrefix="tp-end" value={endTime} onChange={t => set({ endTime: t })} style={timeBox} />
+                  </div>
+                </div>
+                {!hoursOk && <div role="alert" style={{ fontSize: 13, color: '#dc2626', textAlign: 'right' }}>שעת הסיום צריכה להיות לפחות שעה אחרי היציאה.</div>}
+
+                <div style={{ ...fieldTitle, marginTop: 24 }}>איך מסיימים את היום?</div>
+                <div role="group" aria-label="איך מסיימים את היום" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+                  {start && <button type="button" aria-pressed={end === 'start' && !endOther} onClick={() => { setEndOther(false); set({ end: 'start' }); }} style={chip(end === 'start' && !endOther)}>חזרה לנקודת היציאה</button>}
+                  <button type="button" aria-pressed={endsAtLast && !endOther} onClick={() => { setEndOther(false); set({ end: 'last' }); }} style={chip(endsAtLast && !endOther)}>בעצירה האחרונה</button>
+                  <button type="button" aria-pressed={typeof end === 'object' || endOther} onClick={() => { if (typeof end !== 'object') setEndOther(true); }} style={chip(typeof end === 'object' || endOther)}>במקום אחר</button>
+                </div>
+                {(endOther || typeof end === 'object') && (
+                  <StartPoint start={typeof end === 'object' ? end : null} label={typeof end === 'object' ? end.label : ''} geoLoading={false} geoError={endError}
+                    onPick={pickEnd} onClear={() => { set({ end: start ? 'start' : 'last' }); setEndOther(true); }} texts={END_TEXTS} />
+                )}
+                {!endsAtLast && !endOther && <div style={{ fontSize: 12, color: '#64748b', marginTop: 8, textAlign: 'right' }}>שעת הסיום היא שעת ההגעה, כולל הנסיעה.</div>}
+              </div>
+            )}
+
+            {/* STEP 2: Group type */}
+            {step === 2 && (
               <>
                 <h2 style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>עם מי הטיול?</h2>
                 <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, textAlign: 'center' }}>זה יעזור לנו להתאים את המסלול</p>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 16 }}>
                   {GROUP_TYPES.map(g => (
-                    <button key={g.id} type="button" aria-pressed={groupType === g.id} onClick={() => setGroupType(g.id)} style={{
+                    <button key={g.id} type="button" aria-pressed={groupType === g.id} onClick={() => set({ groupType: g.id })} style={{
                       border: `2px solid ${groupType === g.id ? '#0d9e6e' : '#f1f5f9'}`,
                       borderRadius: 16, padding: '28px 12px', background: groupType === g.id ? '#f0fdf8' : '#fff',
                       cursor: 'pointer', display: 'flex', flexDirection: 'column',
@@ -487,8 +526,8 @@ export default function TripPlanner() {
               </>
             )}
 
-            {/* STEP 2: Styles */}
-            {step === 2 && (
+            {/* STEP 3: Styles */}
+            {step === 3 && (
               <>
                 <h2 style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>מה מעניין אותך?</h2>
                 <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, textAlign: 'center' }}>אפשר לבחור כמה אפשרויות</p>
@@ -512,90 +551,31 @@ export default function TripPlanner() {
               </>
             )}
 
-            {/* STEP 3: Details */}
-            {step === 3 && (
-              <div style={{ maxWidth: 400, margin: '0 auto' }}>
-                <h2 style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>פרטים אחרונים</h2>
-                <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, textAlign: 'center' }}>כמעט סיימנו!</p>
+            {/* STEP 4: How many stops, and the ones the user fixes */}
+            {step === LAST_STEP && (
+              <div style={{ maxWidth: 460, margin: '0 auto', direction: 'rtl' }}>
+                <h2 style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginBottom: 4, textAlign: 'center' }}>העצירות שלך</h2>
+                <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, textAlign: 'center' }}>כמה עצירות, ומה כבר קבוע?</p>
 
-                <label htmlFor="tp-date" style={{ fontSize: 14, fontWeight: 800, color: '#475569', display: 'block', marginBottom: 8, textAlign: 'right' }}>
-                  תאריך הטיול (אופציונלי)
-                </label>
-                <DateField id="tp-date" value={date} min={todayIso()} onChange={setDate} placeholder="היום"
-                  ariaDescribedBy="tp-date-hint" style={{
-                  width: '100%', padding: '14px 16px', border: '2px solid #e2e8f0', boxSizing: 'border-box',
-                  borderRadius: 14, fontSize: 15, marginBottom: 6, fontFamily: 'Heebo, sans-serif',
-                  background: '#f8fafc', color: '#334155'
-                }} />
-                <div id="tp-date-hint" style={{ fontSize: 12, color: '#64748b', marginBottom: 24, textAlign: 'right' }}>
-                  לפי התאריך נבדוק את התחזית ונתאים את המסלול למזג האוויר. בלי תאריך נתכנן להיום, מהשעה שבחרת או מעכשיו אם היא כבר עברה.
-                </div>
+                <div style={fieldTitle}>כמה עצירות ביום?</div>
+                <StopCount min={form.stopsMin} max={form.stopsMax} onChange={(stopsMin, stopsMax) => set({ stopsMin, stopsMax })} />
+                {pins.length > 0 && <div style={{ fontSize: 12, color: '#64748b', marginTop: 8, textAlign: 'right' }}>כולל העצירות שקבעת.</div>}
 
-                <div style={{ fontSize: 14, fontWeight: 800, color: '#475569', display: 'block', marginBottom: 10, textAlign: 'right' }}>
-                  שעות הטיול
-                </div>
-                <div style={{ display: 'flex', gap: 12, marginBottom: 24, alignItems: 'center' }}>
-                  {/* RTL row: start on the right, end on the left */}
-                  {([['התחלה', 'tp-start', startTime, setStartTime], ['סיום', 'tp-end', endTime, setEndTime]] as const).map(([label, idPrefix, value, set], i) => (
-                    <React.Fragment key={idPrefix}>
-                      {i === 1 && <div aria-hidden="true" style={{ color: '#64748b', fontWeight: 800, paddingTop: 20 }}>—</div>}
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontSize: 12, color: '#64748b', fontWeight: 600, textAlign: 'center', marginBottom: 4 }}>{label}</div>
-                        <TimeField label={`שעת ${label}`} idPrefix={idPrefix} value={value} onChange={set} style={{
-                          padding: '10px 12px', border: '2px solid #e2e8f0', borderRadius: 12,
-                          background: '#f8fafc', color: '#334155',
-                        }} />
-                      </div>
-                    </React.Fragment>
-                  ))}
-                </div>
+                <div style={{ ...fieldTitle, marginTop: 28, marginBottom: 2 }}>יש לך עצירה קבועה?</div>
+                <div style={{ fontSize: 13, color: '#64748b', marginBottom: 12, textAlign: 'right' }}>הזמנה ליקב, מסעדה או כל מקום בשעה מסוימת. נבנה את שאר היום סביבה ולא נזיז אותה.</div>
+                <PinnedStops pins={pins} onChange={next => set({ pins: next })} conflicts={check.conflicts} risks={check.risks}
+                  center={chosenRegion?.center ?? FALLBACK_CENTER} defaultStart="12:00" onEditing={setPinOpen} />
 
-                {/* Location status */}
-                {(() => {
-                  let locationStatusText: string;
-                  if (locationLoading) {
-                    locationStatusText = 'מאתר מיקום...';
-                  } else if (userLocation) {
-                    locationStatusText = 'מיקום זוהה — יחושב זמן נסיעה';
-                  } else {
-                    locationStatusText = 'לא זוהה מיקום';
-                  }
-                  return (
-                    <div style={{
-                      display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'flex-end',
-                      marginBottom: 24, padding: '10px 14px', borderRadius: 12,
-                      background: userLocation ? '#f0fdf8' : '#f8fafc',
-                      border: `1.5px solid ${userLocation ? '#6ee7b7' : '#e2e8f0'}`,
-                    }}>
-                      <span style={{ fontSize: 13, color: userLocation ? '#0d9e6e' : '#94a3b8', fontWeight: 700 }}>
-                        {locationStatusText}
-                      </span>
-                      <IconText icon={userLocation ? MapPin : Search} size={17} color={userLocation ? '#0d9e6e' : '#94a3b8'} />
-                    </div>
-                  );
-                })()}
-
-                <div style={{ fontSize: 14, fontWeight: 800, color: '#475569', display: 'block', marginBottom: 10, textAlign: 'right' }}>
-                  מספר עצירות מקסימלי
-                </div>
-                <div style={{ display: 'flex', gap: 10, marginBottom: 32, justifyContent: 'flex-end', flexDirection: 'row-reverse' }}>
-                  {STOP_COUNTS.map(c => (
-                    <button key={c} onClick={() => setStops(c)} style={{
-                      flex: 1, padding: '12px 8px',
-                      border: `2px solid ${stops === c ? '#0d9e6e' : '#e2e8f0'}`,
-                      borderRadius: 12, background: stops === c ? '#f0fdf8' : '#fff',
-                      color: stops === c ? '#0d9e6e' : '#64748b',
-                      fontSize: 14, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif',
-                      transition: 'all 0.2s ease'
-                    }}>
-                      עצירות {c}
-                    </button>
-                  ))}
-                </div>
-
+                {chosenRegion && <div style={{ marginTop: 24 }}><DayWeatherCard check={check} regionName={chosenRegion.name} /></div>}
               </div>
             )}
           </div>
+
+          {!canPlan && step === LAST_STEP && (
+            <div role="status" style={{ fontSize: 13, color: '#64748b', textAlign: 'center', marginBottom: 10 }}>
+              {pinOpen ? 'צריך לשמור או לבטל את העצירה שבעריכה לפני שיוצרים מסלול.' : !hoursOk ? 'שעת הסיום צריכה להיות לפחות שעה אחרי היציאה.' : 'צריך לסדר את העצירות הקבועות לפני שיוצרים מסלול.'}
+            </div>
+          )}
 
           {/* Bottom Buttons */}
           <div style={{ display: 'flex', gap: 16 }}>
@@ -614,7 +594,7 @@ export default function TripPlanner() {
               </button>
             )}
 
-            {step < 3 ? (
+            {step < LAST_STEP ? (
               <button
                 onClick={() => setStep(s => s + 1)}
                 disabled={!canNext}
@@ -637,13 +617,13 @@ export default function TripPlanner() {
             ) : (
               <button
                 onClick={() => void handleGenerate()}
-                disabled={phase !== null}
+                disabled={phase !== null || !canPlan}
                 style={{
                   flex: 2, padding: '18px', border: 'none',
                   borderRadius: 16,
-                  background: '#6ee7b7',
-                  color: '#064e3b', fontSize: 16, fontWeight: 800,
-                  cursor: phase !== null ? 'wait' : 'pointer',
+                  background: canPlan ? '#6ee7b7' : '#e2e8f0',
+                  color: canPlan ? '#064e3b' : '#94a3b8', fontSize: 16, fontWeight: 800,
+                  cursor: phase !== null ? 'wait' : canPlan ? 'pointer' : 'not-allowed',
                   fontFamily: 'Heebo, sans-serif',
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
                   transition: 'all 0.2s ease'

@@ -21,13 +21,14 @@ export function routeToPlan(route: AiRoute): AgentPlan {
     date: route.trip_date ?? route.conditions?.date ?? '', startTime: route.start_time, endTime: route.end_time,
     sunset: route.sunset ?? '', forecastAvailable: route.conditions?.forecast_available ?? true,
     totalDriveMinutes: route.total_drive_minutes, totalDistanceKm: route.total_distance_km,
-    stops: route.stops.map((s) => ({
-      id: s.location_id, name: s.poi_name, category: s.category, region: route.region,
+    stops: route.stops.map((s, i) => ({
+      id: s.location_id ?? -(i + 1), name: s.poi_name, category: s.category, region: route.region,
       lat: s.latitude, lng: s.longitude, image: s.main_image, difficulty: null,
       hasWater: false, hasShade: false, accessible: false,
       arrival: s.arrival_time, departure: s.departure_time, visitMinutes: s.duration_minutes,
       driveMinutesFromPrev: s.drive_minutes_from_prev, distanceFromPrevKm: s.distance_from_prev_km, waitMinutes: 0,
       slot: slotAt(s.arrival_time), tip: s.smart_insight || null, reason: s.reason ?? '', conditions: [],
+      ...(s.pinned_key ? { pinnedKey: s.pinned_key } : {}),
     })),
     dropped: [], rejected: [], alternatives: [],
     source: route.source === 'fallback' ? 'backup' : undefined,

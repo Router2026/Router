@@ -2,8 +2,9 @@
 // draft that survives the login redirect.
 
 import { ApiError } from '../api';
+import { cleanAnswers, cleanStep, type WizardAnswers } from './tripWizard';
 
-export type RouteErrorKind = 'auth' | 'rate_limit' | 'no_locations' | 'weather' | 'input' | 'network' | 'server';
+export type RouteErrorKind = 'auth' | 'rate_limit' | 'no_locations' | 'weather' | 'pins' | 'input' | 'network' | 'server';
 
 export interface RouteErrorInfo {
   kind: RouteErrorKind;
@@ -48,6 +49,9 @@ export function describeRouteError(err: unknown): RouteErrorInfo {
         canRetry: false,
       };
     }
+    if (err.code === 'PIN_CONFLICT') {
+      return { kind: 'pins', message: err.message || 'העצירות הנעוצות לא מסתדרות יחד. צריך לשנות שעה או משך של אחת מהן', canRetry: false };
+    }
     if (err.status === 400) {
       // The backend already returns a short Hebrew message for validation errors.
       return { kind: 'input', message: err.message || 'חלק מהפרטים לא תקינים', canRetry: false };
@@ -66,17 +70,7 @@ export const DRAFT_KEY = 'router.tripPlannerDraft';
 /** Drafts older than this are ignored (the user probably moved on). */
 const DRAFT_MAX_AGE_MS = 30 * 60 * 1000;
 
-export interface PlannerDraft {
-  step: number;
-  region: string;
-  groupType: string;
-  styles: string[];
-  startTime: string;
-  endTime: string;
-  stops: string;
-  /** "YYYY-MM-DD" or '' (today). */
-  date?: string;
-}
+export type PlannerDraft = WizardAnswers & { step: number };
 
 export function saveDraft(draft: PlannerDraft, storage: Storage | null = safeSession()): void {
   try {
@@ -90,19 +84,10 @@ export function takeDraft(storage: Storage | null = safeSession(), now = Date.no
     const raw = storage?.getItem(DRAFT_KEY);
     storage?.removeItem(DRAFT_KEY);
     if (!raw) return null;
-    const d = JSON.parse(raw) as Partial<PlannerDraft> & { savedAt?: number };
+    const d = JSON.parse(raw) as { savedAt?: number };
     if (typeof d.savedAt !== 'number' || now - d.savedAt > DRAFT_MAX_AGE_MS) return null;
-    if (typeof d.region !== 'string' || typeof d.groupType !== 'string' || !Array.isArray(d.styles)) return null;
-    return {
-      step: Math.min(3, Math.max(0, Number(d.step) || 0)),
-      region: d.region,
-      groupType: d.groupType,
-      styles: d.styles.filter((s): s is string => typeof s === 'string'),
-      startTime: typeof d.startTime === 'string' ? d.startTime : '09:00',
-      endTime: typeof d.endTime === 'string' ? d.endTime : '16:00',
-      stops: typeof d.stops === 'string' ? d.stops : '5',
-      ...(typeof d.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.date) ? { date: d.date } : {}),
-    };
+    const answers = cleanAnswers(d);
+    return answers && { ...answers, step: cleanStep(d) };
   } catch {
     return null;
   }

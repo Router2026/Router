@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { AgentAlternative, AgentPlanStop } from '../api';
-import { alternativesFor, centroid, dayTotals, includeStop, reschedule, swapStop } from './planEdit';
+import { alternativesFor, arrivalAfter, centroid, dayTotals, includeStop, latePin, reschedule, swapStop } from './planEdit';
 
 const stop = (id: number, lat: number, extra: Partial<AgentPlanStop> = {}): AgentPlanStop => ({
   id, name: `s${id}`, category: 'מעיין', region: 'גליל', lat, lng: 35.5, image: null, difficulty: 'קל',
@@ -60,5 +60,35 @@ describe('helpers', () => {
     const t = dayTotals(reschedule(day, '09:00'));
     expect(t.driveMinutes).toBe(60);
     expect(t.km).toBeGreaterThan(28);
+  });
+});
+
+describe('pinned stops and the way home', () => {
+  const pinnedDay = [stop(1, 33.0, { arrival: '09:00', departure: '10:00' }), stop(-1, 33.1, { arrival: '12:00', departure: '13:00', pinnedKey: 'p1' }), stop(3, 33.2)];
+  const departure = { lat: 32.9, lng: 35.5, label: 'בית', time: '08:00' };
+
+  it('keeps the pinned time when another stop is swapped', () => {
+    const s = swapStop(pinnedDay, 1, alt(9, 33.05), '09:00', departure);
+    expect(s.map(x => x.arrival)).toEqual(['08:25', '12:00', '13:15']);
+    expect(s[1].waitMinutes).toBeGreaterThan(0);
+    expect(latePin(s)).toBeNull();
+  });
+
+  it('reports a pinned stop that would be reached late', () => {
+    const long = { ...alt(9, 33.05), visitMinutes: 300 };
+    expect(latePin(swapStop(pinnedDay, 1, long, '09:00', departure))?.id).toBe(-1);
+  });
+
+  it('adds a place where the pinned stop stays on time, even with more driving', () => {
+    const long = { ...alt(9, 33.05), visitMinutes: 150 };
+    const s = includeStop(pinnedDay, long, '09:00', departure);
+    expect(s.map(x => x.id).indexOf(9)).toBeGreaterThan(1);
+    expect(latePin(s)).toBeNull();
+  });
+
+  it('estimates the drive after the last stop again', () => {
+    const home = arrivalAfter(reschedule(pinnedDay, '09:00', departure), { ...departure, driveMinutes: 1, distanceKm: 1 });
+    expect(home).toMatchObject({ label: 'בית', driveMinutes: 50, time: '15:05' });
+    expect(arrivalAfter(pinnedDay, undefined)).toBeUndefined();
   });
 });

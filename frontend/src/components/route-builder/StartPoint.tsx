@@ -12,15 +12,23 @@ const spinner = (color: string, size: number): React.CSSProperties => ({
   display: 'inline-block', animation: 'spin 0.7s linear infinite', flexShrink: 0,
 });
 
-export default function StartPoint({ start, label, geoLoading, geoError, onLocate, onPick, onClear }: Readonly<{
+const START_TEXTS = {
+  title: 'מאיפה יוצאים?', hint: 'לא חובה · נסדר את האזורים לפי מרחק', chosen: 'יוצאים מ', note: 'האזורים מסודרים לפי המרחק מכאן',
+  search: 'חיפוש נקודת יציאה', change: 'שנה נקודת יציאה',
+};
+
+export default function StartPoint({ start, label, geoLoading, geoError, onLocate, onPick, onClear, texts = START_TEXTS }: Readonly<{
   start: LatLng | null;
   /** What the start point is called ("המיקום שלכם", "מצפה רמון"). */
   label: string;
   geoLoading: boolean;
   geoError: string;
-  onLocate: () => void;
+  /** Missing: no "my location" button. */
+  onLocate?: () => void;
   onPick: (point: LatLng, label: string) => void;
   onClear: () => void;
+  /** For asking about another point (e.g. where the day ends). */
+  texts?: typeof START_TEXTS;
 }>) {
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
@@ -60,10 +68,10 @@ export default function StartPoint({ start, label, geoLoading, geoError, onLocat
           <Navigation size={18} color="#2563eb" aria-hidden="true" />
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 14, fontWeight: 800, color: '#2563eb', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>יוצאים מ{label}</div>
-          <div style={{ fontSize: 12, color: C.muted }}>האזורים מסודרים לפי המרחק מכאן</div>
+          <div style={{ fontSize: 14, fontWeight: 800, color: '#2563eb', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{texts.chosen}{label}</div>
+          <div style={{ fontSize: 12, color: C.muted }}>{texts.note}</div>
         </div>
-        <button type="button" onClick={onClear} aria-label="שנה נקודת יציאה"
+        <button type="button" onClick={onClear} aria-label={texts.change}
           style={{ padding: '7px 10px', borderRadius: 10, border: `1.5px solid ${C.line}`, background: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0, fontSize: 12, fontWeight: 700, color: C.muted, fontFamily: 'Heebo, sans-serif' }}>
           <X size={14} aria-hidden="true" /> שינוי
         </button>
@@ -74,25 +82,25 @@ export default function StartPoint({ start, label, geoLoading, geoError, onLocat
   return (
     <div style={{ background: '#fff', borderRadius: 16, padding: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
-        <span style={{ fontSize: 14, fontWeight: 800, color: C.ink }}>מאיפה יוצאים?</span>
-        <span style={{ fontSize: 11, color: C.faint }}>לא חובה · נסדר את האזורים לפי מרחק</span>
+        <span style={{ fontSize: 14, fontWeight: 800, color: C.ink }}>{texts.title}</span>
+        <span style={{ fontSize: 11, color: C.faint }}>{texts.hint}</span>
       </div>
 
       <form onSubmit={e => { e.preventDefault(); submit(); }} style={{ display: 'flex', gap: 8 }}>
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8, border: `1.5px solid ${error ? '#fca5a5' : C.line}`, borderRadius: 12, padding: '0 10px', background: '#f8fafc', minWidth: 0 }}>
           {searching ? <span aria-hidden="true" style={spinner(C.accent, 15)} /> : <Search size={15} color={C.faint} aria-hidden="true" />}
           <input value={query} onChange={e => { setQuery(e.target.value); setError(''); }}
-            placeholder="יישוב, כתובת או קישור מגוגל מפות" aria-label="חיפוש נקודת יציאה" enterKeyHint="search"
+            placeholder="יישוב, כתובת או קישור מגוגל מפות" aria-label={texts.search} enterKeyHint="search"
             style={{ flex: 1, minWidth: 0, border: 'none', background: 'transparent', outline: 'none', padding: '10px 0', fontSize: 14, fontFamily: 'Heebo, sans-serif', color: C.ink }} />
           {query && !searching && (
             <button type="submit" style={{ border: 'none', background: 'none', color: C.accent, fontSize: 13, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', padding: 0 }}>חפשו</button>
           )}
         </div>
-        <button type="button" onClick={onLocate} disabled={geoLoading} title="המיקום הנוכחי שלי"
+        {onLocate && <button type="button" onClick={onLocate} disabled={geoLoading} title="המיקום הנוכחי שלי"
           style={{ padding: '0 12px', border: `1.5px solid ${C.accent}`, borderRadius: 12, background: C.soft, color: C.accent, fontSize: 13, fontWeight: 800, cursor: geoLoading ? 'default' : 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, whiteSpace: 'nowrap' }}>
           {geoLoading ? <span aria-hidden="true" style={spinner(C.accent, 14)} /> : <LocateFixed size={15} aria-hidden="true" />}
           {geoLoading ? 'מאתר...' : 'המיקום שלי'}
-        </button>
+        </button>}
       </form>
 
       {(error || geoError) && <div role="alert" style={{ marginTop: 8, fontSize: 12, color: '#dc2626' }}>{error || geoError}</div>}
