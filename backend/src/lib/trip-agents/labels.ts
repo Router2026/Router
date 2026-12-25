@@ -24,6 +24,7 @@ export const CONDITION_HE: Record<ConditionCode, string> = {
   rain_water_site: "גשם באתר מים — סכנת שיטפון והחלקה",
   wind_exposed: "רוח חזקה במקום חשוף",
   storm: "סופת רעמים",
+  after_dark: "הליכה אחרי השקיעה",
   no_forecast: "אין עדיין תחזית",
 };
 

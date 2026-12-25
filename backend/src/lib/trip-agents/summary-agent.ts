@@ -49,6 +49,7 @@ const CONDITION_TEXT: Record<ConditionCode, string> = {
   rain_water_site: "rain at a water site (flood and slipping risk)",
   wind_exposed: "strong wind at an exposed place",
   storm: "thunderstorm",
+  after_dark: "walk after sunset",
   no_forecast: "no forecast available yet",
 };
 

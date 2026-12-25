@@ -77,6 +77,8 @@ export type ConditionCode =
   | "rain_water_site"
   | "wind_exposed"
   | "storm"
+  /** A walk the user put after sunset (day-scheduler.ts). */
+  | "after_dark"
   | "no_forecast";
 
 export interface ConditionNote {
