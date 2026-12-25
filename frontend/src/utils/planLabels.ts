@@ -9,7 +9,8 @@ export const SLOT_LABEL: Record<AgentPlanStop['slot'], string> = { morning: 'ב�
 export const CONDITION_LABEL: Record<string, string> = {
   flash_flood_risk: 'סכנת שיטפונות', heavy_rain_streams: 'גשם כבד', rain: 'צפוי גשם',
   extreme_heat_hard_hike: 'חום כבד', extreme_heat_exposed: 'חום כבד בלי צל', heat: 'יום חם',
-  strong_wind: 'רוח חזקה', no_forecast: 'אין עדיין תחזית',
+  strong_wind: 'רוח חזקה', rain_water_site: 'גשם באתר מים', wind_exposed: 'רוח חזקה במקום חשוף', storm: 'סופת רעמים',
+  after_dark: 'אחרי החשכה', no_forecast: 'אין עדיין תחזית',
 };
 
 export const DROP_LABEL: Record<string, string> = {

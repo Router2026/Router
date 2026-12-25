@@ -55,7 +55,9 @@ describe('isAbortError', () => {
 
 describe('draft persistence', () => {
   const draft: PlannerDraft = {
-    step: 3, region: 'golan', groupType: 'family', styles: ['water'], startTime: '08:00', endTime: '15:00', stops: '3',
+    step: 4, region: 'golan', groupType: 'family', styles: ['water'], startTime: '08:00', endTime: '15:00', date: '2026-12-30',
+    start: { lat: 32.8, lng: 35.1, label: 'קריית אתא' }, end: 'start', stopsMin: 4, stopsMax: 4,
+    pins: [{ key: 'p1', locationId: null, name: 'יקב', lat: 33.1, lng: 35.7, start: '12:00', minutes: 60 }],
   };
 
   beforeEach(() => sessionStorage.clear());
@@ -77,7 +79,7 @@ describe('draft persistence', () => {
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ savedAt: Date.now(), region: 'x' }));
     expect(takeDraft(sessionStorage)).toBeNull();
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draft, step: 99, styles: ['water', 5], savedAt: Date.now() }));
-    expect(takeDraft(sessionStorage)).toMatchObject({ step: 3, styles: ['water'] });
+    expect(takeDraft(sessionStorage)).toMatchObject({ step: 4, styles: ['water'] });
   });
 
   it('does not throw when storage is unavailable', () => {

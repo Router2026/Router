@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { userKeys } from "../hooks/useUserProfile";
 import { clearSavedTrips } from "../utils/offlineTrips";
 import { clearSession } from "../hooks/useSessionState";
+import { writeWizard } from "../utils/tripWizard";
 
 export interface GuestUser {
   isGuest: true;
@@ -204,6 +205,7 @@ export function AuthProvider({ children }: Readonly<{ children: React.ReactNode 
     localStorage.removeItem(CACHED_USER_KEY);
     clearSavedTrips();
     clearSession();
+    writeWizard(null); // the planner form's draft can hold a home address
     setState({ user: null, token: null, isLoggedIn: false, isGuest: false, isLoading: false, restoreFailed: false });
   }, []);
 

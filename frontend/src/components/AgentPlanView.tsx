@@ -10,9 +10,9 @@
 
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeftRight, Droplets, Feather, Hourglass, Plus, Route as RouteIcon, RotateCcw, X } from 'lucide-react';
-import type { AgentAlternative, AgentPlan, AgentPlanStop, PlanTweak } from '../api';
-import { alternativesFor, centroid, dayTotals, includeStop, swapStop } from '../utils/planEdit';
+import { ArrowLeftRight, Droplets, Feather, Flag, Hourglass, House, Navigation, Pin, Plus, Route as RouteIcon, RotateCcw, X, type LucideIcon } from 'lucide-react';
+import { toast, type AgentAlternative, type AgentPlan, type AgentPlanStop, type PlanTweak } from '../api';
+import { alternativesFor, arrivalAfter, centroid, dayTotals, includeStop, latePin, swapStop } from '../utils/planEdit';
 import { CONDITION_LABEL, DROP_LABEL, SLOT_LABEL, planWarnings } from '../utils/planLabels';
 import RouteMap from './RouteMap';
 import Glyph from './Glyph';
@@ -68,10 +68,23 @@ export default function AgentPlanView({
   const alternatives = plan.alternatives ?? [];
   const altById = new Map(alternatives.map((a) => [a.id, a]));
   const inDay = new Set(stops.map((s) => s.id));
-  const totals = edited ? dayTotals(stops) : { driveMinutes: plan.totalDriveMinutes, km: plan.totalDistanceKm };
+  const home = edited ? arrivalAfter(stops, plan.arrivalHome) : plan.arrivalHome;
+  const endTime = edited ? home?.time ?? stops.at(-1)?.departure ?? plan.endTime : plan.endTime;
+  const totals = edited ? dayTotals(stops, home) : { driveMinutes: plan.totalDriveMinutes, km: plan.totalDistanceKm };
+
+  /** A change that would make a pinned stop late isn't made: the pin's time is the user's. */
+  function apply(next: AgentPlanStop[], placeName: string): boolean {
+    const late = latePin(next);
+    if (late) {
+      toast.error(`עם ${placeName} אי אפשר להגיע ל${late.name} עד ${late.arrival}, ולכן המסלול לא השתנה.`);
+      return false;
+    }
+    onEdited(next);
+    return true;
+  }
 
   function swap(stopId: number, alt: AgentAlternative) {
-    onEdited(swapStop(stops, stopId, alt, dayStart));
+    if (!apply(swapStop(stops, stopId, alt, dayStart, plan.departure), alt.name)) return;
     setSwapFor(null);
     setActiveStop(alt.id);
   }
@@ -79,8 +92,8 @@ export default function AgentPlanView({
   function addAnyway(id: number) {
     const alt = altById.get(id);
     if (!alt) return;
-    onEdited(includeStop(stops, alt, dayStart));
     setConfirmAdd(null);
+    if (!apply(includeStop(stops, alt, dayStart, plan.departure), alt.name)) return;
     setActiveStop(id);
   }
 
@@ -92,7 +105,7 @@ export default function AgentPlanView({
         </div>
       )}
       <div ref={resultRef} style={card}>
-        <div style={{ fontSize: 12, color: C.muted }}>{plan.date && `${formatDate(plan.date)} · `}<bdi dir="ltr">{plan.startTime}–{plan.endTime}</bdi>{plan.sunset && <> · שקיעה <bdi dir="ltr">{plan.sunset}</bdi></>}</div>
+        <div style={{ fontSize: 12, color: C.muted }}>{plan.date && `${formatDate(plan.date)} · `}<bdi dir="ltr">{plan.startTime}–{endTime}</bdi>{plan.sunset && <> · שקיעה <bdi dir="ltr">{plan.sunset}</bdi></>}</div>
         <h2 style={{ fontSize: 21, fontWeight: 800, color: C.ink, margin: '6px 0 8px' }}>{plan.title}</h2>
         <p style={{ fontSize: 15, color: '#334155', lineHeight: 1.7, margin: 0 }}>{plan.overview}</p>
         {plan.why && (
@@ -117,8 +130,16 @@ export default function AgentPlanView({
         </div>
       )}
 
-      {(plan.conditionsNote || !plan.forecastAvailable || plan.rejected.length > 0 || plan.dropped.length > 0) && (
+      {(plan.shortfall || plan.adjusted) && (
+        <div role="status" style={{ ...card, background: '#eff6ff', color: '#1e40af', fontSize: 14, lineHeight: 1.6, display: 'grid', gap: 6 }}>
+          {plan.shortfall && <div>{plan.shortfall.message}</div>}
+          {plan.adjusted && <div>{plan.adjusted}</div>}
+        </div>
+      )}
+
+      {(plan.pinRisks?.length || plan.conditionsNote || !plan.forecastAvailable || plan.rejected.length > 0 || plan.dropped.length > 0) && (
         <div style={{ ...card, background: C.warnSoft, color: C.warn, fontSize: 14, display: 'grid', gap: 6 }}>
+          {plan.pinRisks?.map((r) => <div key={r.key} style={{ fontWeight: 700 }}>{r.message}</div>)}
           {plan.conditionsNote && <div>{plan.conditionsNote}</div>}
           {!plan.forecastAvailable && <div>אין עדיין תחזית לתאריך הזה. כדאי לבדוק שוב קרוב ליום הטיול.</div>}
           {plan.rejected.filter((r) => !inDay.has(r.id)).map((r) => (
@@ -137,21 +158,31 @@ export default function AgentPlanView({
       <RouteMap
         height={300}
         activeId={activeStop}
+        start={plan.departure}
         onSelect={(id) => setActiveStop(Number(id))}
         stops={stops.map((s) => ({ id: s.id, name: s.name, lat: s.lat, lng: s.lng, image: s.image, time: s.arrival }))}
       />
 
+      {plan.departure && <DayEdge icon={Navigation} time={plan.departure.time} text={`יציאה מ${plan.departure.label}`} />}
+
       <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 10 }}>
         {stops.map((s, i) => (
           <li key={s.id} onClick={() => setActiveStop(s.id)} style={{ ...card, display: 'grid', gap: 6, cursor: 'pointer', outline: activeStop === s.id ? `2px solid ${C.accent}` : 'none' }}>
-            {i > 0 && s.driveMinutesFromPrev > 0 && (
-              <div style={{ fontSize: 12, color: C.muted }}><Glyph e="🚗" /> {s.driveMinutesFromPrev} דק׳ נסיעה ({s.distanceFromPrevKm} ק״מ){s.waitMinutes > 0 ? ` · המתנה ${s.waitMinutes} דק׳ לשקיעה` : ''}</div>
+            {(i > 0 || plan.departure) && s.driveMinutesFromPrev > 0 && (
+              <div style={{ fontSize: 12, color: C.muted }}><Glyph e="🚗" /> {s.driveMinutesFromPrev} דק׳ נסיעה ({s.distanceFromPrevKm} ק״מ){waitText(s)}</div>
             )}
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
               <bdi dir="ltr" style={{ unicodeBidi: 'isolate', fontVariantNumeric: 'tabular-nums', fontWeight: 800, color: C.accent, fontSize: 15, minWidth: 92 }}>{s.arrival}–{s.departure}</bdi>
-              <button type="button" onClick={() => navigate(`/POIDetail?id=${s.id}`)}
-                style={{ flex: 1, background: 'none', border: 'none', padding: 0, fontSize: 16, fontWeight: 800, color: C.ink, cursor: 'pointer', textAlign: 'right' }}>{s.name}</button>
-              {alternatives.length > 0 && (
+              {s.id > 0 ? (
+                <button type="button" onClick={() => navigate(`/POIDetail?id=${s.id}`)}
+                  style={{ flex: 1, background: 'none', border: 'none', padding: 0, fontSize: 16, fontWeight: 800, color: C.ink, cursor: 'pointer', textAlign: 'right', fontFamily: 'inherit' }}>{s.name}</button>
+              ) : <span style={{ flex: 1, fontSize: 16, fontWeight: 800, color: C.ink }}>{s.name}</span>}
+              {s.pinnedKey && (
+                <span title="עצירה שקבעת: המקום והשעה לא משתנים" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, alignSelf: 'center', background: C.accentSoft, color: '#047857', borderRadius: 999, padding: '4px 10px', fontSize: 12, fontWeight: 800 }}>
+                  <Pin size={13} aria-hidden="true" /> נעוצה
+                </span>
+              )}
+              {alternatives.length > 0 && !s.pinnedKey && (
                 <button type="button" aria-expanded={swapFor === s.id} aria-label={`החלף את ${s.name}`}
                   onClick={(e) => { e.stopPropagation(); setSwapFor(swapFor === s.id ? null : s.id); }}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: 4, alignSelf: 'center', background: swapFor === s.id ? C.accentSoft : '#fff', border: `1px solid ${swapFor === s.id ? C.accent : C.line}`, color: C.accent, borderRadius: 999, padding: '4px 10px', fontSize: 12, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>
@@ -184,6 +215,14 @@ export default function AgentPlanView({
         ))}
       </ol>
 
+      {home && (
+        <DayEdge
+          icon={isReturn(plan) ? House : Flag} time={home.time}
+          text={isReturn(plan) ? `חזרה ל${home.label}` : `סיום ב${home.label}`}
+          drive={`${edited ? 'כ-' : ''}${home.driveMinutes} דק׳ נסיעה (${home.distanceKm} ק״מ)`}
+        />
+      )}
+
       <div style={{ ...card, display: 'grid', gap: 10 }}>
         <div style={{ fontSize: 14, fontWeight: 800, color: C.ink }}>לכוונן את התוכנית</div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -201,6 +240,27 @@ export default function AgentPlanView({
 
       {children({ stops, edited: !!edited, warnings: planWarnings(plan, stops), driveMinutes: totals.driveMinutes, distanceKm: totals.km })}
     </>
+  );
+}
+
+function waitText(s: AgentPlanStop): string {
+  if (s.waitMinutes <= 0) return '';
+  return s.slot === 'sunset' && !s.pinnedKey ? ` · המתנה ${s.waitMinutes} דק׳ לשקיעה` : ` · ${s.waitMinutes} דק׳ פנויות לפני העצירה`;
+}
+
+const isReturn = ({ departure: d, arrivalHome: h }: AgentPlan) => !!d && !!h && d.lat === h.lat && d.lng === h.lng;
+
+/** Where the day starts or ends: a slim row before the first stop and after the last. */
+function DayEdge({ icon: Icon, time, text, drive }: Readonly<{ icon: LucideIcon; time: string; text: string; drive?: string }>) {
+  return (
+    <div style={{ ...card, padding: '12px 18px', display: 'grid', gap: 4 }}>
+      {drive && <div style={{ fontSize: 12, color: C.muted }}><Glyph e="🚗" /> {drive}</div>}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <bdi dir="ltr" style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 800, color: '#2563eb', fontSize: 15, minWidth: 48 }}>{time}</bdi>
+        <Icon size={16} color="#2563eb" aria-hidden="true" style={{ flexShrink: 0 }} />
+        <span style={{ fontSize: 15, fontWeight: 700, color: C.ink }}>{text}</span>
+      </div>
+    </div>
   );
 }
 
