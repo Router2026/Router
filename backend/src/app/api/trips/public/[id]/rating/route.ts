@@ -4,6 +4,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest } from "@/lib/auth/tokens";
+import { canSeePublicTrip, publicTripNotFound } from "@/lib/public-trips/access";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { setRouteRating, getRouteRatingStatus, deleteRouteRating } from "@/lib/public-trips/route-social-service";
 
@@ -16,6 +17,8 @@ export async function GET(req: NextRequest, { params }: Params) {
     if (Number.isNaN(routeId)) return NextResponse.json(errorResponse("Invalid id", "VALIDATION_ERROR"), { status: 400 });
 
     const auth = await getUserFromRequest(req).catch(() => null);
+    // Unpublished: only its owner or an admin (see canSeePublicTrip).
+    if (!(await canSeePublicTrip(routeId, auth))) return publicTripNotFound();
     const result = await getRouteRatingStatus(routeId, auth?.id ?? null);
     return NextResponse.json(successResponse(result));
   } catch (err) {
@@ -32,6 +35,8 @@ export async function POST(req: NextRequest, { params }: Params) {
     const { id } = await params;
     const routeId = Number.parseInt(id, 10);
     if (Number.isNaN(routeId)) return NextResponse.json(errorResponse("Invalid id", "VALIDATION_ERROR"), { status: 400 });
+    // Unpublished: only its owner or an admin (see canSeePublicTrip).
+    if (!(await canSeePublicTrip(routeId, auth))) return publicTripNotFound();
 
     const body = await req.json();
     const rating = Number.parseInt(body.rating, 10);
