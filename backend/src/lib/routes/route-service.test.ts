@@ -5,7 +5,7 @@ vi.mock('@/lib/db/raw-client', () => ({
 }))
 
 import { rawDb } from '@/lib/db/raw-client'
-import { getRoutes, getRouteById, createRoute, deleteRoute, canViewRoute, withShareKey, withoutShareVersion } from './route-service'
+import { getRoutes, getRouteById, createRoute, deleteRoute, canViewRoute, withShareKey, forOutsiders } from './route-service'
 import { routeNameProblem } from './route-name'
 import { shareKey } from './share-link'
 
@@ -249,7 +249,7 @@ describe('share key in responses', () => {
   })
 
   it('gives everyone else neither', () => {
-    expect(withoutShareVersion({ id: 1, share_version: 3, name: 'x' })).toEqual({ id: 1, name: 'x' })
+    expect(forOutsiders({ id: 1, share_version: 3, name: 'x' })).toEqual({ id: 1, name: 'x' })
   })
 })
 
@@ -264,5 +264,50 @@ describe('routeNameProblem', () => {
   })
   it('accepts a normal name, ignoring outer spaces', () => {
     expect(routeNameProblem('  טיול בגליל  ')).toBeNull()
+  })
+})
+
+describe('day frame, pinned stops and own positions (migration 0035)', () => {
+  const frame = { departure: { label: 'קרית אתא', lat: 32.8, lng: 35.1, time: '08:00', junk: 1 }, arrival: { label: 'x', lat: 'no', lng: 35, time: '17:00' } }
+  const saved = () => mockDb.query
+    .mockResolvedValueOnce({ rows: [{ ...sampleRoute, id: 7 }] })
+    .mockResolvedValueOnce({ rows: [] })
+    .mockResolvedValueOnce({ rows: [{ ...sampleRoute, id: 7 }] })
+    .mockResolvedValueOnce({ rows: [] })
+
+  it('saves them, keeping only known valid fields', async () => {
+    saved()
+    await createRoute({
+      name: 'x', day_frame: frame as never,
+      stops: [
+        { order_index: 0, arrival_time: '09:00', duration_minutes: 60, location_id: 5, latitude: 1, longitude: 2 },
+        { order_index: 1, arrival_time: '12:00', duration_minutes: 60, poi_name: 'יקב', latitude: 32.7, longitude: 35.13, is_pinned: true },
+      ],
+    })
+    const [routeSql, routeParams] = mockDb.query.mock.calls[0]
+    expect(routeSql).toContain('day_frame')
+    expect(JSON.parse(routeParams[11])).toEqual({ departure: { label: 'קרית אתא', lat: 32.8, lng: 35.1, time: '08:00' }, arrival: null })
+    const [stopSql, params] = mockDb.query.mock.calls[1]
+    expect(stopSql).toContain('custom_lat, custom_lng, is_pinned')
+    expect(params.slice(8, 11)).toEqual([null, null, false]) // a DB place keeps its own position
+    expect(params.slice(19, 22)).toEqual([32.7, 35.13, true])
+  })
+
+  it('does not name the new columns for a trip that does not use them', async () => {
+    saved()
+    await createRoute({ name: 'x', stops: [{ order_index: 0, arrival_time: '09:00', duration_minutes: 60, location_id: 5 }] })
+    expect(mockDb.query.mock.calls[0][0]).not.toContain('day_frame')
+    expect(mockDb.query.mock.calls[1][0]).not.toContain('is_pinned')
+  })
+
+  it('reads an own position back, not that of a place with the same name', async () => {
+    mockDb.query
+      .mockResolvedValueOnce({ rows: [sampleRoute] })
+      .mockResolvedValueOnce({ rows: [{ ...sampleStop, location_id: null, latitude: 1, longitude: 2, main_image: 'other.jpg', custom_lat: 32.7, custom_lng: 35.13 }] })
+    expect((await getRouteById(1))!.stops[0]).toMatchObject({ latitude: 32.7, longitude: 35.13, main_image: null })
+  })
+
+  it('never shows the start and end point to people outside the route', () => {
+    expect(forOutsiders({ id: 1, share_version: 2, day_frame: frame })).toEqual({ id: 1 })
   })
 })

@@ -1,4 +1,4 @@
-import { pgTable, text, integer, boolean, timestamp, jsonb, real, pgEnum, serial, numeric, varchar, customType, index, primaryKey, vector, char, date } from "drizzle-orm/pg-core";
+import { pgTable, text, integer, boolean, timestamp, jsonb, real, pgEnum, serial, numeric, varchar, customType, index, primaryKey, vector, char, date, doublePrecision } from "drizzle-orm/pg-core";
 
 const tsvector = customType<{ data: string }>({
   dataType() { return "tsvector"; },
@@ -158,6 +158,8 @@ export const routes = pgTable("routes", {
   why:                text("why"),
   /** Weather and safety for the trip day, from the trip agents (migration 0024); null otherwise. */
   conditions:         jsonb("conditions"),
+  /** Where the day starts and ends (migration 0035). Private to the route's people. */
+  dayFrame:           jsonb("day_frame"),
   createdAt:          timestamp("created_at", { withTimezone: true }).defaultNow(),
 }, (t) => [
   // user_id already indexed as idx_routes_user (migration 0003)
@@ -179,6 +181,11 @@ export const routeStops = pgTable("route_stops", {
   smartInsight:    text("smart_insight"),
   /** Why this stop is here, at this time (migration 0013). */
   reason:          text("reason"),
+  /** Position of a stop that is not in `locations` (migration 0035). */
+  customLat:       doublePrecision("custom_lat"),
+  customLng:       doublePrecision("custom_lng"),
+  /** The user fixed this stop's place, time and length (migration 0035). */
+  isPinned:        boolean("is_pinned").notNull().default(false),
   createdAt:       timestamp("created_at", { withTimezone: true }).defaultNow(),
 }, (t) => [
   // route_id already indexed as idx_route_stops_route (migration 0001)

@@ -13,11 +13,25 @@ export interface RouteStop {
   smart_insight?: string;
   /** Why this stop is here, at this time (trip agents). */
   reason?: string | null;
-  latitude?: number;
-  longitude?: number;
+  /** From the place; for a stop that is not in `locations`, the position saved with it (0035). */
+  latitude?: number | null;
+  longitude?: number | null;
+  /** The user fixed this stop's place, time and length (migration 0035). */
+  is_pinned?: boolean;
   main_image?: string | null;
   category?: string | null;
 }
+
+/** One end of the day: where, and when the user leaves or gets there. */
+export interface DayFramePoint {
+  label: string;
+  lat: number;
+  lng: number;
+  time: string;
+  drive_minutes?: number;
+  distance_km?: number;
+}
+export interface DayFrame { departure: DayFramePoint | null; arrival: DayFramePoint | null }
 
 export interface Route {
   id: number;
@@ -27,6 +41,8 @@ export interface Route {
   why?: string | null;
   /** Weather and safety for the trip day (trip agents, migration 0024). */
   conditions?: RouteConditions | null;
+  /** Where the day starts and ends (migration 0035). Often a home address: see forOutsiders. */
+  day_frame?: DayFrame | null;
   region_id?: number;
   region?: string;
   user_id?: number;
@@ -83,7 +99,7 @@ export async function getRoutes(userId?: number): Promise<Route[]> {
     total_duration_hours: Number.parseFloat(route.total_duration_hours as string) || 0,
     stops: stopRows
       .filter(s => s.route_id === route.id)
-      .map(s => ({ ...s, poi_name: (s.poi_name || s.location_name || "") as string })),
+      .map(s => ({ ...withCustomPosition(s), poi_name: (s.poi_name || s.location_name || "") as string })),
   } as Route)) as Route[];
 }
 
@@ -120,11 +136,24 @@ export function withShareKey<T extends { id: number; share_version?: number | nu
   return { ...rest, share_key: shareKey(route.id, share_version ?? 1) };
 }
 
-/** What someone outside the route sees: no version (a key is derived from it). */
-export function withoutShareVersion<T extends { share_version?: number | null }>(route: T): Omit<T, "share_version"> {
+/** What someone outside the route sees: no version (a key is derived from it), no start and end
+ *  point (often the owner's home). */
+export function forOutsiders<T extends { share_version?: number | null; day_frame?: unknown }>(route: T): Omit<T, "share_version" | "day_frame"> {
   const rest: T = { ...route };
   delete rest.share_version;
+  delete rest.day_frame;
   return rest;
+}
+
+/**
+ * A stop outside `locations` uses the position saved with it. In code rather than SQL, so reading
+ * works before migration 0035 too.
+ */
+function withCustomPosition<T extends Record<string, unknown>>(row: T): Omit<T, "custom_lat" | "custom_lng"> {
+  const { custom_lat, custom_lng, ...rest } = row;
+  if (rest.location_id || custom_lat == null || custom_lng == null) return rest;
+  // A place that happens to have the same name is not this stop: drop its photo and category.
+  return { ...rest, latitude: custom_lat, longitude: custom_lng, main_image: null, category: null } as unknown as typeof rest;
 }
 
 export async function getRouteById(id: number): Promise<Route | null> {
@@ -155,12 +184,15 @@ export async function getRouteById(id: number): Promise<Route | null> {
   return {
     ...route,
     total_duration_hours: Number.parseFloat(route.total_duration_hours as string) || 0,
-    stops: stopRows.map(s => ({
-      ...s,
-      poi_name: (s.poi_name || s.location_name || "") as string,
-      latitude: s.latitude ?? null,
-      longitude: s.longitude ?? null,
-    })),
+    stops: stopRows.map(row => {
+      const s = withCustomPosition(row) as typeof row;
+      return {
+        ...s,
+        poi_name: (s.poi_name || s.location_name || "") as string,
+        latitude: s.latitude ?? null,
+        longitude: s.longitude ?? null,
+      };
+    }),
   } as Route;
 }
 
@@ -179,7 +211,6 @@ async function resolveRegionId(data: Partial<Route>): Promise<number | null> {
 const clip = (v: unknown, max: number): string | null =>
   typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null;
 
-/** One multi-row INSERT for all stops (avoids a round trip per stop). */
 /**
  * The client sends conditions back when it saves a planned route, so rebuild the object from known
  * fields with length limits instead of storing whatever JSON arrives. Returns a JSON string or null.
@@ -201,9 +232,38 @@ export function cleanConditions(v: unknown): string | null {
   return JSON.stringify(out);
 }
 
+function framePoint(v: unknown): DayFramePoint | null {
+  if (!v || typeof v !== "object") return null;
+  const p = v as Record<string, unknown>;
+  const label = clip(p.label, 100);
+  const pos = position(p.lat, p.lng);
+  if (!label || !pos || typeof p.time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(p.time)) return null;
+  const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : undefined);
+  const drive = num(p.drive_minutes);
+  const km = num(p.distance_km);
+  return { label, lat: pos[0], lng: pos[1], time: p.time, ...(drive !== undefined ? { drive_minutes: drive } : {}), ...(km !== undefined ? { distance_km: km } : {}) };
+}
+
+/** Like cleanConditions: only known fields are stored. JSON string or null. */
+export function cleanDayFrame(v: unknown): string | null {
+  if (!v || typeof v !== "object") return null;
+  const f = v as Record<string, unknown>;
+  const out: DayFrame = { departure: framePoint(f.departure), arrival: framePoint(f.arrival) };
+  return out.departure || out.arrival ? JSON.stringify(out) : null;
+}
+
+function position(lat: unknown, lng: unknown): [number, number] | null {
+  if (typeof lat !== "number" || typeof lng !== "number") return null;
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? [lat, lng] : null; // NaN fails both
+}
+
+/** One multi-row INSERT for all stops (avoids a round trip per stop). */
 async function insertStops(routeId: number, stops: RouteStop[]): Promise<void> {
   if (stops.length === 0) return;
-  const COLS = 8;
+  // The columns of migration 0035 are named only when a stop uses them, so other trips save without it.
+  const own = stops.map((s) => (s.location_id ? null : position(s.latitude, s.longitude)));
+  const extended = stops.some((s, i) => s.is_pinned === true || own[i]);
+  const COLS = extended ? 11 : 8;
   const values: unknown[] = [];
   const placeholders = stops.map((s, i) => {
     values.push(
@@ -215,21 +275,23 @@ async function insertStops(routeId: number, stops: RouteStop[]): Promise<void> {
       s.duration_minutes || 60,
       clip(s.smart_insight, 500),
       clip(s.reason, 300),
+      ...(extended ? [own[i]?.[0] ?? null, own[i]?.[1] ?? null, s.is_pinned === true] : []),
     );
     return `(${Array.from({ length: COLS }, (_, k) => `$${i * COLS + k + 1}`).join(",")})`;
   });
   await rawDb.query(
     `INSERT INTO route_stops
-       (route_id, location_id, poi_name, order_index, arrival_time, duration_minutes, smart_insight, reason)
+       (route_id, location_id, poi_name, order_index, arrival_time, duration_minutes, smart_insight, reason${extended ? ", custom_lat, custom_lng, is_pinned" : ""})
      VALUES ${placeholders.join(",")}`,
     values
   );
 }
 
 export async function createRoute(data: Partial<Route> & { user_id?: number }): Promise<Route> {
+  const frame = cleanDayFrame(data.day_frame);
   const { rows } = await rawDb.query(
-    `INSERT INTO routes (name, description, region_id, total_duration_hours, difficulty, group_type, style, user_id, total_distance_km, why, conditions)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
+    `INSERT INTO routes (name, description, region_id, total_duration_hours, difficulty, group_type, style, user_id, total_distance_km, why, conditions${frame ? ", day_frame" : ""})
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11${frame ? ", $12" : ""}) RETURNING *`,
     [
       data.name || "מסלול חדש",
       data.description || null,
@@ -245,6 +307,7 @@ export async function createRoute(data: Partial<Route> & { user_id?: number }): 
         : null,
       clip(data.why, 1000),
       cleanConditions(data.conditions),
+      ...(frame ? [frame] : []),
     ]
   );
   const routeId = rows[0].id as number;
@@ -272,6 +335,7 @@ export async function updateRoute(
   if (data.style !== undefined)                { fields.push(`style = $${idx++}`);                  values.push(data.style); }
   if (data.total_distance_km !== undefined)    { fields.push(`total_distance_km = $${idx++}`);      values.push(data.total_distance_km); }
   if (data.why !== undefined)                  { fields.push(`why = $${idx++}`);                    values.push(clip(data.why, 1000)); }
+  if (data.day_frame !== undefined)            { fields.push(`day_frame = $${idx++}`);              values.push(cleanDayFrame(data.day_frame)); }
 
   if (fields.length > 0) {
     values.push(id);
