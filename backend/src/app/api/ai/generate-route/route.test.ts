@@ -267,3 +267,29 @@ describe("POST /api/ai/generate-route", () => {
     });
   });
 });
+
+describe("POST /api/ai/generate-route with pinned stops", () => {
+  const strict = {
+    ...validBody, startTime: "08:00", endTime: "17:00", userLocation: { lat: 32.806, lng: 35.106 }, stopsRange: { min: 2, max: 4 },
+    date: new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10),
+  };
+  const pin = { key: "w", name: "יקב", lat: 32.72, lng: 35.13, start: "12:00", minutes: 60 };
+
+  it("returns 422 with the clash and does not use the quota or plan anything", async () => {
+    const res = await POST(request({ ...strict, pinned: [pin, { ...pin, key: "x", lat: 32.73, start: "12:30" }] }));
+    expect(res.status).toBe(422);
+    const { error } = await res.json();
+    expect(error).toMatchObject({ code: "PIN_CONFLICT", conflicts: [{ code: "overlap", keys: ["w", "x"] }] });
+    expect(error.message).toContain("חופפת");
+    expect(mockQuota).not.toHaveBeenCalled();
+  });
+
+  it("hands the agents the pins as data, not only as text", async () => {
+    (routePlanner as ReturnType<typeof vi.fn>).mockReturnValue("agents");
+    (planWithAgents as ReturnType<typeof vi.fn>).mockResolvedValue({ stops: [] });
+    expect((await POST(request({ ...strict, pinned: [pin] }))).status).toBe(200);
+    expect((planWithAgents as ReturnType<typeof vi.fn>).mock.calls[0][0].constraints).toMatchObject({
+      minStops: 2, maxStops: 4, pinned: [{ key: "w", start: "12:00", minutes: 60, place: { name: "יקב", id: -1 } }],
+    });
+  });
+});

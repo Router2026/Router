@@ -9,11 +9,16 @@ import { GROUP_TYPES, MAX_STOPS, MIN_STOPS, type RoutePreferences } from "./plan
 import { parseTime } from "./sequence";
 import type { Tweak } from "@/lib/trip-agents/tweaks";
 import type { ClientPlan } from "@/lib/trip-agents/client";
+import { MAX_PINNED, MAX_PIN_MINUTES, MIN_PIN_MINUTES, type DayConstraints, type DayPoint } from "@/lib/trip-agents/day-constraints";
 
 /** Shortest day window we accept, in minutes. */
 export const MIN_WINDOW_MINUTES = 60;
 
 const TimeSchema = z.string().regex(/^([01]?\d|2[0-3]):[0-5]\d$/);
+
+/** Israel and the Golan, generously. */
+const PointSchema = z.object({ lat: z.number().min(29.3).max(33.5), lng: z.number().min(34).max(36) });
+const LabelSchema = z.string().trim().min(1).max(100);
 
 const RequestSchema = z.object({
   region: z.string().trim().min(1).max(100),
@@ -35,7 +40,33 @@ const RequestSchema = z.object({
   tweak: z.enum(["less_driving", "easier", "more_water", "shorter"]).optional(),
   /** The previous plan's middle, for the "less driving" tweak. */
   near: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).nullable().optional(),
+  // The user's hard rules (lib/trip-agents/day-constraints.ts). Any of them turns on the strict day.
+  /** Stops in the day, pinned ones included. */
+  stopsRange: z.object({ min: z.number().int().min(MIN_STOPS).max(MAX_STOPS), max: z.number().int().min(MIN_STOPS).max(MAX_STOPS) }).optional(),
+  pinned: z.array(PointSchema.extend({
+    key: z.string().min(1).max(40),
+    /** A place from `locations`; absent for a free name with a position. */
+    locationId: z.number().int().positive().nullable().optional(),
+    name: LabelSchema,
+    start: TimeSchema,
+    minutes: z.number().int().min(MIN_PIN_MINUTES).max(MAX_PIN_MINUTES),
+  })).max(MAX_PINNED).optional(),
+  /** What the start point (userLocation) is called. */
+  startLabel: LabelSchema.nullable().optional(),
+  /** Where the day ends: back at the start point, another place, or (absent) at the last stop. */
+  endPoint: z.union([z.literal("start"), PointSchema.extend({ label: LabelSchema })]).nullable().optional(),
 });
+
+/** A pinned stop as the form sends it; its facts come from the DB later (day-request.ts). */
+export interface PinnedRequest {
+  key: string;
+  locationId: number | null;
+  name: string;
+  lat: number;
+  lng: number;
+  start: string;
+  minutes: number;
+}
 
 export interface ParsedRouteRequest {
   region: string;
@@ -49,6 +80,10 @@ export interface ParsedRouteRequest {
   date: string | null;
   tweak?: Tweak;
   near?: { lat: number; lng: number } | null;
+  /** The hard rules as sent; null / absent for requests without them. */
+  rules?: { min: number; max: number; pinned: PinnedRequest[]; destination: DayPoint | null; originLabel: string | null };
+  /** The same rules with the pinned places' facts (set by the route handler). */
+  constraints?: DayConstraints;
 }
 
 export type ParseResult =
@@ -74,6 +109,22 @@ export function parseRouteRequest(body: unknown): ParseResult {
     return { ok: false, message: "שעת הסיום חייבת להיות לפחות שעה אחרי שעת ההתחלה" };
   }
 
+  let rules: ParsedRouteRequest["rules"];
+  if (v.stopsRange || v.pinned?.length || v.endPoint) {
+    if (v.stopsRange && v.stopsRange.min > v.stopsRange.max) return { ok: false, message: "כמות העצירות המינימלית גדולה מהמקסימלית" };
+    if (v.endPoint === "start" && !v.userLocation) return { ok: false, message: "כדי לחזור לנקודת היציאה צריך לבחור מאיפה יוצאים" };
+    const pinned = (v.pinned ?? []).map((p) => ({ ...p, locationId: p.locationId ?? null, start: normalizeTime(p.start) }));
+    if (new Set(pinned.map((p) => p.key)).size !== pinned.length) return { ok: false, message: "ערך לא תקין בשדה: pinned" };
+    const originLabel = v.startLabel ?? null;
+    rules = {
+      min: v.stopsRange?.min ?? MIN_STOPS,
+      max: v.stopsRange?.max ?? v.maxStops ?? MAX_STOPS,
+      pinned,
+      destination: v.endPoint === "start" ? { ...v.userLocation!, label: originLabel ?? "נקודת היציאה" } : v.endPoint ?? null,
+      originLabel,
+    };
+  }
+
   return {
     ok: true,
     value: {
@@ -87,6 +138,7 @@ export function parseRouteRequest(body: unknown): ParseResult {
       maxStops: v.maxStops ?? null,
       date: v.date ?? null,
       ...(v.tweak ? { tweak: v.tweak, near: v.near ?? null } : {}),
+      ...(rules ? { rules } : {}),
     },
   };
 }
@@ -102,7 +154,8 @@ export const GROUP_LABELS: Record<RoutePreferences["groupType"], string> = {
 };
 
 export interface ApiRouteStop {
-  location_id: number;
+  /** null: a pinned stop that is not in `locations` (free name + position). */
+  location_id: number | null;
   poi_name: string;
   category: string;
   latitude: number;
@@ -117,6 +170,8 @@ export interface ApiRouteStop {
   smart_insight: string;
   /** Why this stop is here, at this time (trip agents only). */
   reason?: string;
+  /** The user's pin (its key): fixed place, time and length. */
+  pinned_key?: string;
 }
 
 export interface ApiRoute {

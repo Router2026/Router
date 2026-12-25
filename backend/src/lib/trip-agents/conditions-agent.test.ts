@@ -68,7 +68,7 @@ describe('parseDay', () => {
       precipitation_probability_max: [80, 5], wind_gusts_10m_max: [30, 25],
       sunrise: ['2026-11-24T06:14', '2026-11-25T06:15'], sunset: ['2026-11-24T16:41', '2026-11-25T16:40'],
     } }
-    expect(parseDay(point, '2026-11-25')).toEqual({ tempMaxC: 22.5, precipMm: 0, precipProb: 5, gustsKmh: 25, prevPrecipMm: 4, sunrise: '06:15', sunset: '16:40' })
+    expect(parseDay(point, '2026-11-25')).toEqual({ tempMaxC: 22.5, precipMm: 0, precipProb: 5, gustsKmh: 25, prevPrecipMm: 4, sunrise: '06:15', sunset: '16:40', tempMinC: null, weatherCode: null })
     expect(parseDay(point, '2026-12-01')).toBeNull()
   })
 })

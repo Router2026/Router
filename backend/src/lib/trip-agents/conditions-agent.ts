@@ -5,6 +5,7 @@
 //
 // Not covered: road closures (no reliable public API in Israel) and traffic (needs MAPBOX_TOKEN).
 
+import { visitMinutes } from "./planner-agent";
 import type { TripIntent } from "./intent-agent";
 import type { PoiCandidate } from "./types";
 
@@ -25,12 +26,22 @@ export const HEAT_WARN_C = 32;
 export const HEAT_HARD_REJECT_C = 35;
 export const HEAT_EXPOSED_REJECT_C = 38;
 export const WIND_WARN_KMH = 60;
+/** The planner form's stricter rules: a long walk without shade is out from this temperature. */
+export const HEAT_LONG_EXPOSED_C = 35;
+export const LONG_WALK_MINUTES = 120;
+/** WMO weather codes from here on are thunderstorms. */
+export const THUNDERSTORM_CODE = 95;
 
 /** Categories where walking in or along a streambed / canyon is the activity. */
 const STREAMBED = new Set(["נחל", "מסלול", "גיאולוגיה", "שמורת טבע", "מעיין", "מים"]);
 /** Outdoor walking categories (heat exposure). */
 const HIKING = new Set(["נחל", "מסלול", "שמורת טבע", "גיאולוגיה", "טבע", "יער"]);
 const VIEWPOINT = new Set(["מצפה", "נוף"]);
+/** Water is the visit itself: slippery and prone to flooding in the rain. */
+const WATER_SITE = new Set(["מעיין", "מים", "נחל"]);
+const BEACH = "חוף";
+/** Fine in bad weather, as far as the data tells (there is no "indoor" field in `locations`). */
+const SHELTERED = new Set(["אתר היסטורי", "היסטוריה"]);
 
 /** Judean desert / Dead Sea / Negev / Arava, approximated by coordinates (region names in the DB are coarse). */
 export function isDesert(lat: number, lng: number): boolean {
@@ -41,6 +52,9 @@ export function isDesert(lat: number, lng: number): boolean {
 
 export interface DayWeather {
   tempMaxC: number | null;
+  tempMinC?: number | null;
+  /** WMO code of the day's worst weather. */
+  weatherCode?: number | null;
   precipMm: number | null;
   precipProb: number | null;
   gustsKmh: number | null;
@@ -59,6 +73,10 @@ export type ConditionCode =
   | "extreme_heat_exposed"
   | "heat"
   | "strong_wind"
+  // Stricter rules of the planner form (assessPlaceStrict):
+  | "rain_water_site"
+  | "wind_exposed"
+  | "storm"
   | "no_forecast";
 
 export interface ConditionNote {
@@ -82,6 +100,8 @@ export interface ConditionsReport {
   /** Pool places that passed — replacements for agents 4 / 6. */
   approvedSpares: AssessedPlace[];
   rejected: AssessedPlace[];
+  /** The user's pinned stops with their notes. Never rejected: a "reject" note is a warning to show. */
+  pinned?: AssessedPlace[];
   /** Day-level sunrise / sunset (from the first place with data). */
   sunrise: string | null;
   sunset: string | null;
@@ -122,6 +142,44 @@ export function assessPlace(place: PoiCandidate, w: DayWeather | null): Conditio
   return notes;
 }
 
+/**
+ * The planner form's rules: the fixed rules above, and also no water sites in the rain, no exposed
+ * lookouts, beaches or hard hikes in strong wind, nothing exposed in a thunderstorm, and no long
+ * walk without shade in heavy heat.
+ */
+export function assessPlaceStrict(place: PoiCandidate, w: DayWeather | null): ConditionNote[] {
+  const notes = assessPlace(place, w);
+  if (!w || notes.some((n) => n.severity === "reject")) return notes;
+  const reject = (code: ConditionCode, detail: string, replaces: ConditionCode): ConditionNote[] =>
+    [{ code, severity: "reject", detail }, ...notes.filter((n) => n.code !== replaces)];
+
+  const walk = HIKING.has(place.category);
+  const exposed = VIEWPOINT.has(place.category) || place.category === BEACH;
+  if ((w.weatherCode ?? 0) >= THUNDERSTORM_CODE && (exposed || walk || WATER_SITE.has(place.category))) {
+    return reject("storm", "thunderstorm forecast", "rain");
+  }
+  if (WATER_SITE.has(place.category) && notes.some((n) => n.code === "rain")) {
+    return reject("rain_water_site", `water site, rain ${w.precipMm ?? 0}mm / ${w.precipProb ?? 0}% chance`, "rain");
+  }
+  if ((w.gustsKmh ?? 0) >= WIND_WARN_KMH && (exposed || (walk && place.difficulty === "מאתגר"))) {
+    return reject("wind_exposed", `exposed place, gusts ${w.gustsKmh} km/h`, "strong_wind");
+  }
+  if (w.tempMaxC !== null && w.tempMaxC >= HEAT_LONG_EXPOSED_C && walk && !place.hasShade && visitMinutes(place) >= LONG_WALK_MINUTES) {
+    return reject("extreme_heat_exposed", `${w.tempMaxC}°C on a long walk without shade`, "heat");
+  }
+  return notes;
+}
+
+/** How well a place suits the day's weather; higher goes first. 0 on an ordinary day. */
+export function weatherFit(place: PoiCandidate, w: DayWeather | null): number {
+  if (!w) return 0;
+  let fit = 0;
+  const wet = (w.precipMm ?? 0) >= 1 || (w.precipProb ?? 0) >= 50;
+  if (wet) fit += SHELTERED.has(place.category) ? 2 : HIKING.has(place.category) || WATER_SITE.has(place.category) || place.category === BEACH ? -1 : 0;
+  if ((w.tempMaxC ?? 0) >= HEAT_WARN_C) fit += place.hasShade || place.hasWater || place.category === "יער" ? 2 : HIKING.has(place.category) ? -2 : 0;
+  return fit;
+}
+
 // ── Open-Meteo ────────────────────────────────────────────────────────────────
 
 /** ~11 km grid: nearby places share one forecast point, keeping the request small. */
@@ -141,6 +199,8 @@ interface OpenMeteoPoint {
   daily?: {
     time?: string[];
     temperature_2m_max?: (number | null)[];
+    temperature_2m_min?: (number | null)[];
+    weather_code?: (number | null)[];
     precipitation_sum?: (number | null)[];
     precipitation_probability_max?: (number | null)[];
     wind_gusts_10m_max?: (number | null)[];
@@ -165,6 +225,8 @@ export function parseDay(point: OpenMeteoPoint, date: string): DayWeather | null
     prevPrecipMm: prev >= 0 ? num(d.precipitation_sum?.[prev]) : null,
     sunrise: hhmm(d.sunrise?.[i]),
     sunset: hhmm(d.sunset?.[i]),
+    tempMinC: num(d.temperature_2m_min?.[i]),
+    weatherCode: num(d.weather_code?.[i]),
   };
 }
 
@@ -174,7 +236,7 @@ export const fetchOpenMeteo: WeatherFetcher = async (points, date) => {
   const params = new URLSearchParams({
     latitude: points.map((p) => p.lat.toFixed(2)).join(","),
     longitude: points.map((p) => p.lng.toFixed(2)).join(","),
-    daily: "temperature_2m_max,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max,sunrise,sunset",
+    daily: "temperature_2m_max,temperature_2m_min,weather_code,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max,sunrise,sunset",
     timezone: "Asia/Jerusalem",
     start_date: addDays(date, -1),
     end_date: date,
@@ -201,9 +263,15 @@ export async function runConditionsAgent(
   pool: PoiCandidate[],
   deps: ConditionsDeps,
 ): Promise<ConditionsReport> {
+  // With the user's hard rules (the planner form) the weather rules are stricter, and the pinned
+  // stops are assessed too, on the side: the weather never takes them out.
+  const strict = !!intent.constraints;
+  const pins = (intent.constraints?.pinned ?? []).map((p) => p.place);
+  const pinIds = new Set(pins.map((p) => p.id));
+  shortlist = shortlist.filter((c) => !pinIds.has(c.id));
   const inShortlist = new Set(shortlist.map((c) => c.id));
-  const spares = pool.filter((c) => !inShortlist.has(c.id)).slice(0, MAX_SPARES);
-  const all = [...shortlist, ...spares];
+  const spares = pool.filter((c) => !inShortlist.has(c.id) && !pinIds.has(c.id)).slice(0, MAX_SPARES);
+  const all = [...shortlist, ...spares, ...pins];
 
   // Fetch one forecast per grid cell.
   const cells = new Map<string, { lat: number; lng: number }>();
@@ -226,19 +294,27 @@ export async function runConditionsAgent(
 
   const assess = (place: PoiCandidate): AssessedPlace => {
     const weather = byCell.get(gridKey(place.lat, place.lng)) ?? null;
-    const notes = assessPlace(place, weather);
+    const notes = (strict ? assessPlaceStrict : assessPlace)(place, weather);
     return { place, weather, notes, rejected: notes.some((n) => n.severity === "reject") };
   };
 
   const assessedShort = shortlist.map(assess);
   const assessedSpares = spares.map(assess);
-  const firstWithSun = [...assessedShort, ...assessedSpares].find((a) => a.weather?.sunset);
+  const pinned = pins.map((p) => ({ ...assess(p), rejected: false }));
+  const firstWithSun = [...assessedShort, ...assessedSpares, ...pinned].find((a) => a.weather?.sunset);
+
+  const passed = (list: AssessedPlace[]) => {
+    const kept = list.filter((a) => !a.rejected);
+    // Stable: agent 2's order holds between places that suit the weather equally.
+    return strict ? kept.sort((a, b) => weatherFit(b.place, b.weather) - weatherFit(a.place, a.weather)) : kept;
+  };
 
   return {
     date: intent.date,
     forecastAvailable,
-    approved: assessedShort.filter((a) => !a.rejected),
-    approvedSpares: assessedSpares.filter((a) => !a.rejected),
+    approved: passed(assessedShort),
+    approvedSpares: passed(assessedSpares),
+    pinned,
     rejected: [...assessedShort, ...assessedSpares].filter((a) => a.rejected),
     sunrise: firstWithSun?.weather?.sunrise ?? null,
     sunset: firstWithSun?.weather?.sunset ?? null,

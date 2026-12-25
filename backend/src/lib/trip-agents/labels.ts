@@ -21,12 +21,16 @@ export const CONDITION_HE: Record<ConditionCode, string> = {
   rain: "צפוי גשם",
   heat: "חם מאוד",
   strong_wind: "רוחות חזקות",
+  rain_water_site: "גשם באתר מים — סכנת שיטפון והחלקה",
+  wind_exposed: "רוח חזקה במקום חשוף",
+  storm: "סופת רעמים",
   no_forecast: "אין עדיין תחזית",
 };
 
 /** Codes that take a place out of the plan (severity "reject" in conditions-agent.ts). */
 export const REJECT_CODES: ReadonlySet<string> = new Set<ConditionCode>([
   "flash_flood_risk", "heavy_rain_streams", "extreme_heat_hard_hike", "extreme_heat_exposed",
+  "rain_water_site", "wind_exposed", "storm",
 ]);
 
 export function conditionHe(code: string): string {

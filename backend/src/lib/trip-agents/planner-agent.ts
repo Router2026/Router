@@ -8,6 +8,8 @@ import { estimateDriveMinutes, formatTime, haversineMeters, parseTime, ROAD_FACT
 import { fetchMapboxMatrix } from "@/lib/trip-bucket/mapbox-matrix";
 import { heldKarp, type DistanceMatrix } from "@/lib/trip-bucket/tsp-engine";
 import type { AssessedPlace, ConditionNote } from "./conditions-agent";
+import type { DayPoint } from "./day-constraints";
+import { planConstrainedDay, type CountShortfall } from "./day-scheduler";
 import type { TripIntent } from "./intent-agent";
 import type { PoiCandidate } from "./types";
 
@@ -52,6 +54,8 @@ export interface PlannedStop {
   /** Minutes spent waiting before this stop (e.g. for sunset). */
   waitMinutes: number;
   conditions: ConditionNote[];
+  /** Set on a stop the user pinned (day-constraints.ts): its place, time and length are fixed. */
+  pinnedKey?: string;
 }
 
 export type DropReason = "too_many_stops" | "second_hard_hike" | "hiking_limit" | "no_daylight" | "day_full" | "too_far" | "past_end_time";
@@ -66,7 +70,15 @@ export interface DayPlan {
   totalDistanceKm: number;
   totalHikingMinutes: number;
   travelSource: "mapbox" | "estimate";
-  orderStrategy: "time_of_day" | "shortest_drive";
+  orderStrategy: "time_of_day" | "shortest_drive" | "constrained";
+  // Only for a day with the user's hard rules (day-scheduler.ts):
+  departure?: DayPoint & { time: string };
+  /** The way back (or to the chosen end point), after the last stop. */
+  arrivalHome?: DayPoint & { time: string; driveMinutes: number; distanceKm: number };
+  /** Hebrew: visits were shortened or drives allowed to be longer, to reach the number of stops. */
+  adjusted?: string;
+  /** Fewer stops than asked, and why. */
+  shortfall?: CountShortfall;
 }
 
 // ── Pure helpers ──────────────────────────────────────────────────────────────
@@ -78,6 +90,10 @@ export function visitMinutes(p: PoiCandidate): number {
 
 export function isHike(p: PoiCandidate): boolean {
   return HIKING.has(p.category);
+}
+
+export function isViewpoint(p: PoiCandidate): boolean {
+  return VIEWPOINT.has(p.category);
 }
 
 export function slotFor(p: PoiCandidate): Slot {
@@ -201,7 +217,7 @@ function chooseOrder(slots: Slot[], m: DistanceMatrix, fromOrigin?: number[] | n
 // ── Agent ─────────────────────────────────────────────────────────────────────
 
 export interface PlannerInput {
-  intent: Pick<TripIntent, "start_time" | "max_stops" | "end_time" | "origin">;
+  intent: Pick<TripIntent, "start_time" | "max_stops" | "end_time" | "origin" | "constraints">;
   /** Approved places, best first. */
   places: AssessedPlace[];
   /** Approved spares from the wider pool: used only to fill free stops, after `places`. */
@@ -209,6 +225,8 @@ export interface PlannerInput {
   sunset: string | null;
   /** Trip Bucket: the user picked these places — don't apply the hard-hike / hiking-time limits. */
   respectSelection?: boolean;
+  /** The pinned stops with their weather notes (agent 3). */
+  pinned?: AssessedPlace[];
 }
 
 export interface PlannerDeps {
@@ -216,6 +234,7 @@ export interface PlannerDeps {
 }
 
 export async function runPlannerAgent(input: PlannerInput, deps: PlannerDeps = {}): Promise<DayPlan> {
+  if (input.intent.constraints) return planConstrainedDay(input, input.intent.constraints, deps);
   const sunset = input.sunset ?? DEFAULT_SUNSET;
   const sunsetMin = parseTime(sunset);
   const startMin = parseTime(input.intent.start_time);

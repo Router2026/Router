@@ -58,7 +58,7 @@ function slotFor(arrival: string): Slot {
 export function backupToClientPlan(route: ApiRoute, date: string): ClientPlan & { source: "backup" } {
   const c = route.conditions;
   const stops: ClientStop[] = route.stops.map((s) => ({
-    id: s.location_id,
+    id: s.location_id ?? 0, // this planner only uses places from the DB
     name: s.poi_name,
     category: s.category,
     region: route.region,

@@ -7,6 +7,7 @@ import type { PipelineAlternative, PipelineResult } from "./pipeline";
 import { visitMinutes, type DayPlan, type DropReason, type Slot } from "./planner-agent";
 import type { TripSummary } from "./summary-agent";
 import { stopReasons } from "./reasons";
+import { pinRisks, type PinRisk } from "./day-weather";
 
 export interface ClientStop {
   id: number;
@@ -31,6 +32,8 @@ export interface ClientStop {
   /** Why this stop is here, at this time. */
   reason: string;
   conditions: ConditionCode[];
+  /** The user's pin (its key): place, time and length are fixed. */
+  pinnedKey?: string;
 }
 
 export interface ClientPlan {
@@ -53,6 +56,13 @@ export interface ClientPlan {
   /** Places to swap in or add: approved but not picked ("spare"), left out of the day ("dropped"),
    *  or ruled out by the weather ("rejected"). */
   alternatives: ClientAlternative[];
+  // Only for a day with the user's hard rules (day-constraints.ts):
+  departure?: DayPlan["departure"];
+  arrivalHome?: DayPlan["arrivalHome"];
+  adjusted?: string;
+  shortfall?: DayPlan["shortfall"];
+  /** Pinned stops the day's weather makes risky. They stay; the user decides. */
+  pinRisks?: PinRisk[];
 }
 
 export interface ClientAlternative {
@@ -82,7 +92,7 @@ export function toClientAlternatives(alts: PipelineAlternative[]): ClientAlterna
 }
 
 export function toClientStops(plan: DayPlan, summary: TripSummary): ClientStop[] {
-  const reasons = stopReasons(plan);
+  const reasons = stopReasons(plan, !!plan.departure);
   return plan.stops.map((s, i) => ({
     id: s.place.id,
     name: s.place.name,
@@ -105,6 +115,7 @@ export function toClientStops(plan: DayPlan, summary: TripSummary): ClientStop[]
     tip: summary.tips[s.place.id] ?? null,
     reason: reasons[i],
     conditions: s.conditions.map((c) => c.code),
+    ...(s.pinnedKey ? { pinnedKey: s.pinnedKey } : {}),
   }));
 }
 
@@ -126,6 +137,12 @@ export function toClientPlan(r: Pick<PipelineResult, "plan" | "summary" | "condi
     dropped: r.plan.dropped.map((d) => ({ id: d.place.id, name: d.place.name, reason: d.reason })),
     rejected: r.conditions.rejected,
     alternatives: toClientAlternatives(r.alternatives ?? []),
+    ...(r.plan.departure ? { departure: r.plan.departure } : {}),
+    ...(r.plan.arrivalHome ? { arrivalHome: r.plan.arrivalHome } : {}),
+    ...(r.plan.adjusted ? { adjusted: r.plan.adjusted } : {}),
+    ...(r.plan.shortfall ? { shortfall: r.plan.shortfall } : {}),
+    ...(r.plan.orderStrategy === "constrained"
+      ? { pinRisks: pinRisks(r.plan.stops.flatMap((s) => (s.pinnedKey ? [{ key: s.pinnedKey, name: s.place.name, notes: s.conditions }] : []))) } : {}),
   };
 }
 

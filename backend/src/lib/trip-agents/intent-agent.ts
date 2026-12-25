@@ -7,6 +7,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { REGION_ALIASES, detectRegions } from "@/lib/search/regions";
 import { TRIP_STYLES } from "@/lib/ai-route/categories";
 import { sanitizeForPrompt } from "@/lib/ai-route/text";
+import type { DayConstraints } from "./day-constraints";
 import { addUsage, assertUsableStop, AgentError, getAnthropic, israelToday, tripAgentsModel, type AgentUsage } from "./llm";
 
 const AGENT = "intent";
@@ -41,6 +42,8 @@ export type TripIntent = z.infer<typeof TripIntentSchema> & {
   end_time?: string | null;
   /** Where the user starts driving from: adds the drive to the first stop. */
   origin?: { lat: number; lng: number } | null;
+  /** Hard rules from the form: pinned stops, number of stops, where the day ends. */
+  constraints?: DayConstraints | null;
 };
 
 export function buildIntentSystemPrompt(today: { date: string; weekday: string }): string {
