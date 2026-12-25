@@ -7,7 +7,7 @@ vi.mock("@/lib/routes/route-service", () => ({
   canViewRoute: vi.fn(),
   isRoutePerson: vi.fn(),
   withShareKey: (r: Record<string, unknown>) => { const rest = { ...r }; delete rest.share_version; return { ...rest, share_key: "KEY" }; },
-  withoutShareVersion: (r: Record<string, unknown>) => { const rest = { ...r }; delete rest.share_version; return rest; },
+  forOutsiders: (r: Record<string, unknown>) => { const rest = { ...r }; delete rest.share_version; return rest; },
   deleteRoute: vi.fn(),
   updateRoute: vi.fn(),
 }));

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getRouteById, deleteRoute, updateRoute, canViewRoute, isRoutePerson, withShareKey, withoutShareVersion } from "@/lib/routes/route-service";
+import { getRouteById, deleteRoute, updateRoute, canViewRoute, isRoutePerson, withShareKey, forOutsiders } from "@/lib/routes/route-service";
 import { getUserFromRequest } from "@/lib/auth/tokens";
 import { routeNameProblem } from "@/lib/routes/route-name";
 import { successResponse, errorResponse } from "@/lib/api/response";
@@ -16,8 +16,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     if (!route || !(await canViewRoute(route, viewer, key))) {
       return NextResponse.json(errorResponse("Route not found", "NOT_FOUND"), { status: 404 });
     }
-    // The route's people get the link key so they can share; nobody else gets the version.
-    const body = (await isRoutePerson(route, viewer)) ? withShareKey(route) : withoutShareVersion(route);
+    // The route's people get the link key so they can share; nobody else gets the version or the start point.
+    const body = (await isRoutePerson(route, viewer)) ? withShareKey(route) : forOutsiders(route);
     return NextResponse.json(successResponse(body));
   } catch (err) {
     console.error("[GET /api/routes/[id]]", err);
