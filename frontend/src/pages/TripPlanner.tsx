@@ -7,7 +7,8 @@ import { useAgentRun } from '../hooks/useAgentRun';
 import { useKeptOnlyOnBack, useSessionState } from '../hooks/useSessionState';
 import { editedConditions, routeToPlan } from '../utils/routePlan';
 import { FORM_AGENTS } from '../utils/agents';
-import { defaultTripSchedule, describeRouteError, isAbortError, saveDraft, takeDraft, type RouteErrorInfo } from '../utils/aiRoutePlanner';
+import { buildRevision, hasEdits, keepMarks } from '../utils/planRevision';
+import { defaultTripSchedule, describeReviseError, describeRouteError, isAbortError, saveDraft, takeDraft, type RouteErrorInfo } from '../utils/aiRoutePlanner';
 import {
   Baby, Droplets, FerrisWheel, Footprints, Gem, Heart, House, Landmark, MapPin,
   Mountain, PenLine, Save, Sparkles, TriangleAlert, User, Users, Waves, Wine, type LucideIcon,
@@ -85,6 +86,10 @@ export default function TripPlanner() {
   // opening a place from it and pressing back brings it back, with the user's edits.
   const [result, setResult] = useSessionState<AiRoute | null>('tripPlanner.result', null);
   const [edited, setEdited] = useSessionState<AgentPlanStop[] | null>('tripPlanner.edited', null);
+  /** The day before the last update by the agent, for "undo". */
+  const [beforeUpdate, setBeforeUpdate] = useSessionState<{ result: AiRoute; edited: AgentPlanStop[] | null } | null>('tripPlanner.beforeUpdate', null);
+  const [revising, setRevising] = useState(false);
+  const [reviseError, setReviseError] = useState<string | null>(null);
   const [lastRequest, setLastRequest] = useSessionState<AiRouteRequest | null>('tripPlanner.request', null);
   const [answers, setAnswers] = useSessionState<WizardAnswers | null>('tripPlanner.answers', null);
   const [tweakRunning, setTweakRunning] = useState<PlanTweak | null>(null);
@@ -219,6 +224,8 @@ export default function TripPlanner() {
       if (controller.signal.aborted) return;
       setResult(route);
       setEdited(null);
+      setBeforeUpdate(null);
+      setReviseError(null);
       setLastRequest(base);
       if (!tweak) setAnswers(form);
       if (route.notice) toast.info(route.notice);
@@ -235,10 +242,60 @@ export default function TripPlanner() {
     }
   };
 
+  /** "Tweak the plan" plans the day again, so the user's edits would go: ask first. */
+  const tweakPlan = async (tweak: PlanTweak, near: { lat: number; lng: number } | null) => {
+    const plan = result && routeToPlan(result);
+    if (plan && (edited || hasEdits(plan, plan.stops))) {
+      const go = await askConfirm({
+        title: 'לבנות את היום מחדש?',
+        message: 'הכיוונון מתכנן את היום מההתחלה, והשינויים שעשית במסלול יימחקו. כדי לשמור אותם אפשר לבקש "עדכון המסלול".',
+        confirmText: 'לבנות מחדש',
+      });
+      if (!go) return;
+    }
+    await handleGenerate(tweak, near);
+  };
+
+  /** Sends only the update; the day on screen changes when a good answer is back, or not at all. */
+  const reviseDay = async (stops: AgentPlanStop[], instruction: string): Promise<boolean> => {
+    if (!result || !lastRequest) return false;
+    const body = buildRevision(lastRequest, routeToPlan(result), stops, instruction);
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setRevising(true);
+    setReviseError(null);
+    try {
+      const updated = await api.ai.reviseRoute(body, controller.signal);
+      if (controller.signal.aborted) return false;
+      setBeforeUpdate({ result, edited });
+      setResult(keepMarks(updated, body.day));
+      setEdited(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return true;
+    } catch (e) {
+      if (isAbortError(e) || controller.signal.aborted) return false;
+      console.error('Updating the route failed:', e);
+      setReviseError(describeReviseError(e));
+      return false;
+    } finally {
+      if (abortRef.current === controller) abortRef.current = null;
+      setRevising(false);
+    }
+  };
+
+  const undoUpdate = () => {
+    if (!beforeUpdate) return;
+    setResult(beforeUpdate.result);
+    setEdited(beforeUpdate.edited);
+    setBeforeUpdate(null);
+  };
+
   /** Back to the questions: the result is dropped, the answers stay. */
   const backToQuestions = () => {
     setResult(null);
     setEdited(null);
+    setBeforeUpdate(null);
+    setReviseError(null);
     setGenError(null);
     setStep(LAST_STEP);
   };
@@ -272,6 +329,7 @@ export default function TripPlanner() {
       });
       setResult(null);
       setEdited(null);
+      setBeforeUpdate(null);
       setLastRequest(null);
       setAnswers(null);
       writeWizard(null);
@@ -343,14 +401,20 @@ export default function TripPlanner() {
           return (
             <div style={{ display: 'grid', gap: 14, marginBottom: 14 }}>
               <AgentPlanView plan={plan} edited={edited} onEdited={setEdited} running={phase !== null} tweakRunning={tweakRunning}
-                onTweak={(tweak, near) => void handleGenerate(tweak, near)}>
+                onTweak={(tweak, near) => void tweakPlan(tweak, near)}
+                editor={lastRequest ? {
+                  dayEnd: lastRequest.endTime, minStops: lastRequest.stopsRange?.min ?? 1, revising, error: reviseError,
+                  onRevise: reviseDay, onCancelRevise: () => abortRef.current?.abort(),
+                  revision: result.revision, onUndo: beforeUpdate ? undoUpdate : undefined,
+                } : undefined}>
                 {(edits) => (
-                  <div style={{ display: 'flex', gap: 10 }}>
-                    <button type="button" onClick={() => void saveTrip(result, plan, edits)} disabled={savingTrip || phase !== null}
-                      style={{ flex: 2, padding: '16px', border: 'none', borderRadius: 16, background: '#0d9e6e', color: '#fff', fontSize: 16, fontWeight: 800, cursor: savingTrip ? 'wait' : 'pointer', fontFamily: 'Heebo, sans-serif' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                    {edits.blocked && <div role="status" style={{ flexBasis: '100%', fontSize: 13, color: '#64748b', textAlign: 'center' }}>{edits.blocked}</div>}
+                    <button type="button" onClick={() => void saveTrip(result, plan, edits)} disabled={savingTrip || phase !== null || revising || edits.blocked !== null}
+                      style={{ flex: 2, padding: '16px', border: 'none', borderRadius: 16, background: edits.blocked ? '#cbd5e1' : '#0d9e6e', color: '#fff', fontSize: 16, fontWeight: 800, cursor: savingTrip ? 'wait' : 'pointer', fontFamily: 'Heebo, sans-serif' }}>
                       <IconText icon={Save} size={18} gap={8}>{savingTrip ? 'שומר…' : 'שמור את המסלול'}</IconText>
                     </button>
-                    <button type="button" onClick={backToQuestions} disabled={savingTrip || phase !== null}
+                    <button type="button" onClick={backToQuestions} disabled={savingTrip || phase !== null || revising}
                       style={{ flex: 1, padding: '16px', border: '2px solid #cbd5e1', borderRadius: 16, background: '#fff', color: '#475569', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
                       חזרה לשאלות
                     </button>

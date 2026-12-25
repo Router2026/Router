@@ -5,86 +5,15 @@
 import { useEffect, useState } from 'react';
 import { CloudAlert, Pencil, Pin as PinIcon, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import type { DayCheck } from '../../api';
-import { MAX_PINS, MAX_PIN_MINUTES, MIN_PIN_MINUTES, validPinMinutes, type Pin } from '../../utils/tripWizard';
+import { MAX_PINS, type Pin } from '../../utils/tripWizard';
 import { fromMinutes, toMinutes } from '../../utils/routeSchedule';
-import TimeField from '../TimeField';
 import { C, chip } from '../route-builder/ui';
-import PinPlacePicker, { PointPreview, type PickedPlace } from './PinPlacePicker';
+import StopForm, { type StopDraft } from './StopForm';
 
-const LENGTHS = [30, 60, 90, 120];
 const newKey = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const byStart = (a: Pin, b: Pin) => toMinutes(a.start) - toMinutes(b.start);
 
-interface Draft { key: string; place: PickedPlace | null; start: string; minutes: string }
-
 const iconButton: React.CSSProperties = { width: 36, height: 36, border: `1px solid ${C.line}`, borderRadius: 10, background: '#fff', color: C.muted, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, flexShrink: 0 };
-const fieldLabel: React.CSSProperties = { fontSize: 13, fontWeight: 700, color: C.muted, marginBottom: 6 };
-
-function PinEditor({ draft, center, onChange, onSave, onCancel }: Readonly<{
-  draft: Draft; center: { lat: number; lng: number }; onChange: (d: Draft) => void; onSave: () => void; onCancel: () => void;
-}>) {
-  const { place } = draft;
-  const minutes = Number(draft.minutes);
-  const minutesOk = validPinMinutes(minutes);
-  const ready = !!place?.name.trim() && minutesOk;
-  return (
-    <div style={{ border: `1.5px solid ${C.accent}`, borderRadius: 14, padding: 14, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 14, background: '#fcfffd' }}>
-      <div>
-        <div style={fieldLabel}>איפה?</div>
-        {!place && <PinPlacePicker center={center} onPick={p => onChange({ ...draft, place: p })} />}
-        {place && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              {place.locationId ? (
-                <span style={{ flex: 1, fontSize: 15, fontWeight: 800, color: C.ink }}>{place.name}</span>
-              ) : (
-                <input value={place.name} maxLength={100} aria-label="שם העצירה" placeholder="איך קוראים למקום?"
-                  onChange={e => onChange({ ...draft, place: { ...place, name: e.target.value } })}
-                  style={{ flex: 1, minWidth: 0, border: `1.5px solid ${C.line}`, borderRadius: 12, padding: '10px 12px', fontSize: 16, fontFamily: 'inherit', color: C.ink }} />
-              )}
-              <button type="button" onClick={() => onChange({ ...draft, place: null })} style={chip(false)}>החלפת מקום</button>
-            </div>
-            {!place.locationId && (
-              <>
-                <PointPreview point={place} onMove={p => onChange({ ...draft, place: { ...place, ...p } })} />
-                <div style={{ fontSize: 12, color: C.muted }}>נגיעה במפה מזיזה את הנקודה.</div>
-              </>
-            )}
-          </div>
-        )}
-      </div>
-
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
-        <div>
-          <div style={fieldLabel}>שעת התחלה</div>
-          <TimeField label="שעת התחלה של העצירה" idPrefix="pin-start" value={draft.start} onChange={start => onChange({ ...draft, start })}
-            style={{ padding: '9px 12px', border: `1.5px solid ${C.line}`, borderRadius: 12, background: '#fff', color: C.ink }} />
-        </div>
-        <div style={{ flex: '1 1 200px' }}>
-          <label htmlFor="pin-minutes" style={{ ...fieldLabel, display: 'block' }}>כמה דקות?</label>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-            <input id="pin-minutes" type="number" inputMode="numeric" min={MIN_PIN_MINUTES} max={MAX_PIN_MINUTES} step={5} value={draft.minutes} aria-invalid={!minutesOk}
-              onChange={e => onChange({ ...draft, minutes: e.target.value })}
-              style={{ width: 76, border: `1.5px solid ${minutesOk ? C.line : '#fca5a5'}`, borderRadius: 12, padding: '9px 10px', fontSize: 16, fontFamily: 'inherit', textAlign: 'center', color: C.ink }} />
-            {LENGTHS.map(n => <button key={n} type="button" aria-pressed={minutes === n} onClick={() => onChange({ ...draft, minutes: String(n) })} style={chip(minutes === n)}>{n}</button>)}
-          </div>
-          {!minutesOk && <div role="alert" style={{ fontSize: 12, color: '#dc2626', marginTop: 4 }}>בין {MIN_PIN_MINUTES} ל-{MAX_PIN_MINUTES} דקות</div>}
-        </div>
-      </div>
-
-      <div style={{ display: 'flex', gap: 8 }}>
-        <button type="button" onClick={onSave} disabled={!ready}
-          style={{ flex: 1, padding: '11px', border: 'none', borderRadius: 12, background: ready ? C.accent : C.line, color: ready ? '#fff' : C.faint, fontSize: 14, fontWeight: 800, cursor: ready ? 'pointer' : 'not-allowed', fontFamily: 'inherit' }}>
-          שמירת העצירה
-        </button>
-        <button type="button" onClick={onCancel}
-          style={{ padding: '11px 16px', border: `1.5px solid ${C.line}`, borderRadius: 12, background: '#fff', color: C.muted, fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
-          ביטול
-        </button>
-      </div>
-    </div>
-  );
-}
 
 export default function PinnedStops({ pins, onChange, conflicts, risks, center, defaultStart, onEditing }: Readonly<{
   pins: Pin[];
@@ -98,7 +27,7 @@ export default function PinnedStops({ pins, onChange, conflicts, risks, center, 
   /** An open editor holds an unsaved stop: the page shouldn't plan the day without it. */
   onEditing: (open: boolean) => void;
 }>) {
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<(StopDraft & { key: string }) | null>(null);
   /** Risks the user chose to live with; a different risk asks again. */
   const [accepted, setAccepted] = useState<string[]>([]);
   const open = draft !== null;
@@ -110,11 +39,12 @@ export default function PinnedStops({ pins, onChange, conflicts, risks, center, 
   });
   const save = () => {
     if (!draft?.place) return;
-    const pin: Pin = { key: draft.key, ...draft.place, name: draft.place.name.trim(), start: draft.start, minutes: Number(draft.minutes) };
+    const { locationId, name, lat, lng } = draft.place;
+    const pin: Pin = { key: draft.key, locationId, name: name.trim(), lat, lng, start: draft.start, minutes: Number(draft.minutes) };
     onChange([...pins.filter(p => p.key !== pin.key), pin].sort(byStart));
     setDraft(null);
   };
-  const editor = draft && <PinEditor draft={draft} center={center} onChange={setDraft} onSave={save} onCancel={() => setDraft(null)} />;
+  const editor = draft && <StopForm draft={draft} center={center} onChange={d => setDraft({ ...d, key: draft.key })} onSave={save} onCancel={() => setDraft(null)} />;
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 10 }}>

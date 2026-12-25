@@ -521,6 +521,8 @@ export interface AiRoute {
   stops: AiRouteStop[];
   /** The trip agents' full day plan, for the result page (agents only; missing on the backup). */
   plan?: AgentPlan;
+  /** Set when this day is an update of the previous one. */
+  revision?: Revision;
 }
 
 export interface Review {
@@ -826,7 +828,11 @@ export interface AgentPlanStop {
   tip: string | null; reason?: string; conditions: string[];
   /** The user's pinned stop: fixed place, time and length. */
   pinnedKey?: string;
+  /** What the user did to this stop by hand; an update by the agent leaves such a stop alone. */
+  edits?: StopEdit[];
 }
+
+export type StopEdit = 'added' | 'replaced' | 'moved' | 'time' | 'duration';
 
 export interface AgentPlan {
   title: string; overview: string; why: string; conditionsNote: string | null; safetyFooter: string;
@@ -848,6 +854,34 @@ export interface AgentPlan {
   /** Fewer stops than asked, and why. */
   shortfall?: { min: number; max: number; actual: number; message: string };
   pinRisks?: { key: string; name: string; codes: string[]; message: string }[];
+  /** Kept on this side across updates: places the user took out, never to be suggested again. */
+  removedByUser?: RemovedPlace[];
+}
+
+export interface RemovedPlace { locationId: number | null; name: string }
+
+/** POST /api/ai/revise-route: only the update, i.e. the day as it is now and what the user changed. */
+export interface ReviseRequest {
+  request: AiRouteRequest;
+  day: {
+    title: string; overview: string;
+    stops: {
+      key: string; locationId: number | null; name: string; lat: number; lng: number; start: string; minutes: number;
+      pinned: boolean; edits: StopEdit[]; tip: string | null;
+    }[];
+    removed: RemovedPlace[];
+    /** What to improve, in the user's words; '' = just make the edits work. */
+    instruction: string;
+    startTime: string;
+  };
+}
+
+/** What an update changed (worked out by code on the server) and why. */
+export interface Revision {
+  changes: { type: 'added' | 'removed' | 'time' | 'duration' | 'order'; name: string; detail: string; why: string }[];
+  note: string;
+  /** false: the agent wasn't available, only the times were worked out again. */
+  usedModel: boolean;
 }
 
 export interface AgentAlternative {
@@ -1131,6 +1165,8 @@ export const api = {
     /** Plans a route from DB locations only. Pass an AbortSignal to support cancel. */
     generateRoute: async (body: AiRouteRequest, signal?: AbortSignal): Promise<AiRoute> =>
       (await apiFetch<{ data: AiRoute }>('/ai/generate-route', { method: 'POST', body: JSON.stringify(body), signal })).data,
+    reviseRoute: async (body: ReviseRequest, signal?: AbortSignal): Promise<AiRoute> =>
+      (await apiFetch<{ data: AiRoute }>('/ai/revise-route', { method: 'POST', body: JSON.stringify(body), signal })).data,
     dayCheck: async (body: AiRouteRequest, signal?: AbortSignal): Promise<DayCheck> =>
       (await apiFetch<{ data: DayCheck }>('/ai/day-check', { method: 'POST', body: JSON.stringify(body), signal })).data,
   },
