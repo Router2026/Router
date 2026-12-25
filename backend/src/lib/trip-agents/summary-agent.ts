@@ -46,6 +46,9 @@ const CONDITION_TEXT: Record<ConditionCode, string> = {
   extreme_heat_exposed: "extreme heat without shade",
   heat: "hot day",
   strong_wind: "strong wind",
+  rain_water_site: "rain at a water site (flood and slipping risk)",
+  wind_exposed: "strong wind at an exposed place",
+  storm: "thunderstorm",
   no_forecast: "no forecast available yet",
 };
 
@@ -68,6 +71,7 @@ export function buildSummaryPrompt(query: string, intent: TripIntent, plan: DayP
     leave: s.departureTime,
     ...(s.waitMinutes ? { waits_for_sunset: true } : {}),
     drive_minutes_from_previous: s.driveMinutesFromPrev,
+    ...(s.pinnedKey ? { fixed_by_user: true } : {}),
     conditions: s.conditions.map((c) => CONDITION_TEXT[c.code]),
   }));
   return [
@@ -104,6 +108,9 @@ export function buildSummaryPrompt(query: string, intent: TripIntent, plan: DayP
       ? `User asked: "${sanitizeForPrompt(query, 500)}"`
       : "The user picked these places themselves (Trip Bucket); why_this_route explains the order and timing, not the choice of places.",
     `Date ${intent.date}, ${plan.startTime}–${plan.endTime}, sunset ${plan.sunset}, ${plan.totalDriveMinutes} min driving.`,
+    ...(plan.stops.some((s) => s.pinnedKey)
+      ? ["Stops with fixed_by_user were set by the user (place, time and length) and the rest was planned around them. Never suggest moving, shortening or skipping them."] : []),
+    ...(plan.departure ? [`The day starts from ${sanitizeForPrompt(plan.departure.label, 60)}${plan.arrivalHome ? ` and ends at ${sanitizeForPrompt(plan.arrivalHome.label, 60)}` : ""}.`] : []),
     `Stops: ${JSON.stringify(stops)}`,
   ].join("\n");
 }

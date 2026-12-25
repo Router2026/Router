@@ -76,6 +76,8 @@ export interface PipelineDeps extends Pick<SearchAgentDeps, "postgis" | "semanti
   onStep?: StepListener;
   /** Adjusts agent 1's reading before the search (e.g. a "tweak the plan" button). */
   refineIntent?: (intent: TripIntent) => TripIntent;
+  /** More places to try when the day has fewer stops than the user asked for. */
+  morePlaces?: () => Promise<PoiCandidate[]>;
 }
 
 /** Free-text request: agent 1 parses it, then agents 2–6. */
@@ -90,6 +92,29 @@ export async function runTripPipeline(query: string, deps: PipelineDeps = {}): P
  */
 export async function runTripPipelineFromIntent(intent: TripIntent, query: string, deps: PipelineDeps = {}): Promise<PipelineResult> {
   return runPipeline(query, intent, deps);
+}
+
+/** Too few stops from the agents' shortlist: plan once more with every suitable place in the region. */
+async function reachCount(plan: DayPlan, intent: TripIntent, conditions: ConditionsReport, today: string, deps: PipelineDeps): Promise<DayPlan> {
+  if (!plan.shortfall || !deps.morePlaces) return plan;
+  try {
+    const known = new Set([...conditions.approved, ...conditions.approvedSpares, ...conditions.rejected].map((a) => a.place.id));
+    const more = (await deps.morePlaces()).filter((p) => !known.has(p.id));
+    const checked = await runConditionsAgent(intent, more, [], { today, fetchWeather: deps.fetchWeather });
+    const inPlan = new Set(plan.stops.map((s) => s.place.id));
+    const agents = [...conditions.approved, ...conditions.approvedSpares];
+    const again = await runPlannerAgent({
+      intent,
+      places: agents.filter((a) => inPlan.has(a.place.id)),
+      spares: [...checked.approved, ...agents.filter((a) => !inPlan.has(a.place.id))],
+      sunset: conditions.sunset,
+      pinned: conditions.pinned,
+    }, deps.planner);
+    return again.stops.length > plan.stops.length ? again : plan;
+  } catch (err) {
+    console.error("[trip-agents] looking for more places failed; keeping the shorter day", err);
+    return plan;
+  }
 }
 
 async function runPipeline(query: string, givenIntent: TripIntent | null, deps: PipelineDeps): Promise<PipelineResult> {
@@ -120,7 +145,7 @@ async function runPipeline(query: string, givenIntent: TripIntent | null, deps: 
   const conditions = await step("conditions", () =>
     runConditionsAgent(intent, search.candidates, search.pool, { today, fetchWeather: deps.fetchWeather }), conditionsDetail);
   const firstPlan = await step("planner", () =>
-    runPlannerAgent({ intent, places: conditions.approved, spares: conditions.approvedSpares, sunset: conditions.sunset }, deps.planner), plannerDetail);
+    runPlannerAgent({ intent, places: conditions.approved, spares: conditions.approvedSpares, sunset: conditions.sunset, pinned: conditions.pinned }, deps.planner), plannerDetail);
 
   const review = await step("review", async (): Promise<ReviewResult> => {
     try {
@@ -133,7 +158,7 @@ async function runPipeline(query: string, givenIntent: TripIntent | null, deps: 
       return { plan: firstPlan, verdict: "skipped", notes: "review unavailable", issuesBefore: [], issuesAfter: [], added: [], removed: [] };
     }
   }, reviewDetail);
-  const plan = review.plan;
+  const plan = await reachCount(review.plan, intent, conditions, today, deps);
 
   const summary = await step("summary", async () => {
     try {

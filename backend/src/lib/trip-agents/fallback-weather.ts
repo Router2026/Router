@@ -74,7 +74,7 @@ export function fallbackRouteConditions(check: WeatherCheck, stops: Pick<ApiRout
   const warnings = [
     ...check.rejected.map((r) => `${r.name} הוצא מהמסלול: ${r.codes.length ? r.codes.map(conditionHe).join(", ") : "תנאי מזג האוויר"}`),
     ...stops.flatMap((s) => {
-      const notes = check.notes.get(s.location_id) ?? [];
+      const notes = check.notes.get(s.location_id ?? 0) ?? [];
       return notes.length ? [`${s.poi_name}: ${notes.map((n) => conditionHe(n.code)).join(", ")}`] : [];
     }),
   ];

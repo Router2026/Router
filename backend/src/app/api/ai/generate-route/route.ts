@@ -21,6 +21,8 @@ import { consumeDailyAiBudget } from "@/lib/ai-route/daily-budget";
 import { AgentsTimeoutError, planWithAgents, routePlanner } from "@/lib/trip-agents/wizard-planner";
 import { WeatherBlockedError } from "@/lib/trip-agents/fallback-weather";
 import { resolveTripDay } from "@/lib/trip-agents/wizard";
+import { findPinConflicts, PinConflictError, type PinConflict } from "@/lib/trip-agents/day-constraints";
+import { resolveConstraints } from "@/lib/trip-agents/day-request";
 
 // The agents take ~25-38 s (capped at 80 s); the backup ~1-3 s. Fluid compute is on (up to 300 s on Hobby).
 export const maxDuration = 90;
@@ -29,6 +31,11 @@ const WEATHER_BLOCKED_MESSAGE = "בתאריך הזה מזג האוויר לא מ
 
 function fail(status: number, code: string, message: string, headers?: HeadersInit) {
   return NextResponse.json(errorResponse(message, code), { status, headers });
+}
+
+/** Pinned stops that can't work: the user fixes them, nothing is moved for them. */
+function pinConflict(conflicts: PinConflict[]) {
+  return { code: "PIN_CONFLICT", message: conflicts.map((c) => c.message).join(" "), conflicts };
 }
 
 export async function POST(req: NextRequest) {
@@ -52,6 +59,12 @@ export async function POST(req: NextRequest) {
     );
     const region = regionRows[0];
     if (!region) return fail(400, "UNKNOWN_REGION", "האזור שנבחר לא נמצא");
+
+    if (input.rules) {
+      input.constraints = await resolveConstraints(input.rules);
+      const conflicts = findPinConflicts(input.constraints, { dayStart: day.dayStart, dayEnd: day.dayEnd, origin: input.start });
+      if (conflicts.length) return NextResponse.json({ data: null, error: pinConflict(conflicts) }, { status: 422 });
+    }
 
     // Counted only after the request is valid, so typos do not burn quota. Admins tune the
     // planner and aren't capped.
@@ -86,6 +99,10 @@ export async function POST(req: NextRequest) {
             send({ type: "error", code: "NO_LOCATIONS", message: "לא נמצאו מקומות באזור שנבחר" });
             return;
           }
+          if (err instanceof PinConflictError) {
+            send({ type: "error", ...pinConflict(err.conflicts) });
+            return;
+          }
           if (err instanceof WeatherBlockedError) {
             send({ type: "error", code: "WEATHER_BLOCKED", message: WEATHER_BLOCKED_MESSAGE });
             return;
@@ -103,6 +120,9 @@ export async function POST(req: NextRequest) {
     if (charged) await refundRouteQuota(user.id);
     if (err instanceof NoCandidatesError) {
       return fail(404, "NO_LOCATIONS", "לא נמצאו מקומות באזור שנבחר");
+    }
+    if (err instanceof PinConflictError) {
+      return NextResponse.json({ data: null, error: pinConflict(err.conflicts) }, { status: 422 });
     }
     if (err instanceof WeatherBlockedError) {
       return fail(422, "WEATHER_BLOCKED", WEATHER_BLOCKED_MESSAGE);
@@ -138,11 +158,19 @@ async function planForUser(
       }
       console.warn("[ai-route] agents found fewer than 2 stops; using the backup planner");
     } catch (err) {
+      if (err instanceof PinConflictError) throw err; // the backup can't solve it either
       console.error(`[ai-route] agents ${err instanceof AgentsTimeoutError ? "timed out" : "failed"}; using the backup planner`, err);
     }
     send?.({ type: "step", step: "fallback", phase: "start", detail: "הסוכנים לא סיימו בזמן — עובר לתכנון מהיר" });
   }
 
+  if (input.constraints) {
+    const { planConstrainedBackup } = await import("@/lib/trip-agents/constrained-backup");
+    const route = await planConstrainedBackup(input, region);
+    send?.({ type: "step", step: "fallback", phase: "done", detail: `${route.stops.length} עצירות` });
+    console.info("[ai-route] planned", JSON.stringify({ userId, regionId: region.id, planner: "constrained-basic", stops: route.stops.length }));
+    return route;
+  }
   return planBasicRoute(input, region, userId, send);
 }
 

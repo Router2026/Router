@@ -20,8 +20,11 @@ export function applyTweak(intent: TripIntent, tweak: Tweak | undefined, near?: 
       return { ...intent, difficulty: "easy" };
     case "more_water":
       return { ...intent, needs_water: true, styles: intent.styles.includes("water") ? intent.styles : [...intent.styles, "water"] };
-    case "shorter":
-      return { ...intent, max_stops: Math.max(MIN_STOPS, intent.max_stops - 1) };
+    case "shorter": {
+      const c = intent.constraints;
+      const max = Math.max(MIN_STOPS, c?.pinned.length ?? 0, intent.max_stops - 1);
+      return { ...intent, max_stops: max, ...(c ? { constraints: { ...c, maxStops: max, minStops: Math.min(c.minStops, max) } } : {}) };
+    }
     case "less_driving": {
       // Keep the day in one small area: around the last plan's middle, unless the text named a place.
       const anchor = intent.anchor ?? validAnchor(near ? { name: PREVIOUS_AREA, ...near } : null);

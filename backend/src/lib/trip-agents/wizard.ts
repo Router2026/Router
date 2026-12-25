@@ -6,8 +6,9 @@
 import { resolveCategories, type TripStyle } from "@/lib/ai-route/categories";
 import { GROUP_LABELS, STYLE_LABELS, type ApiRoute, type ParsedRouteRequest, type RouteConditions } from "@/lib/ai-route/http";
 import { MAX_STOPS as FORM_MAX_STOPS, MIN_STOPS as FORM_MIN_STOPS } from "@/lib/ai-route/plan-input";
+import { constraintProblems, ConstraintViolationError } from "./day-constraints";
 import { formatTime, parseTime } from "@/lib/ai-route/sequence";
-import type { TripIntent } from "./intent-agent";
+import { validAnchor, type TripIntent } from "./intent-agent";
 import { conditionHe, DROP_REASON_HE, REJECT_CODES } from "./labels";
 import { israelToday } from "./llm";
 import type { PipelineResult } from "./pipeline";
@@ -95,6 +96,7 @@ export function tripDate(requested: string | null, now: Date = new Date()): stri
 
 export function wizardIntent(req: ParsedRouteRequest, regionSlug: string, now: Date = new Date()): TripIntent {
   const styles = req.styles;
+  const pin = req.constraints?.pinned[0];
   const phrase = styles.length ? styles.map((s) => STYLE_PHRASE[s]).join(", ") : "טבע ונוף";
   return {
     regions: [regionSlug],
@@ -107,8 +109,12 @@ export function wizardIntent(req: ParsedRouteRequest, regionSlug: string, now: D
     date: tripDate(req.date, now),
     start_time: req.dayStart,
     end_time: req.dayEnd,
-    max_stops: stopsForWindow(req.dayStart, req.dayEnd, req.maxStops),
-    anchor: null, // the region decides the area; the start point only adds the drive there
+    // A number the user set as a rule isn't second-guessed by the length of the day.
+    max_stops: req.constraints?.maxStops ?? stopsForWindow(req.dayStart, req.dayEnd, req.maxStops),
+    // The region decides the area; the start point only adds the drive there. A pinned stop does pull
+    // the search towards it: the day is built around it.
+    anchor: pin ? validAnchor({ name: pin.place.name, lat: pin.place.lat, lng: pin.place.lng }) : null,
+    ...(req.constraints ? { constraints: req.constraints } : {}),
     origin: req.start,
     search_query_he: req.groupType === "family" ? `${phrase} מתאים למשפחות` : phrase,
     language: "he",
@@ -123,6 +129,8 @@ export function wizardRequestText(req: ParsedRouteRequest, regionName: string): 
     `טיול יום באזור ${regionName} ל${GROUP_LABELS[req.groupType]}`,
     styles ? `בסגנון: ${styles} (${categories})` : "",
     `בין ${req.dayStart} ל-${req.dayEnd}`,
+    req.constraints ? `${req.constraints.minStops === req.constraints.maxStops ? "" : `${req.constraints.minStops}-`}${req.constraints.maxStops} עצירות` : "",
+    ...(req.constraints?.pinned ?? []).map((p) => `עצירה קבועה: ${p.place.name} ב-${p.start} ל-${p.minutes} דקות`),
   ].filter(Boolean).join(", ");
 }
 
@@ -152,6 +160,16 @@ export function routeConditions(r: Pick<PipelineResult, "plan" | "summary" | "co
   };
 }
 
+/** Throws when the finished day breaks a pinned stop or the number of stops without saying so. */
+export function assertConstraints(plan: PipelineResult["plan"], req: Pick<ParsedRouteRequest, "constraints">, relaxedMin = false): void {
+  if (!req.constraints) return;
+  const problems = constraintProblems(
+    plan.stops.map((s) => ({ id: s.place.id, arrival: s.arrivalTime, departure: s.departureTime, minutes: s.visitMinutes, drive: s.driveMinutesFromPrev })),
+    req.constraints, relaxedMin || !!plan.shortfall,
+  );
+  if (problems.length) throw new ConstraintViolationError(problems);
+}
+
 /** Agents result → the route planner's existing response shape. */
 export function agentsToApiRoute(r: PipelineResult, req: ParsedRouteRequest, region: { id: number; name: string }): ApiRoute {
   const totalMinutes = Math.max(0, parseTime(r.plan.endTime) - parseTime(req.dayStart));
@@ -173,7 +191,7 @@ export function agentsToApiRoute(r: PipelineResult, req: ParsedRouteRequest, reg
     total_distance_km: r.plan.totalDistanceKm,
     total_drive_minutes: r.plan.totalDriveMinutes,
     stops: r.plan.stops.map((s, i) => ({
-      location_id: s.place.id,
+      location_id: s.place.id > 0 ? s.place.id : null,
       poi_name: s.place.name,
       category: s.place.category,
       latitude: s.place.lat,
@@ -187,6 +205,7 @@ export function agentsToApiRoute(r: PipelineResult, req: ParsedRouteRequest, reg
       distance_from_prev_km: s.distanceFromPrevKm,
       smart_insight: r.summary.tips[s.place.id] ?? "",
       reason: reasons[i],
+      ...(s.pinnedKey ? { pinned_key: s.pinnedKey } : {}),
     })),
     plan: toClientPlan(r),
   };

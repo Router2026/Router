@@ -3,6 +3,7 @@
 
 import type { ApiRoute, ParsedRouteRequest } from "@/lib/ai-route/http";
 import type { StepListener } from "./progress";
+import type { PoiCandidate } from "./types";
 
 /**
  * "basic" skips the agents and uses the non-AI backup planner (an off switch for when Anthropic is
@@ -24,6 +25,18 @@ export class AgentsTimeoutError extends Error {
   constructor() { super(`trip agents took longer than ${AGENTS_BUDGET_MS} ms`); this.name = "AgentsTimeoutError"; }
 }
 
+/** Every place that suits the request in the region, nearest to the pinned stop / start point first. */
+export async function regionPlaces(input: ParsedRouteRequest, region: { id: number; name: string }): Promise<PoiCandidate[]> {
+  const [{ fetchCandidatesWithFallback }, { resolveCategories }, { fromAiRouteCandidate }] = await Promise.all([
+    import("@/lib/ai-route/candidates"), import("@/lib/ai-route/categories"), import("@/lib/trip-agents/search-agent"),
+  ]);
+  const pin = input.constraints?.pinned[0]?.place;
+  const { candidates } = await fetchCandidatesWithFallback({
+    regionId: region.id, categories: resolveCategories(input.styles), start: pin ? { lat: pin.lat, lng: pin.lng } : input.start,
+  });
+  return candidates.map((c) => fromAiRouteCandidate(c, region.name, false));
+}
+
 /** The trip agents for the form. Returns null when they found nothing usable (→ backup planner). */
 export async function planWithAgents(
   input: ParsedRouteRequest,
@@ -31,7 +44,7 @@ export async function planWithAgents(
   budgetMs: number = AGENTS_BUDGET_MS,
   onStep?: StepListener,
 ): Promise<ApiRoute | null> {
-  const [{ runTripPipelineFromIntent }, { wizardIntent, wizardRequestText, agentsToApiRoute }, { applyTweak }] = await Promise.all([
+  const [{ runTripPipelineFromIntent }, { wizardIntent, wizardRequestText, agentsToApiRoute, assertConstraints }, { applyTweak }] = await Promise.all([
     import("@/lib/trip-agents/pipeline"),
     import("@/lib/trip-agents/wizard"),
     import("@/lib/trip-agents/tweaks"),
@@ -48,11 +61,12 @@ export async function planWithAgents(
       runTripPipelineFromIntent(
         applyTweak(wizardIntent(input, region.slug), input.tweak, input.near),
         wizardRequestText(input, region.name),
-        { onStep: listener },
+        { onStep: listener, morePlaces: input.constraints ? () => regionPlaces(input, region) : undefined },
       ),
       timeout,
     ]);
     if (result.plan.stops.length < 2) return null;
+    assertConstraints(result.plan, input, input.tweak === "shorter");
     return agentsToApiRoute(result, input, region);
   } finally {
     clearTimeout(timer);

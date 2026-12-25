@@ -45,6 +45,7 @@ function legReason(s: PlannedStop, index: number, hasOrigin: boolean): string | 
 /** One reason per stop, aligned with `plan.stops`. */
 export function stopReasons(plan: Pick<DayPlan, "stops" | "sunset" | "orderStrategy">, hasOrigin = false): string[] {
   return plan.stops.map((s, i) => {
+    if (s.pinnedKey) return "עצירה שנעצת, בדיוק בשעה ובמשך שקבעת. שאר היום נבנה סביבה";
     // When the drive-saving order overrode time of day, a slot reason ("in the morning, before the
     // heat") may not match the actual time, so say why the order is what it is instead.
     const head = plan.orderStrategy === "shortest_drive" && s.slot !== "sunset"
@@ -58,7 +59,8 @@ export function stopReasons(plan: Pick<DayPlan, "stops" | "sunset" | "orderStrat
 export function planReason(plan: Pick<DayPlan, "stops" | "orderStrategy" | "totalDriveMinutes" | "sunset">): string {
   const parts: string[] = [];
   if (plan.orderStrategy === "shortest_drive") parts.push("סידרתי את העצירות בסדר שחוסך הכי הרבה נסיעה");
+  else if (plan.orderStrategy === "constrained") parts.push("סידרתי את העצירות לפי נקודת היציאה, השעות שקבעת ומזג האוויר");
   else parts.push("סידרתי את העצירות לפי שעות היום: הליכות בבוקר, מים וצל בצהריים ותצפיות לקראת השקיעה");
-  parts.push(`סה"כ כ-${plan.totalDriveMinutes} דק' נסיעה, וסיום לפני החשכה (שקיעה ב-${plan.sunset})`);
+  parts.push(`סה"כ כ-${plan.totalDriveMinutes} דק' נסיעה${plan.orderStrategy === "constrained" ? "" : ", וסיום לפני החשכה"} (שקיעה ב-${plan.sunset})`);
   return parts.join(". ") + ".";
 }
