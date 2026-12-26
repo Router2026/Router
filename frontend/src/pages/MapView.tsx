@@ -18,7 +18,9 @@ import 'leaflet/dist/leaflet.css';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { type POI, type Region } from '../api';
 import { escapeHtml } from '../utils/helper';
-import { useRegions, useLocationsByRegion, REGION_MAP_LIMIT } from '../hooks/useLocations';
+import { useRegions, useLocationsByRegion, usePlacesAround, AROUND_ME_KM, AROUND_ME_LIMIT, REGION_MAP_LIMIT } from '../hooks/useLocations';
+import { distanceText, findMe, lastPosition, metresFrom, type MyPosition } from '../utils/nearMe';
+import { NearMeButton, NearMeLayer } from '../components/map/NearMe';
 import { BaseTileLayer } from '../utils/mapTiles';
 import { useTripBucket } from '../context/TripBucketContext';
 import TripBucketFab from '../components/TripBucketFab';
@@ -29,6 +31,7 @@ import RouteLayer from '../components/RouteLayer';
 import { useAuth } from '../context/AuthContext';
 import { useGuestLock } from '../components/LockedFeature';
 import { Lock } from 'lucide-react';
+import { toast } from 'sonner';
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
@@ -47,6 +50,8 @@ const CAT_EMOJI: Record<string, string> = {
   נחל: '🏞️', 'אתר היסטורי': '🏛️', גיאולוגיה: '🪨', חוף: '🏖️',
 };
 const DIFFICULTIES = ['קל - משפחות', 'בינוני', 'מאתגר', 'אקסטרים'];
+
+const NO_PLACES: POI[] = [];
 
 // ── POI filter helper ─────────────────────────────────────────────────────────
 
@@ -361,6 +366,12 @@ export default function MapView() {
   const [hasShade, setHasShade] = useState(false);
   const [accessible, setAccessible] = useState(false);
 
+  /** Showing what's around the user instead of a region. The address only says "near", never where. */
+  const [me, setMe] = useState<MyPosition | null>(() => (searchParams.get('near') ? lastPosition() : null));
+  const [locating, setLocating] = useState(false);
+  // Decided once: the address changes as the map moves, and must not send it back to the whole country.
+  const [opensOnIsrael] = useState(!(urlLat && urlLng && urlZoom > 7));
+
   const mapCenterRef = useRef<[number, number]>(
     urlLat && urlLng ? [urlLat, urlLng] : [31.5, 35],
   );
@@ -375,26 +386,28 @@ export default function MapView() {
   }, [setSearchParams]);
 
   const { data: regions = [], isError } = useRegions();
-  const { data: allPois = [], isLoading } = useLocationsByRegion(selectedRegion?.name ?? null);
+  const regionPlaces = useLocationsByRegion(selectedRegion?.name ?? null);
+  const around = usePlacesAround(me);
+  const { data: allPois = NO_PLACES, isLoading } = me ? around : regionPlaces;
 
   useEffect(() => {
     if (urlRegion && regions.length) {
       const found = regions.find(r => r.name === urlRegion);
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       if (found) setSelectedRegion(found);
     }
   }, [urlRegion, regions]);
 
   useEffect(() => {
+    if (me) return;
     const [lat, lng] = mapCenterRef.current;
     writeUrl(lat, lng, mapZoom, selectedRegion?.name ?? '');
-  }, [selectedRegion]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selectedRegion, me]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleMapState = useCallback((lat: number, lng: number, zoom: number) => {
     mapCenterRef.current = [lat, lng];
     setMapZoom(zoom);
-    writeUrl(lat, lng, zoom, selectedRegion?.name ?? '');
-  }, [writeUrl, selectedRegion?.name]);
+    if (!me) writeUrl(lat, lng, zoom, selectedRegion?.name ?? '');
+  }, [writeUrl, selectedRegion?.name, me]);
 
   const pois = useMemo(
     () => allPois.filter(p => poiMatchesFilter(p, { selCats, selDiffs, hasWater, hasShade, accessible })),
@@ -407,11 +420,12 @@ export default function MapView() {
   );
 
   // The region list stops at REGION_MAP_LIMIT, so a full page means there are more places than shown.
-  const capped = allPois.length >= REGION_MAP_LIMIT;
+  const capped = !me && allPois.length >= REGION_MAP_LIMIT;
   const activeFilterCount = calcActiveFilterCount(selCats, selDiffs, hasWater, hasShade, accessible);
 
   // פונקציה מסודרת לאיפוס התצוגה במפה
   const resetView = useCallback(() => {
+    setMe(null);
     setSelectedRegion(null);
     setMapZoom(7);
     setPanTarget({ id: Date.now() });
@@ -423,25 +437,51 @@ export default function MapView() {
     if (selectedRegion?.id === region.id) {
       resetView();
     } else {
+      setMe(null);
       setSelectedRegion(region);
       setPanTarget({ center: [region.center_lat, region.center_lng] as [number, number], zoom: region.zoom, id: Date.now() });
     }
   }, [selectedRegion, resetView]);
+
+  const showAroundMe = async () => {
+    setLocating(true);
+    try {
+      const found = await findMe();
+      if (urlWriteTimerRef.current) clearTimeout(urlWriteTimerRef.current);
+      setSearchParams({ near: '1' }, { replace: true });
+      setSelectedPOI(null);
+      setFilterOpen(false);
+      setSelectedRegion(null);
+      setMe(found);
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  let countText = `${pois.length} אתרים`;
+  if (me) {
+    if (around.isError) countText = 'לא הצלחנו לטעון את האתרים. אפשר ללחוץ שוב על "סביבי".';
+    else if (allPois.length === 0) countText = `לא מצאנו אתרים עד ${AROUND_ME_KM} ק״מ ממך`;
+    else if (allPois.length >= AROUND_ME_LIMIT && !activeFilterCount) countText = `${AROUND_ME_LIMIT} האתרים הקרובים אליך`;
+    else countText = `${pois.length} אתרים עד ${AROUND_ME_KM} ק״מ ממך`;
+  } else if (capped) {
+    countText = activeFilterCount ? `${pois.length} מתוך ${REGION_MAP_LIMIT} המדורגים ביותר` : `${REGION_MAP_LIMIT} האתרים המדורגים ביותר`;
+  }
 
   return (
     <div style={{ position: 'relative', width: '100%', height: 'calc(100dvh - var(--nav-h) - var(--safe-top))', overflow: 'hidden', direction: 'rtl', '--fab-bottom': 'calc(146px + var(--safe-bottom))' } as React.CSSProperties}>
       {/* Top bar */}
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1100, background: '#fff', padding: 'calc(var(--safe-top) + 12px) 20px 10px', boxShadow: '0 2px 16px rgba(0,0,0,0.08)', direction: 'rtl', display: 'flex', alignItems: 'center', gap: 12 }}>
         {isError && <div style={{ width: '100%', textAlign: 'center', color: '#dc2626', fontSize: 13, fontWeight: 700 }}>שגיאה בטעינת אזורים</div>}
-        {!isError && selectedRegion ? (
+        {!isError && (selectedRegion || me) ? (
           <>
-            <div style={{ width: 12, height: 12, borderRadius: '50%', background: selectedRegion.color, flexShrink: 0 }} />
+            <div style={{ width: 12, height: 12, borderRadius: '50%', background: selectedRegion?.color ?? '#2563eb', flexShrink: 0 }} />
             <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 17, fontWeight: 800, color: '#1a2e2a' }}>{selectedRegion.name}</div>
+              <div style={{ fontSize: 17, fontWeight: 800, color: '#1a2e2a' }}>{selectedRegion?.name ?? 'סביבך'}</div>
               <div style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}>
-                {isLoading ? 'טוען...' : !capped ? `${pois.length} אתרים`
-                  : activeFilterCount ? `${pois.length} מתוך ${REGION_MAP_LIMIT} המדורגים ביותר`
-                  : `${REGION_MAP_LIMIT} האתרים המדורגים ביותר`}
+                {isLoading ? 'טוען...' : countText}
                 {activeFilterCount > 0 ? ` (${activeFilterCount} פילטרים)` : ''}
               </div>
               {capped && !isLoading && (
@@ -476,11 +516,11 @@ export default function MapView() {
         style={{ width: '100%', height: '100%', zIndex: 1 }} zoomControl={false}>
         {/* The shared basemap: the OSM tile server blocks apps, so this map used to load broken tiles. */}
         <BaseTileLayer />
-        <FitIsrael fitOnMount={!(urlLat && urlLng && urlZoom > 7)} />
+        <FitIsrael fitOnMount={opensOnIsrael} />
         <PanController target={panTarget} />
         <MapStateTracker onChange={handleMapState} />
 
-        {!selectedRegion && regions.map(region => {
+        {!selectedRegion && !me && regions.map(region => {
           if (!region.polygon_coords) return null;
           return (
             <Polygon key={region.id}
@@ -506,6 +546,7 @@ export default function MapView() {
           onMapClick={() => setSelectedPOI(null)}
           zoom={mapZoom}
         />
+        {me && <NearMeLayer me={me} places={pois} ready={!around.isLoading} />}
         {/* Admin-only during development, together with the assistant chat. */}
         {isAdmin && <RouteLayer onSelect={setSelectedPOI} />}
       </MapContainer>
@@ -545,7 +586,7 @@ export default function MapView() {
                 <RatingBadges place={selectedPOI} size={13} />
                 <div style={{ fontSize: 17, fontWeight: 800, color: '#1a2e2a' }}>{selectedPOI.name}</div>
               </div>
-              <div style={{ fontSize: 12, color: '#64748b', textAlign: 'right', marginBottom: 14 }}>{selectedPOI.category}</div>
+              <div style={{ fontSize: 12, color: '#64748b', textAlign: 'right', marginBottom: 14 }}>{selectedPOI.category}{me && ` · ${distanceText(metresFrom(me, selectedPOI))} ממך`}</div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
                 <button onClick={() => navigate(`/POIDetail?id=${selectedPOI.id}`)} style={{ width: '100%', padding: '10px', border: 'none', borderRadius: 12, background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>פרטים נוספים</button>
                 <a href={`https://www.google.com/maps/dir/?api=1&destination=${selectedPOI.latitude},${selectedPOI.longitude}`} target="_blank" rel="noopener noreferrer"
@@ -566,7 +607,7 @@ export default function MapView() {
       {/* Bottom region bar */}
       <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 1100, background: 'rgba(255,255,255,0.97)', backdropFilter: 'blur(12px)', padding: '10px 16px 12px', boxShadow: '0 -4px 20px rgba(0,0,0,0.06)' }}>
         <div style={{ display: 'flex', gap: 8, overflowX: 'auto', scrollbarWidth: 'none', msOverflowStyle: 'none', alignItems: 'center' }}>
-          {selectedRegion && (
+          {(selectedRegion || me) && (
             <button onClick={resetView} style={{ flexShrink: 0, padding: '7px 14px', borderRadius: 16, border: '2px solid #e2e8f0', background: '#f8fafc', color: '#64748b', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', whiteSpace: 'nowrap' }}>כל האזורים</button>
           )}
           {regions.map(region => {
@@ -583,6 +624,7 @@ export default function MapView() {
       </div>
 
       {bucketLock.PromptComponent}
+      <NearMeButton active={!!me} busy={locating} raised={isAdmin} onClick={() => { void showAroundMe(); }} />
       <TripBucketFab />
       <TripBucketSheet />
       <AssistantLauncher />
