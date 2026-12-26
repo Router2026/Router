@@ -44,6 +44,23 @@ export function useLocationsByRegion(regionName: string | null) {
     });
 }
 
+// ── Places around a point (MapView, "around me") ──────────────────────────────
+
+export const AROUND_ME_KM = 25;
+export const AROUND_ME_LIMIT = 100;
+
+/** Rounded to about 1 km: enough to know what's around, and the exact position stays on the device. */
+export function usePlacesAround(point: { lat: number; lng: number } | null) {
+    const lat = point && Math.round(point.lat * 100) / 100;
+    const lng = point && Math.round(point.lng * 100) / 100;
+    return useQuery<NearbyPOI[]>({
+        queryKey: ['locations', 'around', lat, lng],
+        queryFn: () => api.locations.getNearbyUser(lat!, lng!, AROUND_ME_LIMIT, AROUND_ME_KM * 1000),
+        enabled: !!point,
+        staleTime: 5 * 60 * 1000,
+    });
+}
+
 // ── Single POI detail (POIDetail page) ───────────────────────────────────────
 
 export function useLocation(id: string | number | null) {

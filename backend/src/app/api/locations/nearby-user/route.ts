@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const limit  = Math.min(Number.parseInt(sp.get("limit")  || "8",     10), 20);
+    const limit  = Math.min(Number.parseInt(sp.get("limit")  || "8",     10), 100);
     const radius = Math.min(Number.parseInt(sp.get("radius") || "30000", 10), 100000);
 
     const nearby = await getNearbyUserLocations(lat, lng, limit, radius);
