@@ -125,14 +125,14 @@ export default function TripRecap() {
     <div style={{ background: '#f8fafc', minHeight: '100vh', direction: 'rtl' }}>
       {xp && <XpToast xp={xp} onDone={() => setXp(null)} />}
       <div style={{ background: 'linear-gradient(160deg, #0d9e6e 0%, #0bba7e 100%)' }}>
-        <div style={{ maxWidth: 600, margin: '0 auto', padding: '40px 20px 24px', textAlign: 'right' }}>
+        <div className="mid-on-desktop" style={{ maxWidth: 600, margin: '0 auto', padding: '40px 20px 24px', textAlign: 'right' }}>
           <div style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13, fontWeight: 700 }}>אחרי הטיול</div>
           <h1 style={{ color: '#fff', fontSize: 22, fontWeight: 800, margin: '2px 0 4px' }}>איך היה ב{trip.name}?</h1>
           <div style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>הדירוגים והעדכונים שלכם עוזרים למטיילים הבאים – ומזכים ב-XP.</div>
         </div>
       </div>
 
-      <div style={{ maxWidth: 600, margin: '0 auto', padding: '16px 16px 100px' }}>
+      <div className="mid-on-desktop" style={{ maxWidth: 600, margin: '0 auto', padding: '16px 16px 100px' }}>
         {done ? (
           <div style={{ ...card, textAlign: 'center', padding: '32px 20px' }}>
             <div style={{ fontSize: 44 }}><Glyph e="🙏" /></div>

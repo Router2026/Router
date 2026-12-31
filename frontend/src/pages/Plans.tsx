@@ -23,7 +23,7 @@ export default function Plans() {
   return (
     <div style={{ background: C.bg, minHeight: '100vh', direction: 'rtl', fontFamily: 'Heebo, sans-serif' }}>
       <div style={{ background: 'linear-gradient(160deg, #7c3aed 0%, #0d9e6e 100%)' }}>
-        <div style={{ maxWidth: 760, margin: '0 auto', padding: '36px 18px 56px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
+        <div className="wide-on-desktop" style={{ maxWidth: 760, margin: '0 auto', padding: '36px 18px 56px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
           <div>
             <h1 style={{ color: '#fff', fontSize: 24, fontWeight: 800, margin: 0 }}>מתכננים ביחד</h1>
             <p style={{ color: 'rgba(255,255,255,0.88)', fontSize: 13, margin: '4px 0 0', lineHeight: 1.5 }}>
@@ -39,7 +39,7 @@ export default function Plans() {
         </div>
       </div>
 
-      <div style={{ maxWidth: 760, margin: '-32px auto 0', padding: '0 14px 110px' }}>
+      <div className="wide-on-desktop" style={{ maxWidth: 760, margin: '-32px auto 0', padding: '0 14px 110px' }}>
         {creating && <CreatePlan onCancel={() => openCreate(false)} onCreated={id => navigate(`/plans/${id}`)} />}
 
         {failed && <div style={card}><LoadError message="התוכניות לא נטענו" onRetry={() => { setFailed(false); load(); }} /></div>}
@@ -57,7 +57,7 @@ export default function Plans() {
         )}
 
         {plans && plans.length > 0 && (
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 10 }}>
+          <ul className="cards-2col" style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 10 }}>
             {plans.map(p => {
               const meta = kindMeta(p.kind);
               return (

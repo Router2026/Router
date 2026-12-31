@@ -136,7 +136,7 @@ export default function AgentPlanner() {
   return (
     <div style={{ minHeight: '100vh', background: '#f1f5f4', paddingBottom: 80 }}>
       <div style={{ background: 'linear-gradient(135deg, #0d9e6e, #0b7a57)', padding: '28px 16px 44px', direction: 'rtl' }}>
-        <div style={{ maxWidth: 680, margin: '0 auto' }}>
+        <div className={plan ? 'wide-on-desktop' : 'mid-on-desktop'} style={{ maxWidth: 680, margin: '0 auto' }}>
           <button type="button" onClick={() => navigate(-1)} style={{ background: 'rgba(255,255,255,0.18)', border: 'none', color: '#fff', borderRadius: 10, padding: '6px 12px', fontSize: 13, cursor: 'pointer', marginBottom: 14 }}>חזרה</button>
           <h1 style={{ color: '#fff', fontSize: 24, fontWeight: 800, margin: 0 }}>תכנון יום עם סוכנים</h1>
           <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: 14, margin: '6px 0 0' }}>
@@ -145,7 +145,7 @@ export default function AgentPlanner() {
         </div>
       </div>
 
-      <div style={{ maxWidth: 680, margin: '-24px auto 0', padding: '0 16px', display: 'grid', gap: 14 }}>
+      <div className={plan ? 'wide-on-desktop desk-split spaced' : 'mid-on-desktop'} style={{ maxWidth: 680, margin: '-24px auto 0', padding: '0 16px', display: 'grid', gap: 14 }}>
         <div style={card}>
           <label htmlFor="agentQuery" style={{ fontSize: 13, fontWeight: 700, color: C.ink }}>מה מתכננים?</label>
           <textarea

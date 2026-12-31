@@ -117,7 +117,7 @@ export default function PlanDetail() {
     <div style={{ background: C.bg, minHeight: '100vh', direction: 'rtl', fontFamily: 'Heebo, sans-serif' }}>
       {/* Header */}
       <div style={{ background: 'linear-gradient(160deg, #0d9e6e 0%, #0bba7e 100%)' }}>
-        <div style={{ maxWidth: 760, margin: '0 auto', padding: '28px 18px 52px' }}>
+        <div className="wide-on-desktop" style={{ maxWidth: 760, margin: '0 auto', padding: '28px 18px 52px' }}>
           {signedIn && (
             <button type="button" onClick={() => navigate('/plans')} style={{ ...linkBtn, color: 'rgba(255,255,255,0.9)', fontSize: 13, marginBottom: 10 }}>→ התוכניות שלי</button>
           )}
@@ -135,7 +135,7 @@ export default function PlanDetail() {
         </div>
       </div>
 
-      <div style={{ maxWidth: 760, margin: '-36px auto 0', padding: '0 14px 110px' }}>
+      <div className="wide-on-desktop" style={{ maxWidth: 760, margin: '-36px auto 0', padding: '0 14px 110px' }}>
         {/* Stage */}
         <section style={card} aria-label="שלב התוכנית">
           <ol style={{ display: 'flex', gap: 6, listStyle: 'none', padding: 0, margin: 0 }}>

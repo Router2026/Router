@@ -147,7 +147,7 @@ export default function TripLive() {
   return (
     <div style={{ background: '#f8fafc', minHeight: '100vh', direction: 'rtl' }}>
       <div style={{ background: 'linear-gradient(160deg, #0d9e6e 0%, #0bba7e 100%)' }}>
-        <div style={{ maxWidth: 600, margin: '0 auto', padding: '40px 20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <div className="mid-on-desktop" style={{ maxWidth: 600, margin: '0 auto', padding: '40px 20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <button type="button" onClick={() => navigate(`/TripDetail?id=${tripId}`)}
             style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 12, padding: '8px 12px', cursor: 'pointer', color: '#fff', fontSize: 13, fontFamily: 'Heebo, sans-serif' }}>
             ← למסלול
@@ -160,7 +160,7 @@ export default function TripLive() {
         </div>
       </div>
 
-      <div style={{ maxWidth: 600, margin: '0 auto', padding: '16px 16px 100px' }}>
+      <div className="mid-on-desktop" style={{ maxWidth: 600, margin: '0 auto', padding: '16px 16px 100px' }}>
         {offlineCopy && (
           <div role="status" style={{ ...card, background: C.amberBg, color: '#92400e', fontSize: 13 }}>אין חיבור – עובדים מהעותק השמור במכשיר.</div>
         )}

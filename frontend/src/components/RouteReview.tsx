@@ -79,7 +79,7 @@ export default function RouteReview({
   const mapsUrl = googleMapsRouteUrl(stops.map(s => ({ lat: s.poi.latitude, lng: s.poi.longitude })), start);
 
   return (
-    <>
+    <div className="desk-split">
       {/* Title + where it came from */}
       <div style={{ ...card, paddingBottom: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
@@ -146,7 +146,7 @@ export default function RouteReview({
       )}
 
       {/* Map */}
-      <div style={{ marginBottom: 14 }}>
+      <div className="desk-side desk-map" style={{ marginBottom: 14 }}>
         <RouteMap
           height={300}
           start={start}
@@ -253,6 +253,6 @@ export default function RouteReview({
           </button>
         </div>
       </div>
-    </>
+    </div>
   );
 }

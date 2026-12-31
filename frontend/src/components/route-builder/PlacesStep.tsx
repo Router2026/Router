@@ -209,7 +209,7 @@ export default function PlacesStep({
         </div>
       ) : (
         <>
-          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 10 }}>
+          <ul className="cards-2col" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 10 }}>
             {visible.slice(0, shown).map(p => (
               <li key={p.id}>
                 <PlaceRow place={p} n={pickedIndex.get(p.id) ?? 0} start={start}
@@ -231,7 +231,7 @@ export default function PlacesStep({
 
       {/* Bottom bar: what's picked + build. Sits just above the app's bottom nav (Layout: 72px + safe area). */}
       <div style={{ position: 'fixed', bottom: 'calc(80px + env(safe-area-inset-bottom, 0px))', left: 0, right: 0, zIndex: 1500, padding: '0 12px', pointerEvents: 'none' }}>
-        <div style={{ maxWidth: 576, margin: '0 auto', background: '#fff', borderRadius: 18, boxShadow: '0 -4px 30px rgba(0,0,0,0.15)', padding: '10px 12px 12px', pointerEvents: 'auto', direction: 'rtl' }}>
+        <div className="build-bar" style={{ maxWidth: 576, margin: '0 auto', background: '#fff', borderRadius: 18, boxShadow: '0 -4px 30px rgba(0,0,0,0.15)', padding: '10px 12px 12px', pointerEvents: 'auto', direction: 'rtl' }}>
           {picked.length === 0 ? (
             <div style={{ fontSize: 13, color: C.muted, textAlign: 'center', padding: '4px 0', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
               <Plus size={15} color={C.accent} aria-hidden="true" /> הוסיפו לפחות 2 מקומות כדי לבנות מסלול

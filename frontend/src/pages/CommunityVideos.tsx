@@ -34,7 +34,7 @@ export default function CommunityVideos() {
         width: '100%',
       }}>
         {/* תוכן ההדר - ממורכז */}
-        <div style={{
+        <div className="wide-on-desktop" style={{
           maxWidth: 600, margin: '0 auto',
           padding: '48px 20px 40px',
           display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
@@ -62,7 +62,7 @@ export default function CommunityVideos() {
       </div>
 
       {/* Main Content - Container ממורכז */}
-      <div style={{ maxWidth: 600, margin: '0 auto', paddingBottom: 100 }}>
+      <div className="wide-on-desktop" style={{ maxWidth: 600, margin: '0 auto', paddingBottom: 100 }}>
 
         {/* Tags */}
         <div style={{ padding: '16px 16px 8px' }}>
@@ -88,7 +88,7 @@ export default function CommunityVideos() {
         </div>
 
         {/* Videos */}
-        <div style={{ padding: '8px 16px 24px' }}>
+        <div className="cards-auto" style={{ padding: '8px 16px 24px' }}>
           {status === 'loading' && <PageSkeleton header={false} />}
           {status === 'failed' && <LoadError message="הסרטונים לא נטענו" onRetry={() => { setStatus('loading'); setReloadKey(k => k + 1); }} />}
           {videos.map(video => (

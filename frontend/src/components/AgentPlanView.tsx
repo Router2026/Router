@@ -249,13 +249,13 @@ export default function AgentPlanView({
         </div>
       )}
 
-      <RouteMap
+      <div className="desk-side desk-map"><RouteMap
         height={300}
         activeId={activeStop}
         start={plan.departure}
         onSelect={(id) => setActiveStop(Number(id))}
         stops={stops.map((s) => ({ id: s.id, name: s.name, lat: s.lat, lng: s.lng, image: s.image, time: s.arrival }))}
-      />
+      /></div>
 
       {plan.departure && <DayEdge icon={Navigation} time={plan.departure.time} text={`יציאה מ${plan.departure.label}`} />}
 

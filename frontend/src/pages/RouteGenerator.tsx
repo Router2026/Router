@@ -430,7 +430,7 @@ export default function RouteGenerator() {
 
       {/* Header + steps: one white bar, kept in the same column as the content. */}
       <div style={{ background: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,0.05)', borderBottom: '1px solid #e2e8f0' }}>
-        <div style={{ maxWidth: 600, margin: '0 auto', padding: '14px 16px 12px' }}>
+        <div className="wide-on-desktop" style={{ maxWidth: 600, margin: '0 auto', padding: '14px 16px 12px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <button type="button" aria-label="חזרה"
               onClick={() => { if (step === 'pois') backToRegions(); else if (step === 'route' && selectedRegion) editPlaces(); else navigate(-1); }}
@@ -471,7 +471,7 @@ export default function RouteGenerator() {
         </div>
       </div>
 
-      <div style={{ maxWidth: 600, margin: '0 auto', padding: '20px 16px', paddingBottom: 100 }}>
+      <div className="wide-on-desktop" style={{ maxWidth: 600, margin: '0 auto', padding: '20px 16px', paddingBottom: 100 }}>
 
         {/* ── Step 1: Region ─────────────────────────────────────────────────── */}
         {step === 'region' && (

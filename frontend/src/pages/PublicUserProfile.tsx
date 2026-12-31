@@ -147,7 +147,7 @@ export default function PublicUserProfile() {
       </div>
 
       {/* ── Profile card ── */}
-      <div style={{ maxWidth: 640, margin: '0 auto', padding: '0 16px' }}>
+      <div className="wide-on-desktop" style={{ maxWidth: 640, margin: '0 auto', padding: '0 16px' }}>
         <div style={{ background: '#fff', borderRadius: 16, padding: '20px', marginTop: -50, position: 'relative', boxShadow: '0 4px 24px rgba(0,0,0,0.1)', marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16 }}>
             <div style={{ width: 72, height: 72, borderRadius: '50%', border: '3px solid #fff', boxShadow: '0 2px 12px rgba(0,0,0,0.15)', overflow: 'hidden', flexShrink: 0, background: '#0d9e6e', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -222,7 +222,7 @@ export default function PublicUserProfile() {
             </div>
           )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+          <div className="cards-auto" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
             {trips.map(trip => (
               <TripMiniCard key={trip.id} trip={trip} onClick={() => navigate(`/trips/${trip.id}`)} />
             ))}
@@ -236,7 +236,7 @@ export default function PublicUserProfile() {
               <span>מיקומים שהוסיף לקהילה</span>
               <span style={{ fontSize: 13, color: '#64748b', fontWeight: 500 }}>({communityPois.length})</span>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="cards-2col" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {communityPois.map(poi => {
                 const mainPhoto = poi.photos?.[0] ?? null;
                 return (

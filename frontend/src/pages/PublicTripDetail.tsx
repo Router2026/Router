@@ -487,7 +487,7 @@ export default function PublicTripDetail() {
         </div>
       )}
 
-      <div style={{ maxWidth: 660, margin: '0 auto', padding: '20px 16px' }}>
+      <div className="wide-on-desktop desk-split" style={{ maxWidth: 660, margin: '0 auto', padding: '20px 16px' }}>
 
         {/* ── Title + meta card ────────────────────────────────────────── */}
         <div style={{ background: '#fff', borderRadius: 14, padding: '20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
@@ -1008,7 +1008,7 @@ export default function PublicTripDetail() {
         </div>
 
         {/* ── Stops list ────────────────────────────────────────────────── */}
-        <div style={{ background: '#fff', borderRadius: 14, padding: '20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
+        <div className="desk-side" style={{ background: '#fff', borderRadius: 14, padding: '20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
           <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', marginBottom: 14 }}>{trip.locations.length} עצירות במסלול</div>
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             {trip.locations.map((loc, i) => (

@@ -218,7 +218,7 @@ export default function TripDetail() {
 
         {/* Header */}
         <div style={{ background: "linear-gradient(160deg, #0d9e6e 0%, #0bba7e 100%)", width: "100%" }}>
-          <div style={{ maxWidth: 600, margin: "0 auto", padding: "48px 20px 40px", display: "flex", gap: 16, alignItems: "flex-start" }}>
+          <div className="wide-on-desktop" style={{ maxWidth: 600, margin: "0 auto", padding: "48px 20px 40px", display: "flex", gap: 16, alignItems: "flex-start" }}>
             <button onClick={() => navigate(backTo)}
               style={{ flexShrink: 0, display: "inline-flex", alignItems: "center", gap: 4, background: "rgba(255,255,255,0.2)", border: "none", borderRadius: 12, padding: "8px 12px", cursor: "pointer", color: "#fff", fontSize: 13, fontFamily: "Heebo, sans-serif" }}>
               <ArrowRight size={15} aria-hidden /> חזרה
@@ -236,7 +236,7 @@ export default function TripDetail() {
           </div>
         </div>
 
-        <div style={{ maxWidth: 600, margin: "0 auto", padding: "20px 16px", paddingBottom: 100 }}>
+        <div className="wide-on-desktop desk-split" style={{ maxWidth: 600, margin: "0 auto", padding: "20px 16px", paddingBottom: 100 }}>
 
           {editing && (
             <TripEditForm trip={trip} onCancel={() => setEditing(false)}
@@ -283,7 +283,7 @@ export default function TripDetail() {
 
           {/* Map */}
           {stopsWithCoords.length > 0 && (
-            <div ref={mapBox} style={{ marginBottom: 16 }}>
+            <div ref={mapBox} className="desk-side desk-map" style={{ marginBottom: 16 }}>
               <RouteMap
                 height={300}
                 activeId={activeStop}
