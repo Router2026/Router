@@ -120,12 +120,15 @@ export async function deleteRouteComment(commentId: number, userId: number, isAd
 export async function setRouteRating(routeId: number, userId: number, rating: number): Promise<{ average_rating: number; ratings_count: number; user_rating: number }> {
   if (rating < 1 || rating > 5) throw new Error("Rating must be between 1 and 5");
 
-  await rawDb.query(
+  // Your own route is not yours to rate: one 5.0 from its creator looked like a real rating.
+  const { rows } = await rawDb.query(
     `INSERT INTO route_ratings (route_id, user_id, rating)
-     VALUES ($1, $2, $3)
-     ON CONFLICT (route_id, user_id) DO UPDATE SET rating = EXCLUDED.rating`,
+     SELECT r.id, $2::int, $3::int FROM routes r WHERE r.id = $1 AND r.user_id IS DISTINCT FROM $2::int
+     ON CONFLICT (route_id, user_id) DO UPDATE SET rating = EXCLUDED.rating
+     RETURNING route_id`,
     [routeId, userId, rating]
   );
+  if (!rows.length) throw Object.assign(new Error("You cannot rate your own route"), { code: "SELF_RATE" });
 
   return { ...(await refreshRouteRatingStats(routeId)), user_rating: rating };
 }
@@ -139,8 +142,8 @@ export async function deleteRouteRating(routeId: number, userId: number): Promis
 async function refreshRouteRatingStats(routeId: number): Promise<{ average_rating: number; ratings_count: number }> {
   const { rows } = await rawDb.query(
     `UPDATE routes SET
-       ratings_count  = (SELECT COUNT(*) FROM route_ratings WHERE route_id = $1),
-       average_rating = (SELECT COALESCE(AVG(rating), 0) FROM route_ratings WHERE route_id = $1)
+       ratings_count  = (SELECT COUNT(*) FROM route_ratings rr WHERE rr.route_id = $1 AND rr.user_id IS DISTINCT FROM routes.user_id),
+       average_rating = (SELECT COALESCE(AVG(rr.rating), 0) FROM route_ratings rr WHERE rr.route_id = $1 AND rr.user_id IS DISTINCT FROM routes.user_id)
      WHERE id = $1
      RETURNING average_rating, ratings_count`,
     [routeId]

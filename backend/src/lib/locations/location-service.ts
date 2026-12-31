@@ -82,6 +82,8 @@ export interface LocationQuery {
   has_water?: boolean;
   has_shade?: boolean;
   accessible?: boolean;
+  /** Only places with full details, for lists that recommend places. */
+  complete?: boolean;
   search?: string;
   limit?: number;
   offset?: number;
@@ -224,12 +226,15 @@ export function rowToLocationSlim(row: Record<string, unknown>): Location {
 // PRODUCT DECISION (Dec 2026): only Google's rating is shown for now (too few Router users), so
 // only it orders the list. Keep in step with SHOW_ROUTER_RATING in frontend/src/utils/ratings.ts.
 export const SHOW_ROUTER_RATING = false;
+/** A rating by fewer people is neither shown nor sorted by. Keep in step with MIN_RATINGS in frontend/src/utils/ratings.ts. */
+export const MIN_RATINGS = 5;
+const HAS_GOOGLE_SQL = `COALESCE(l.google_rating, 0) > 0 AND COALESCE(l.google_rating_count, 0) >= ${MIN_RATINGS}`;
 const USER_RATING_SQL = SHOW_ROUTER_RATING
   ? `WHEN l.user_rating_avg IS NOT NULL AND COALESCE(l.user_rating_count, 0) > 0 THEN l.user_rating_avg`
   : '';
-const SHOWN_RATING_SQL = `(CASE WHEN COALESCE(l.google_rating, 0) > 0 THEN l.google_rating
+const SHOWN_RATING_SQL = `(CASE WHEN ${HAS_GOOGLE_SQL} THEN l.google_rating
        ${USER_RATING_SQL} END)`;
-const SHOWN_VOTES_SQL = `(CASE WHEN COALESCE(l.google_rating, 0) > 0 THEN COALESCE(l.google_rating_count, 0)
+const SHOWN_VOTES_SQL = `(CASE WHEN ${HAS_GOOGLE_SQL} THEN COALESCE(l.google_rating_count, 0)
        ELSE ${SHOW_ROUTER_RATING ? 'COALESCE(l.user_rating_count, 0)' : '0'} END)`;
 export const RATING_ORDER_SQL = `ROUND(${SHOWN_RATING_SQL}::numeric, 1) DESC NULLS LAST, ${SHOWN_VOTES_SQL} DESC`;
 
@@ -241,6 +246,10 @@ export const CARD_IMAGE_SQL = `COALESCE(${OWN_IMAGE_SQL}, (
     SELECT m.media_url FROM location_media m
     WHERE  m.location_id = l.id AND m.media_type = 'image' AND m.is_approved
     ORDER  BY m.created_at DESC LIMIT 1))`;
+
+/** Enough to recommend a place by: a photo, a description that says something, a region and a position. */
+const COMPLETE_SQL = `${CARD_IMAGE_SQL} IS NOT NULL AND LENGTH(TRIM(COALESCE(l.description, ''))) >= 40
+    AND l.region_id IS NOT NULL AND l.latitude <> 0 AND l.longitude <> 0`;
 
 // ── Slim column list for list/explore/map queries ─────────────────────────────
 // Excludes: description (~300 chars avg), images[] (JSON array), source,
@@ -295,6 +304,7 @@ function buildLocationConditions(query: Omit<LocationQuery, "limit" | "offset">)
   if (query.has_water) conditions.push(`l.has_water = TRUE AND NOT l.water_seasonal`);
   if (query.has_shade) conditions.push(`l.has_shade = TRUE`);
   if (query.accessible) conditions.push(`l.accessible = TRUE`);
+  if (query.complete) conditions.push(COMPLETE_SQL);
 
   // Full-text search with support for multiple words and region matching
   if (query.search) {

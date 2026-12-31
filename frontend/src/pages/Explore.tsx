@@ -357,6 +357,7 @@ const POICard = React.memo(function POICard({ poi, onDelete, onBeforeNavigate }:
   const bucketLock = useGuestLock('הוספה לסל המסלול');
   const favLock = useGuestLock('שמירת מועדפים');
   const [photoFailed, setPhotoFailed] = React.useState(false);
+  const hasPhoto = !!(poi.thumbnail || poi.main_image) && !photoFailed;
 
   const handleBucketToggle = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -381,13 +382,19 @@ const POICard = React.memo(function POICard({ poi, onDelete, onBeforeNavigate }:
       <Link to={`/POIDetail?id=${poi.id}`} onClick={() => onBeforeNavigate?.()} aria-label={poi.name}
         style={{ position: 'absolute', inset: 0, zIndex: 1, borderRadius: 16 }} />
       <div style={{ position: 'relative', height: 160 }}>
-        <img src={poi.thumbnail || poi.main_image || categoryPlaceholder(poi.category)} alt={poi.name}
+        <img src={poi.thumbnail || poi.main_image || categoryPlaceholder(poi.category)} alt={hasPhoto ? poi.name : ''}
           loading="lazy" decoding="async"
           onError={e => { setPhotoFailed(true); fallbackToCategory(poi.category)(e); }}
           style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
 
+        {/* The drawing is not a picture of the place: say so. */}
+        {!hasPhoto && (
+          <div style={{ position: 'absolute', bottom: 8, right: 8, background: 'rgba(255,255,255,0.92)', borderRadius: 5, padding: '2px 7px', fontSize: 11, fontWeight: 600, color: '#374151', fontFamily: 'Heebo, sans-serif', pointerEvents: 'none' }}>
+            אין עדיין תמונה
+          </div>
+        )}
         {/* The credit belongs to the photo: not on the category placeholder. */}
-        {poi.photo_credit && (poi.thumbnail || poi.main_image) && !photoFailed && (
+        {poi.photo_credit && hasPhoto && (
           <div style={{ position: 'absolute', bottom: 8, right: 8, background: 'rgba(255,255,255,0.92)', borderRadius: 5, padding: '2px 7px', fontSize: 10, fontWeight: 600, color: '#374151', fontFamily: 'Heebo, sans-serif', direction: 'rtl', pointerEvents: 'none', boxShadow: '0 1px 4px rgba(0,0,0,0.15)', lineHeight: 1.4 }}>
             צילום: {poi.photo_credit}
           </div>

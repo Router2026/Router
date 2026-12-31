@@ -444,9 +444,9 @@ function TripCard({ trip, now, currentUser, navigate }: Readonly<{ trip: PublicT
           <MessageCircle size={18} aria-hidden="true" />
           {commentsCount}
         </button>
-        <button type="button" onClick={openRating} aria-label="דרגו" style={{ ...socialBtn, cursor: 'pointer', color: avgRating > 0 ? '#d97706' : C.muted }}>
+        <button type="button" onClick={openRating} disabled={isOwner} aria-label={isOwner ? `דירוג המסלול שלך: ${ratingsCount} דירוגים` : 'דרגו'} title={isOwner ? 'אי אפשר לדרג את המסלול שלך' : undefined} style={{ ...socialBtn, cursor: isOwner ? 'default' : 'pointer', color: avgRating > 0 ? '#d97706' : C.muted }}>
           <Star size={18} aria-hidden="true" fill={userRating > 0 ? '#f59e0b' : 'none'} color={avgRating > 0 ? '#f59e0b' : C.faint} />
-          {avgRating > 0 ? avgRating.toFixed(1) : 'דרגו'}
+          {avgRating > 0 ? avgRating.toFixed(1) : isOwner ? 'אין דירוג' : 'דרגו'}
           {ratingsCount > 0 && <span style={{ fontSize: 11, color: C.faint, fontWeight: 600 }}>({ratingsCount})</span>}
         </button>
         <button type="button" onClick={open}

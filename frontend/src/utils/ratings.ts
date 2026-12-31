@@ -15,7 +15,13 @@ export interface RatingSource {
   user_rating_count?: number;
 }
 
-export const hasGoogle = (p: RatingSource) => typeof p.google_rating === 'number' && p.google_rating > 0;
+/**
+ * Fewer ratings than this say little about a place: most of the "5.0" places had one to four. Their
+ * rating isn't shown. The backend sorts by the same rule: MIN_RATINGS in lib/locations/location-service.
+ */
+export const MIN_RATINGS = 5;
+
+export const hasGoogle = (p: RatingSource) => typeof p.google_rating === 'number' && p.google_rating > 0 && (p.google_rating_count ?? 0) >= MIN_RATINGS;
 export const hasUsers = (p: RatingSource) => SHOW_ROUTER_RATING && typeof p.user_rating === 'number' && (p.user_rating_count ?? 0) > 0;
 export const hasAnyRating = (p: RatingSource) => hasGoogle(p) || hasUsers(p);
 

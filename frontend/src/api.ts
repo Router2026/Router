@@ -1102,6 +1102,8 @@ export const api = {
     list: async (params?: {
       region?: string; category?: string; difficulty?: string; search?: string;
       has_water?: boolean; has_shade?: boolean; accessible?: boolean;
+      /** Only places with a photo, a description and a region. */
+      complete?: boolean;
       limit?: number; offset?: number;
       // Proximity: pass user coords to get distance-sorted results from the DB
       user_lat?: number; user_lng?: number;
@@ -1114,6 +1116,7 @@ export const api = {
       if (params?.has_water) qs.set('has_water', 'true');
       if (params?.has_shade) qs.set('has_shade', 'true');
       if (params?.accessible) qs.set('accessible', 'true');
+      if (params?.complete) qs.set('complete', 'true');
       if (params?.limit) qs.set('limit', String(params.limit));
       if (params?.offset) qs.set('offset', String(params.offset));
       if (params?.user_lat !== undefined) qs.set('user_lat', String(params.user_lat));

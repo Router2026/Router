@@ -42,6 +42,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     const result = await setRouteRating(routeId, auth.id, rating);
     return NextResponse.json(successResponse(result));
   } catch (err) {
+    if ((err as { code?: string })?.code === "SELF_RATE") return NextResponse.json(errorResponse("You cannot rate your own route", "SELF_RATE"), { status: 403 });
     console.error("[POST /trips/public/:id/rating]", err);
     return NextResponse.json(errorResponse("Failed", "DB_ERROR"), { status: 500 });
   }

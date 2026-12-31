@@ -972,10 +972,10 @@ export default function PublicTripDetail() {
 
         {/* ── Rate this trip ────────────────────────────────────────────── */}
         <div style={{ background: '#fff', borderRadius: 14, padding: '18px 20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
-          <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', marginBottom: 12 }}>דרגו את המסלול</div>
+          <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', marginBottom: 12 }}>{isOwner ? 'דירוג המסלול שלך' : 'דרגו את המסלול'}</div>
           {isAuth ? (
             <div>
-              <StarRating value={pendingRating || userRating} onChange={setPendingRating} readonly={ratingLoading} size={32} />
+              <StarRating value={isOwner ? Math.round(avgRating) : pendingRating || userRating} onChange={setPendingRating} readonly={ratingLoading || isOwner} size={32} />
               {pendingRating > 0 && pendingRating !== userRating ? (
                 <div style={{ marginTop: 10, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <button type="button" onClick={() => handleRate(pendingRating)} disabled={ratingLoading} aria-busy={ratingLoading}

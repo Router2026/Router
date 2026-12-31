@@ -56,9 +56,15 @@ describe('addRouteComment', () => {
 describe('route ratings', () => {
   it('setRouteRating returns numbers even when the average is NULL', async () => {
     mockDb.query
-      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ route_id: 1 }] })
       .mockResolvedValueOnce({ rows: [{ average_rating: null, ratings_count: '0' }] })
     expect(await setRouteRating(1, 8, 4)).toEqual({ average_rating: 0, ratings_count: 0, user_rating: 4 })
+  })
+
+  it('does not take a rating from the creator of the route', async () => {
+    mockDb.query.mockResolvedValueOnce({ rows: [] })
+    await expect(setRouteRating(1, 7, 5)).rejects.toMatchObject({ code: 'SELF_RATE' })
+    expect(mockDb.query).toHaveBeenCalledTimes(1)
   })
 
   it('deleteRouteRating removes this user\'s rating and refreshes the stats', async () => {

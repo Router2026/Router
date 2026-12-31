@@ -164,6 +164,16 @@ describe('getLocations (filters)', () => {
     expect(sql).toContain('ST_DWithin')
   })
 
+  it('sorts by ratings enough people gave, and lists only full places when asked', async () => {
+    mockDb.query.mockResolvedValue({ rows: [] })
+    await getLocations({})
+    await getLocations({ complete: true })
+    const [all, complete] = mockDb.query.mock.calls.map((c) => c[0] as string)
+    expect(all).toContain('COALESCE(l.google_rating_count, 0) >= 5')
+    expect(all).not.toContain('LENGTH(TRIM')
+    expect(complete).toMatch(/WHERE[\s\S]*IS NOT NULL AND LENGTH\(TRIM/)
+  })
+
   it('applies multi-word search split condition', async () => {
     mockDb.query.mockResolvedValue({ rows: [] })
     await getLocations({ search: 'מעיין ירושלים' })

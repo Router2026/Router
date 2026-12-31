@@ -160,7 +160,7 @@ function BucketListItem({
         </div>
         <img loading="lazy" decoding="async"
           src={poi.main_image || categoryPlaceholder(poi.category)}
-          alt={poi.name}
+          alt=""
           onError={fallbackToCategory(poi.category)}
           style={{ width: 44, height: 44, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }}
         />

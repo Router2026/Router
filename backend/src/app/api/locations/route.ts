@@ -27,6 +27,7 @@ export async function GET(req: NextRequest) {
       has_water: sp.get("has_water") === "true",
       has_shade: sp.get("has_shade") === "true",
       accessible: sp.get("accessible") === "true",
+      complete: sp.get("complete") === "true",
       limit,
       offset: sp.get("offset") ? Number.parseInt(sp.get("offset")!) : undefined,
       user_lat: validCoords ? userLat : undefined,
