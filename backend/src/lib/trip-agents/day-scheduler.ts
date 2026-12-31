@@ -9,9 +9,10 @@ import type { AssessedPlace } from "./conditions-agent";
 import { byStart, findPinConflicts, PinConflictError, type DayConstraints, type DayPoint } from "./day-constraints";
 import type { DayPlan, PlannedStop, PlannerDeps, PlannerInput, Slot } from "./planner-agent";
 import {
-  AFTER_SUNSET_GRACE, DEFAULT_SUNSET, HIKE_DAYLIGHT_BUFFER, MAX_HARD_HIKES, MAX_HIKING_MINUTES, MAX_LEG_MINUTES,
-  MIN_VISIT, SUNSET_ARRIVE_BEFORE, isHike, isViewpoint, travelMatrix, visitMinutes,
+  AFTER_SUNSET_GRACE, BREAK_DAY_MINUTES, BREAK_FROM, BREAK_MINUTES, DEFAULT_SUNSET, HIKE_DAYLIGHT_BUFFER, MAX_HARD_HIKES, MAX_HIKING_MINUTES, MAX_LEG_MINUTES,
+  SUNSET_ARRIVE_BEFORE, isHike, isViewpoint, minStay, travelMatrix, visitMinutes,
 } from "./planner-agent";
+import { realisticStops } from "./trip-day";
 import type { PoiCandidate } from "./types";
 
 /** The travel matrix has room for this many places (Mapbox's limit is 25), pins and end points included. */
@@ -28,7 +29,7 @@ const SEEDS = 5;
 const HOT_TO = 15 * 60;
 const HOT_C = 30;
 
-/** First as the day should be; when that gives too few stops, longer drives and shorter visits. */
+/** First as the day should be; when that gives too few stops, longer drives and shorter visits (never under minStay). */
 const levels = () => [ // a function: planner-agent.ts imports this file, so its constants aren't ready at load
   { leg: MAX_LEG_MINUTES, visit: 1 },
   { leg: 45, visit: 0.75 },
@@ -205,6 +206,29 @@ function fill(pool: Node[], pins: Node[], target: number, c: Ctx, first: Node[])
   return { free, line };
 }
 
+/**
+ * The day with one break from noon on, before the first stop that allows it. A day that already has
+ * a gap that long, or no room for one, stays as it is.
+ */
+function withBreak(line: Timeline, c: Ctx): Timeline {
+  if (c.end - c.start < BREAK_DAY_MINUTES || line.stops.some((t, i) => i > 0 && t.wait >= BREAK_MINUTES)) return line;
+  for (let at = 1; at < line.stops.length; at++) {
+    if (line.stops[at].arrival < BREAK_FROM) continue;
+    const stops: Timed[] = [];
+    let clock = c.start;
+    for (const [i, { node }] of line.stops.entries()) {
+      const pause = i === at ? BREAK_MINUTES : 0;
+      const t = place(node, stops.at(-1)?.node ?? null, clock + pause, { ...c, leg: Infinity }); // the drives were accepted already
+      if (!t) break;
+      stops.push({ ...t, wait: t.wait + pause });
+      clock = t.arrival + node.minutes;
+    }
+    const end = clock + line.returnDrive;
+    if (stops.length === line.stops.length && end <= c.end) return { ...line, stops, end };
+  }
+  return line;
+}
+
 /** The stops, start and end of a planned timeline in the shape everyone downstream reads. */
 function describe(line: Timeline, intent: PlannerInput["intent"], constraints: DayConstraints, sunset: string): Omit<DayPlan, "dropped" | "travelSource"> {
   const origin = intent.origin ?? null;
@@ -253,15 +277,19 @@ interface Search { pool: AssessedPlace[]; rows: number[]; pins: Node[]; min: num
 
 function search(s: Search): { free: Node[]; line: Timeline; level: number } | null {
   let best: { free: Node[]; line: Timeline; level: number; score: number } | null = null;
+  // More than the user's minimum only as far as the hours hold without rushing.
+  const max = Math.max(s.min, Math.min(s.max, realisticStops(s.ctx.end - s.ctx.start)));
+  // Time kept for the break, unless the pinned stops need it.
+  const rest = s.ctx.end - s.ctx.start >= BREAK_DAY_MINUTES && bestOrder([], s.pins, { ...s.ctx, leg: Infinity, end: s.ctx.end - BREAK_MINUTES }) ? BREAK_MINUTES : 0;
   for (const [level, l] of levels().entries()) {
-    const ctx: Ctx = { ...s.ctx, leg: l.leg };
+    const ctx: Ctx = { ...s.ctx, leg: l.leg, end: s.ctx.end - rest };
     const pool: Node[] = s.pool.map((a, i) => {
       const full = visitMinutes(a.place);
-      const minutes = l.visit === 1 ? full : Math.min(full, Math.max(MIN_VISIT, Math.round((full * l.visit) / 5) * 5));
+      const minutes = l.visit === 1 ? full : Math.min(full, Math.max(minStay(a.place), Math.round((full * l.visit) / 5) * 5));
       return { a, k: s.rows[i], minutes, at: null, pinKey: null, rank: i };
     });
     // The first level fills the day up to the maximum; the looser ones only rescue the minimum.
-    const target = level === 0 && !s.onlyCount ? s.max : s.min;
+    const target = level === 0 && !s.onlyCount ? max : s.min;
     // Different first picks: greedy filling can start in a corner that fits few stops.
     for (const seed of [null, ...pool.slice(0, SEEDS)]) {
       if (s.onlyCount && best && best.free.length + s.pins.length >= s.min) break;
@@ -328,12 +356,12 @@ export async function planConstrainedDay(input: PlannerInput, constraints: DayCo
     ctx: { start: parseTime(intent.start_time), end: parseTime(dayEnd), sunset: parseTime(sunset), origin: originRow, dest: destRow, m: matrix },
   };
   const found = search(base);
-  const line = found?.line ?? { stops: [], cost: 0, returnDrive: 0, end: base.ctx.start };
+  const line = found ? withBreak(found.line, { ...base.ctx, leg: Infinity }) : { stops: [], cost: 0, returnDrive: 0, end: base.ctx.start };
 
   const day = describe(line, intent, constraints, sunset);
   const { stops } = day;
   const inDay = new Set(stops.map((s) => s.place.id));
-  const full = stops.length >= constraints.maxStops;
+  const full = stops.length >= Math.min(constraints.maxStops, Math.max(constraints.minStops, realisticStops(base.ctx.end - base.ctx.start)));
   return {
     ...day,
     dropped: input.places

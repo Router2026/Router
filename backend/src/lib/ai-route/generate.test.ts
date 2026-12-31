@@ -12,7 +12,7 @@ const prefs: RoutePreferences = {
   regionName: "גולן", groupType: "couple", styles: ["water"], dayStart: "09:00", dayEnd: "16:00",
 };
 
-// 6 places in a small northern cluster, 60 min each -> target = round(420/85) = 5
+// 6 places in a small northern cluster, 60 min each -> round(420/85) = 5 fit, but 7 hours hold 4 without rushing
 const candidates: Candidate[] = Array.from({ length: 6 }, (_, i) =>
   makeCandidate({ key: `L${i + 1}`, locationId: 100 + i, name: `מקום ${i + 1}`, lat: 33 + i * 0.01, lng: 35.6, durationMinutes: 60 }),
 );
@@ -31,7 +31,7 @@ describe("planRoute", () => {
     expect(route.stops.length).toBeGreaterThanOrEqual(2);
     expect(route.stops.every((s) => candidates.some((c) => c.locationId === s.candidate.locationId))).toBe(true);
     expect(route.stops[0].arrivalTime).toBe("09:00");
-    expect(route.diagnostics).toMatchObject({ candidateCount: 6, targetStops: 5, usedCategoryFallback: false });
+    expect(route.diagnostics).toMatchObject({ candidateCount: 6, targetStops: 4, usedCategoryFallback: false });
   });
 
   it("passes resolved Hebrew categories and the seed to the candidate query", async () => {

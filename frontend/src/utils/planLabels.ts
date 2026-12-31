@@ -31,7 +31,7 @@ export function openUnmet(plan: AgentPlan, stops: AgentPlanStop[]): UnmetRequire
 }
 
 /** The same line the server saves (backend lib/trip-agents/unmet.ts). */
-export const unmetLine = (u: UnmetRequirement) => `${u.what}. ${u.why} ${u.suggestion}`;
+export const unmetLine = (u: UnmetRequirement) => [`${u.what}.`, u.why, u.suggestion].filter(Boolean).join(' ');
 
 /** What was left out of the day, and what was added back despite the weather (saved with the trip). */
 export function planWarnings(plan: AgentPlan, stops: AgentPlanStop[]): string[] {

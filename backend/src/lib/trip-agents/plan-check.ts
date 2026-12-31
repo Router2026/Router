@@ -152,6 +152,9 @@ export async function checkFinalPlan(input: CheckInput, deps: { notices?: Notice
   if (askedDate) {
     add("request", "date_changed", `התאריך שביקשתם (${hebrewDate(askedDate)}) כבר עבר`, `התוכנית נבנתה ל-${hebrewDate(intent.date)}.`, "כתבו תאריך אחר ובנו שוב.");
   }
+  if (intent.asked?.moved) {
+    add("request", "day_moved", intent.asked.moved, "", "אם התכוונתם ליום או לשעה אחרים, כתבו אותם ובנו שוב.");
+  }
   const askedStops = intent.asked?.stops;
   if (askedStops && plan.stops.length < askedStops && !plan.shortfall) {
     add("request", "fewer_stops", `ביקשתם ${askedStops} עצירות, ובמסלול יש ${plan.stops.length}`,

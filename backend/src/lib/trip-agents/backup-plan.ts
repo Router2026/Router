@@ -80,7 +80,7 @@ export function backupToClientPlan(route: ApiRoute, date: string): ClientPlan & 
     reason: s.reason ?? "",
     conditions: [],
   }));
-  const notes = [c?.note, ...(c?.warnings ?? [])].filter((w): w is string => !!w);
+  const notes = [route.notice, c?.note, ...(c?.warnings ?? [])].filter((w): w is string => !!w);
   return {
     source: "backup",
     title: route.name,

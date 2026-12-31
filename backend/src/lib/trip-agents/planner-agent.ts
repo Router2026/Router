@@ -4,7 +4,7 @@
 // times, and builds a schedule that ends by dark.
 
 import { defaultVisitMinutes } from "@/lib/ai-route/categories";
-import { estimateDriveMinutes, formatTime, haversineMeters, parseTime, ROAD_FACTOR } from "@/lib/ai-route/sequence";
+import { estimateDriveMinutes, formatTime, haversineMeters, LEG_OVERHEAD_MINUTES, parseTime, ROAD_FACTOR } from "@/lib/ai-route/sequence";
 import { fetchMapboxMatrix } from "@/lib/trip-bucket/mapbox-matrix";
 import { heldKarp, type DistanceMatrix } from "@/lib/trip-bucket/tsp-engine";
 import type { AssessedPlace, ConditionNote } from "./conditions-agent";
@@ -21,6 +21,13 @@ const HIKING = new Set(["נחל", "מסלול", "שמורת טבע", "גיאול
 const COOL = new Set(["מעיין", "מים", "יער"]);
 
 export const MIN_VISIT = 20;
+/** A visit is never cut below this to fit more stops in; only a lookout is worth a shorter one. */
+export const MIN_STAY = 45;
+/** One break in a long day, from noon on. */
+export const BREAK_MINUTES = 30;
+export const BREAK_FROM = 12 * 60;
+/** Shorter days go without it. */
+export const BREAK_DAY_MINUTES = 360;
 export const MAX_VISIT = 300;
 /** Above this much walking in one day, extra hikes are dropped. */
 export const MAX_HIKING_MINUTES = 360;
@@ -88,6 +95,11 @@ export function visitMinutes(p: PoiCandidate): number {
   return Math.min(MAX_VISIT, Math.max(MIN_VISIT, Math.round(v)));
 }
 
+/** The shortest visit worth making here. */
+export function minStay(p: PoiCandidate): number {
+  return Math.min(visitMinutes(p), isViewpoint(p) ? MIN_VISIT : MIN_STAY);
+}
+
 export function isHike(p: PoiCandidate): boolean {
   return HIKING.has(p.category);
 }
@@ -108,7 +120,8 @@ export function slotFor(p: PoiCandidate): Slot {
 export async function travelMatrix(places: PoiCandidate[]): Promise<{ matrix: DistanceMatrix; source: DayPlan["travelSource"] }> {
   const nodes = places.map((p) => ({ id: String(p.id), name: p.name, latitude: p.lat, longitude: p.lng, duration_minutes: 0 }));
   const mapbox = places.length > 1 ? await fetchMapboxMatrix(nodes).catch(() => null) : null;
-  if (mapbox) return { matrix: mapbox, source: "mapbox" };
+  // Mapbox gives driving only; parking and walking from the car are added like in the estimate.
+  if (mapbox) return { matrix: mapbox.map((row, i) => row.map((t, j) => (i === j ? 0 : t + LEG_OVERHEAD_MINUTES))), source: "mapbox" };
   const matrix = places.map((a) => places.map((b) => (a === b ? 0 : estimateDriveMinutes(haversineMeters(a, b)))));
   return { matrix, source: "estimate" };
 }
@@ -286,6 +299,8 @@ export async function runPlannerAgent(input: PlannerInput, deps: PlannerDeps = {
   let totalDrive = 0;
   let totalMeters = 0;
   let hikingMinutes = 0;
+  // The user's own list (Trip Bucket) is timed as it is.
+  let rested = respect || order.length < 4;
 
   for (const i of order) {
     const a = chosen[i];
@@ -295,6 +310,12 @@ export async function runPlannerAgent(input: PlannerInput, deps: PlannerDeps = {
     let arrival = clock + drive;
     let wait = 0;
     let slot = slots[i];
+    // Only when the stop still fits after it: a break never costs the stop it comes before.
+    const latest = Math.min(endMin, isHike(p) ? sunsetMin - HIKE_DAYLIGHT_BUFFER + visit : Infinity, sunsetMin + (VIEWPOINT.has(p.category) ? AFTER_SUNSET_GRACE : 0));
+    if (!rested && slot !== "sunset" && stops.length > 0 && arrival >= BREAK_FROM && arrival + BREAK_MINUTES + visit <= latest) {
+      wait = BREAK_MINUTES;
+      arrival += BREAK_MINUTES;
+    }
     if (slot === "sunset") {
       const ideal = sunsetMin - SUNSET_ARRIVE_BEFORE;
       // Wait for sunset only if it's worth it; a partial wait would still miss it.
@@ -333,6 +354,7 @@ export async function runPlannerAgent(input: PlannerInput, deps: PlannerDeps = {
       waitMinutes: wait,
       conditions: a.notes,
     });
+    if (wait >= BREAK_MINUTES) rested = true;
     clock = departure;
     prev = i;
     totalDrive += drive;

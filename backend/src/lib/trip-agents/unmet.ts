@@ -18,7 +18,7 @@ export interface PlanCheck {
 }
 
 /** One line per problem, for the trip that gets saved. The plan page builds the same line (frontend utils/planLabels.ts). */
-export const unmetLine = (u: UnmetRequirement) => `${u.what}. ${u.why} ${u.suggestion}`;
+export const unmetLine = (u: UnmetRequirement) => [`${u.what}.`, u.why, u.suggestion].filter(Boolean).join(" ");
 
 /** Problems to save with the trip. Weather lines are already there (routeConditions). */
 export const unmetWarnings = (check: PlanCheck | undefined) =>
