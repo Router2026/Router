@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, type PlanKind, type PlanSummary } from '../api';
 import { C, KINDS, btn, card, formatDay, input, kindMeta, label, primaryBtn, showError, stageLabel } from '../components/plans/ui';
 import Glyph from '../components/Glyph';
+import LoadError from '../components/LoadError';
 import PageSkeleton from '../components/PageSkeleton';
 
 export default function Plans() {
@@ -14,9 +15,8 @@ export default function Plans() {
   const [plans, setPlans] = useState<PlanSummary[] | null>(null);
   const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
-    api.plans.list().then(setPlans).catch(() => setFailed(true));
-  }, []);
+  const load = () => { api.plans.list().then(setPlans).catch(() => setFailed(true)); };
+  useEffect(load, []);
 
   const openCreate = (open: boolean) => setParams(p => { if (open) p.set('new', '1'); else p.delete('new'); return p; });
 
@@ -42,7 +42,7 @@ export default function Plans() {
       <div style={{ maxWidth: 760, margin: '-32px auto 0', padding: '0 14px 110px' }}>
         {creating && <CreatePlan onCancel={() => openCreate(false)} onCreated={id => navigate(`/plans/${id}`)} />}
 
-        {failed && <div role="alert" style={{ ...card, textAlign: 'center', color: C.muted }}>לא הצלחנו לטעון את התוכניות. נסו לרענן.</div>}
+        {failed && <div style={card}><LoadError message="התוכניות לא נטענו" onRetry={() => { setFailed(false); load(); }} /></div>}
         {!plans && !failed && <PageSkeleton header={false} cards={2} />}
 
         {plans && plans.length === 0 && !creating && (

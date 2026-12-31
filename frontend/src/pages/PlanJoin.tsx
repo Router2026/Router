@@ -8,6 +8,8 @@ import { api, ApiError, getPlanGuestToken, type PlanInvitePreview } from '../api
 import { useAuth } from '../context/AuthContext';
 import { C, formatDay, input, kindMeta } from '../components/plans/ui';
 import Glyph from '../components/Glyph';
+import LoadError from '../components/LoadError';
+import { isMissing } from '../utils/loadError';
 
 const big: React.CSSProperties = { width: '100%', minHeight: 50, border: 'none', borderRadius: 16, fontSize: 16, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' };
 
@@ -18,7 +20,8 @@ export default function PlanJoin() {
   const { user, isGuest, isLoading } = useAuth();
   const signedIn = !!user && !isGuest;
   const [preview, setPreview] = useState<PlanInvitePreview | null>(null);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'invalid' | 'joining'>('loading');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'invalid' | 'failed' | 'joining'>('loading');
+  const [reloadKey, setReloadKey] = useState(0);
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -29,8 +32,8 @@ export default function PlanJoin() {
         if (!signedIn && getPlanGuestToken(p.plan_id)) { navigate(`/plans/${p.plan_id}`, { replace: true }); return; }
         setPreview(p); setStatus('ready');
       })
-      .catch(() => setStatus('invalid'));
-  }, [token, signedIn, navigate]);
+      .catch(err => setStatus(isMissing(err) ? 'invalid' : 'failed'));
+  }, [token, signedIn, navigate, reloadKey]);
 
   const join = async (asGuest: boolean) => {
     setError(null);
@@ -53,6 +56,8 @@ export default function PlanJoin() {
       <div style={{ background: '#fff', borderRadius: 16, padding: '28px 22px', width: '100%', maxWidth: 420, textAlign: 'center', boxShadow: '0 12px 40px rgba(0,0,0,0.15)' }}>
         {status === 'loading' || isLoading ? (
           <div style={{ color: C.faint }}>טוען...</div>
+        ) : status === 'failed' ? (
+          <LoadError message="ההזמנה לא נטענה" onRetry={() => { setStatus('loading'); setReloadKey(k => k + 1); }} />
         ) : status === 'invalid' || !preview || !meta ? (
           <>
             <div style={{ fontSize: 40 }}><Glyph e="🔗" /></div>

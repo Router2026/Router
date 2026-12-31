@@ -12,6 +12,8 @@ import {
   markSkipped, minuteOfDay, emptyProgress, recordPendingRecap, saveProgress, sunsetAt, toLiveStops, undoLast, type LiveProgress,
 } from '../utils/liveTrip';
 import Glyph from '../components/Glyph';
+import LoadError from '../components/LoadError';
+import { isMissing } from '../utils/loadError';
 import PageSkeleton from '../components/PageSkeleton';
 
 const C = { ink: '#1a2e2a', muted: '#64748b', faint: '#94a3b8', accent: '#0d9e6e', soft: '#f0fdf8', deep: '#065f46', amber: '#b45309', amberBg: '#fffbeb', red: '#b91c1c', redBg: '#fef2f2' };
@@ -50,6 +52,8 @@ export default function TripLive() {
   const [trip, setTrip] = useState<Trip | null>(null);
   const [offlineCopy, setOfflineCopy] = useState(false);
   const [loading, setLoading] = useState(Boolean(tripId));
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [stored, setStored] = useState<LiveProgress>(() => loadProgress(tripId));
   const [pos, setPos] = useState<{ lat: number; lng: number } | null>(null);
   const [geoError, setGeoError] = useState<string | null>(null);
@@ -61,12 +65,13 @@ export default function TripLive() {
     if (!tripId) return;
     api.trips.get(tripId)
       .then(t => { setTrip(t); refreshSavedTrip(t); })
-      .catch(() => {
+      .catch(err => {
         const saved = getSavedTrip(tripId);
         if (saved) { setTrip(saved.trip); setOfflineCopy(true); }
+        else setLoadFailed(!isMissing(err));
       })
       .finally(() => setLoading(false));
-  }, [tripId]);
+  }, [tripId, reloadKey]);
 
   // Past midnight the stored progress belongs to yesterday, so a new day starts clean.
   const today = localDate(now);
@@ -120,6 +125,9 @@ export default function TripLive() {
   const sunsetMin = sunset ? minuteOfDay(sunset) : null;
 
   if (loading) return <PageSkeleton />;
+  if (!trip && loadFailed) {
+    return <LoadError page message="המסלול לא נטען. בלי קליטה אפשר לפתוח רק מסלולים ששמרתם במכשיר." onRetry={() => { setLoadFailed(false); setLoading(true); setReloadKey(k => k + 1); }} />;
+  }
   if (!trip) {
     return (
       <div style={{ padding: 40, textAlign: 'center', color: C.faint }}>

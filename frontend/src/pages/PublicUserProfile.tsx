@@ -8,6 +8,8 @@ import { type PublicTrip } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { usePublicUserProfile } from '../hooks/useUserProfile';
 import Glyph from '../components/Glyph';
+import LoadError from '../components/LoadError';
+import { isMissing } from '../utils/loadError';
 
 function computeLevel(xp: number) { return Math.floor(Math.sqrt(Math.max(0, xp) / 50)); }
 function levelLabel(xp: number) {
@@ -94,7 +96,7 @@ export default function PublicUserProfile() {
   // ── Cached fetch ────────────────────────────────────────────────────────
   // usePublicUserProfile keeps this data in memory for 15 min.
   // Navigating back from a trip detail to this profile page is instant.
-  const { data, isLoading, isError } = usePublicUserProfile(
+  const { data, isLoading, isError, error, isFetching, refetch } = usePublicUserProfile(
     Number.isNaN(userId) ? null : userId,
   );
 
@@ -106,6 +108,10 @@ export default function PublicUserProfile() {
       </div>
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>
+  );
+
+  if (isError && !data && !isMissing(error)) return (
+    <LoadError page message="הפרופיל לא נטען" busy={isFetching} onRetry={() => { void refetch(); }} />
   );
 
   if (isError || !data?.profile) return (

@@ -12,6 +12,7 @@ import FavoriteButton from '../components/FavoriteButton';
 import Glyph from '../components/Glyph';
 import RatingBadges from '../components/RatingBadges';
 import { ratingFromRow } from '../utils/ratings';
+import LoadError from '../components/LoadError';
 import PageSkeleton from '../components/PageSkeleton';
 
 const DIFF_COLOR: Record<string, string> = {
@@ -22,7 +23,7 @@ const DIFF_COLOR: Record<string, string> = {
 export default function Favorites() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const { favorites, loading } = useFavorites();
+  const { favorites, loading, failed, refresh } = useFavorites();
 
   if (!user) {
     return (
@@ -80,7 +81,8 @@ export default function Favorites() {
         {loading && (
           <PageSkeleton header={false} />
         )}
-        {!loading && !favorites.length && (
+        {!loading && failed && !favorites.length && <LoadError message="המועדפים לא נטענו" onRetry={refresh} />}
+        {!loading && !failed && !favorites.length && (
           <div style={{ textAlign: 'center', padding: 60 }}>
             <div style={{ fontSize: 48, marginBottom: 12 }}><Glyph e="💔" /></div>
             <div style={{ fontSize: 18, fontWeight: 700, color: '#1a2e2a' }}>אין מועדפים עדיין</div>

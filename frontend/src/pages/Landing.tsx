@@ -4,6 +4,7 @@ import { Map as MapIcon, Megaphone, Route, Search, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api, type AppStats } from '../api';
 import { useFeaturedLocations } from '../hooks/useLocations';
+import LoadError from '../components/LoadError';
 import RatingBadges from '../components/RatingBadges';
 import SiteFooter from '../components/SiteFooter';
 import { HERO_IMAGE } from '../utils/constants';
@@ -30,7 +31,7 @@ const FEATURES = [
 export default function Landing() {
   const navigate = useNavigate();
   const { loginAsGuest } = useAuth();
-  const { data: featured, isLoading: featuredLoading } = useFeaturedLocations(10);
+  const { data: featured, isLoading: featuredLoading, isError: featuredFailed, isFetching: featuredFetching, refetch } = useFeaturedLocations(10);
   const [stats, setStats] = useState<AppStats | null>(null);
 
   useEffect(() => {
@@ -91,6 +92,9 @@ export default function Landing() {
             <div className="landing-grid" aria-hidden="true">
               {[0, 1, 2, 3].map(i => <div key={i} className="landing-card landing-card--skeleton" />)}
             </div>
+          )}
+          {featuredFailed && examples.length === 0 && (
+            <LoadError message="הדוגמאות לא נטענו" busy={featuredFetching} onRetry={() => { void refetch(); }} />
           )}
           {!featuredLoading && examples.length > 0 && (
             <ul className="landing-grid" style={{ listStyle: 'none', padding: 0, margin: 0 }}>

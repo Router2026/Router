@@ -74,6 +74,8 @@ async function attemptTokenRefresh(): Promise<string | null> {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refresh_token: refreshToken }),
+        // Every request waits for this one: without a limit, a hung refresh hung the whole page.
+        signal: timeoutSignal(GET_TIMEOUT_MS),
       });
       if (!res.ok) { localStorage.removeItem(REFRESH_KEY); return null; }
       const data = await res.json() as { data: { token: string; refresh_token: string } };
@@ -121,6 +123,17 @@ type AttemptResult<T> =
 
 /** A GET that hangs gives up after this long, so a stuck request ends in an error state, not a blank page. */
 export const GET_TIMEOUT_MS = 10_000;
+/** No new retry of a read starts after this long: slow 5xx answers used to add up to a minute of skeleton. */
+export const GET_RETRY_BUDGET_MS = 12_000;
+
+/** Aborts after `ms`, or when `signal` does. (AbortSignal.timeout/any are missing on older phones.) */
+export function timeoutSignal(ms: number, signal?: AbortSignal): AbortSignal {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(new TimeoutError()), ms);
+  if (signal?.aborted) ctrl.abort(signal.reason);
+  signal?.addEventListener('abort', () => { clearTimeout(timer); ctrl.abort(signal.reason); }, { once: true });
+  return ctrl.signal;
+}
 
 export class TimeoutError extends Error {
   constructor() { super('The request took too long'); this.name = 'TimeoutError'; }
@@ -174,6 +187,7 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const method = options?.method ?? 'GET';
   // Only reads get a timeout: a write (or an AI plan) may rightly take longer.
   const timeoutMs = method.toUpperCase() === 'GET' ? GET_TIMEOUT_MS : undefined;
+  const startedAt = Date.now();
   let lastErr: unknown;
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
@@ -186,6 +200,7 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
     // A timed-out read is not retried here: the page shows its error state with "נסה שוב".
     if (result.err instanceof TimeoutError) throw result.err;
     if (!shouldRetry(method, attempt, result.err, result.status)) throw result.err;
+    if (Date.now() - startedAt > GET_RETRY_BUDGET_MS) break;
     if (isNetworkError(result.err) && attempt === 0) {
       toast.error('בעיית חיבור לאינטרנט, מנסה שנית...', { id: 'network-retry', duration: 8000 });
     }

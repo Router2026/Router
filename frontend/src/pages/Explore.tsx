@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { api, type POI, geocodeCity, haversineDistance, type GeocodedCity } from '../api';
+import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
+import { api, GET_TIMEOUT_MS, timeoutSignal, type POI, geocodeCity, haversineDistance, type GeocodedCity } from '../api';
 import { useTripBucket } from '../context/TripBucketContext';
 import { useFavorites } from '../context/FavoritesContext';
 import { useAuth } from '../context/AuthContext';
@@ -11,6 +11,7 @@ import AssistantLauncher from '../components/assistant/AssistantLauncher';
 import { useGuestLock } from '../components/LockedFeature';
 import { mapRawToPoi } from '../utils/poiMapper';
 import Glyph from '../components/Glyph';
+import LoadError from '../components/LoadError';
 import { categoryPlaceholder, fallbackToCategory } from '../utils/imageUtils';
 import { askConfirm } from '../utils/confirm';
 import { useRegions, useLocationMeta } from '../hooks/useLocations';
@@ -36,6 +37,8 @@ interface ExplorePersistedState {
 // Snapshot captures the full rendered list so scroll can be restored without
 // waiting for a re-fetch on back navigation.
 interface ExploreSnapshot {
+  /** The address (query string) the list belongs to; it is never shown under another one. */
+  url: string;
   pois: POI[];
   totalCount: number | null;
   page: number;
@@ -47,17 +50,17 @@ interface RestoredSession {
   snapshot: ExploreSnapshot;
 }
 
-function readRestored(): RestoredSession | null {
+/** The saved list, only when going Back to the very address it was saved from. */
+function readRestored(url: string, isBack: boolean): RestoredSession | null {
   try {
     if (sessionStorage.getItem(EXPLORE_FROM_DETAIL) !== '1') return null;
     sessionStorage.removeItem(EXPLORE_FROM_DETAIL);
     const stateRaw = sessionStorage.getItem(EXPLORE_STATE_KEY);
     const snapRaw  = sessionStorage.getItem(EXPLORE_SNAPSHOT_KEY);
-    if (!stateRaw || !snapRaw) return null;
-    return {
-      state:    JSON.parse(stateRaw) as ExplorePersistedState,
-      snapshot: JSON.parse(snapRaw)  as ExploreSnapshot,
-    };
+    if (!isBack || !stateRaw || !snapRaw) return null;
+    const snapshot = JSON.parse(snapRaw) as ExploreSnapshot;
+    if (snapshot.url !== url) return null;
+    return { state: JSON.parse(stateRaw) as ExplorePersistedState, snapshot };
   } catch {
     return null;
   }
@@ -104,7 +107,7 @@ function buildFetchQuery(opts: FetchQueryOptions): URLSearchParams {
   if (opts.hasWater) qs.set('has_water', 'true');
   if (opts.hasShade) qs.set('has_shade', 'true');
   if (opts.accessible) qs.set('accessible', 'true');
-  if (!opts.isCityFetch && opts.debouncedSearch.trim()) qs.set('search', opts.debouncedSearch.trim());
+  if (!opts.isCityFetch && opts.debouncedSearch) qs.set('search', opts.debouncedSearch);
   const effectivePageSize = opts.isCityFetch ? CITY_PAGE_SIZE : PAGE_SIZE;
   qs.set('limit', String(effectivePageSize));
   qs.set('offset', String(opts.pageNum * effectivePageSize));
@@ -136,7 +139,7 @@ async function executeFetch(params: FetchPageParams): Promise<FetchPageResult | 
 
   const res = await fetch(
     `${import.meta.env.VITE_API_URL ?? ''}/api/locations?${params.qs}`,
-    { headers, signal: params.signal },
+    { headers, signal: timeoutSignal(GET_TIMEOUT_MS, params.signal) },
   );
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
@@ -153,6 +156,8 @@ async function executeFetch(params: FetchPageParams): Promise<FetchPageResult | 
 // relevance-ranked page — there is no offset pagination for relevance results.
 
 const SEMANTIC_LIMIT = 50;
+/** Slower than this, and the plain keyword search answers instead. */
+const SEMANTIC_TIMEOUT_MS = 8_000;
 /** Offered when a search finds nothing. */
 const EMPTY_SUGGESTIONS = ['עין גדי', 'מפל', 'תצפית', 'מעיין מוצל'];
 /** Relevance results shown at first; the rest behind "הצג עוד". */
@@ -167,7 +172,7 @@ export interface SemanticMeta {
 
 function buildSemanticQuery(opts: FetchQueryOptions): URLSearchParams {
   const qs = new URLSearchParams();
-  qs.set('q', opts.debouncedSearch.trim());
+  qs.set('q', opts.debouncedSearch);
   if (opts.selRegions[0]) qs.set('region', opts.selRegions[0]);
   if (opts.selCats[0]) qs.set('category', opts.selCats[0]);
   if (opts.selDiffs[0]) qs.set('difficulty', opts.selDiffs[0]);
@@ -186,7 +191,7 @@ async function executeSemanticSearch(
   qs: URLSearchParams,
   signal: AbortSignal,
 ): Promise<{ pois: POI[]; meta: SemanticMeta }> {
-  const res = await fetch(`${import.meta.env.VITE_API_URL ?? ''}/api/locations/search?${qs}`, { signal });
+  const res = await fetch(`${import.meta.env.VITE_API_URL ?? ''}/api/locations/search?${qs}`, { signal: timeoutSignal(SEMANTIC_TIMEOUT_MS, signal) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const json = await res.json();
   const results: Record<string, unknown>[] = json.data?.results ?? [];
@@ -461,9 +466,9 @@ type FetchMode = 'normal' | 'city';
 
 // ── Status label helper ───────────────────────────────────────────────────────
 
-function renderStatusLabel(loading: boolean, poisLength: number, error: string | null, countLabel: string) {
+function renderStatusLabel(loading: boolean, poisLength: number, failed: boolean, countLabel: string) {
   if (loading && poisLength === 0) return <span style={{ fontSize: 14, color: '#64748b', fontWeight: 600 }}>טוען אתרים...</span>;
-  if (error) return <span style={{ fontSize: 14, color: '#dc2626', fontWeight: 600 }}>שגיאה: {error}</span>;
+  if (failed && poisLength === 0) return null; // the error box with "נסה שוב" says it
   return <span style={{ fontSize: 14, color: '#64748b', fontWeight: 600 }}>{countLabel}</span>;
 }
 
@@ -473,13 +478,16 @@ export default function Explore() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlCategory = searchParams.get('category') || '';
-  const urlQuery = searchParams.get('q') || '';
+  // The address owns the search: every fetch uses ?q=. The box below is only a draft of it.
+  const debouncedSearch = (searchParams.get('q') || '').trim();
+  const { search: address } = useLocation();
+  const isBack = useNavigationType() === 'POP';
 
   // ── Restore persisted state synchronously ────────────────────────────────
   // readRestored() checks for the EXPLORE_FROM_DETAIL marker set by POICard
   // before navigating away, so state is only restored on Back navigation, not
   // on fresh navigation from the nav bar or Home.
-  const [restored] = useState(() => readRestored());
+  const [restored] = useState(() => readRestored(address, isBack));
   // skipInitialFetchRef prevents the search effect from re-fetching when we
   // already have a cached POI list from the snapshot.
   const skipInitialFetchRef = useRef(!!restored);
@@ -493,7 +501,7 @@ export default function Explore() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Filter state ──────────────────────────────────────────────────────────
-  const [search, setSearch] = useState(() => restored?.state.search ?? urlQuery);
+  const [search, setSearch] = useState(debouncedSearch);
   const [selRegions, setSelRegions] = useState<string[]>(() => restored?.state.selRegions ?? []);
   const [selCats, setSelCats] = useState<string[]>(() => restored?.state.selCats ?? (urlCategory ? [urlCategory] : []));
   const [selDiffs, setSelDiffs] = useState<string[]>(() => restored?.state.selDiffs ?? []);
@@ -507,7 +515,9 @@ export default function Explore() {
   const pageRef = useRef(restored?.snapshot.page ?? 0);
   const [totalCount, setTotalCount] = useState<number | null>(() => restored?.snapshot.totalCount ?? null);
   const [loading, setLoading] = useState(!restored);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  /** Bumped by "נסה שוב" to run the search again. */
+  const [retryKey, setRetryKey] = useState(0);
   const hasMore = totalCount === null ? true : pois.length < totalCount;
 
   // ── Filter dropdown data ──────────────────────────────────────────────────
@@ -527,15 +537,28 @@ export default function Explore() {
   const [cityResult, setCityResult] = useState<GeocodedCity | null>(null);
   const [citySearching, setCitySearching] = useState(false);
 
-  // ── Unified debounced search ──────────────────────────────────────────────
-  // A single 400 ms debounce drives ALL search-triggered fetches. The
-  // geocodeCity call happens inside the same pipeline, so the two timers
-  // cannot race each other.
-  const [debouncedSearch, setDebouncedSearch] = useState(search);
+  // ── Search box ↔ address ──────────────────────────────────────────────────
+  // Typing settles for 400 ms, then goes to ?q=, and that change runs the search (and the town
+  // lookup, in the same pipeline). A ?q= that came from elsewhere (a link, Back) fills the box.
+  const ownQueryRef = useRef(debouncedSearch);
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(search), 400);
+    const next = search.trim();
+    if (next === debouncedSearch) return;
+    const t = setTimeout(() => {
+      ownQueryRef.current = next;
+      setSearchParams(prev => {
+        const p = new URLSearchParams(prev);
+        if (next) p.set('q', next); else p.delete('q');
+        return p;
+      }, { replace: true });
+    }, 400);
     return () => clearTimeout(t);
-  }, [search]);
+  }, [search, debouncedSearch, setSearchParams]);
+  useEffect(() => {
+    if (ownQueryRef.current === debouncedSearch) return; // our own write: don't touch what is being typed
+    ownQueryRef.current = debouncedSearch;
+    setSearch(debouncedSearch);
+  }, [debouncedSearch]);
 
   // ── Guards ────────────────────────────────────────────────────────────────
   // fetchingRef: prevents concurrent duplicate fetches from IntersectionObserver.
@@ -595,7 +618,7 @@ export default function Explore() {
     abortRef.current = controller;
     fetchingRef.current = true;
     setLoading(true);
-    setError(null);
+    setFailed(false);
 
     const isCityFetch = fetchModeRef.current === 'city';
     let aborted = false;
@@ -614,11 +637,12 @@ export default function Explore() {
 
       // Free-text search → semantic endpoint first; on any non-abort failure
       // (429, 5xx, network) fall through to the legacy ?search= fetch below.
-      if (!isCityFetch && pageNum === 0 && debouncedSearch.trim()) {
+      if (!isCityFetch && pageNum === 0 && debouncedSearch) {
         try {
           const { pois: semanticPois, meta } = await executeSemanticSearch(
             buildSemanticQuery(queryOpts), controller.signal,
           );
+          if (controller.signal.aborted) throw controller.signal.reason; // a newer search took over
           semanticActiveRef.current = true;
           lastSearchModeRef.current = meta.mode;
           setSemanticMeta(meta);
@@ -634,6 +658,7 @@ export default function Explore() {
       const qs = buildFetchQuery(queryOpts);
       const result = await executeFetch({ qs, signal: controller.signal, isCityFetch, pageNum });
       if (!result) return null;
+      if (controller.signal.aborted) throw controller.signal.reason;
 
       const { pois: newPois, total } = result;
       if (total !== null) setTotalCount(total);
@@ -646,11 +671,11 @@ export default function Explore() {
       return newPois;
     } catch (err) {
       if ((err as Error).name === 'AbortError') { aborted = true; return null; }
-      setError((err as Error).message);
+      console.warn('[Explore] loading places failed:', err);
+      setFailed(true);
       return null;
     } finally {
-      fetchingRef.current = false;
-      if (!aborted) setLoading(false);
+      if (!aborted) { fetchingRef.current = false; setLoading(false); }
     }
   }, [selRegions, selCats, selDiffs, debouncedSearch, hasWater, hasShade, accessible]);
 
@@ -680,7 +705,7 @@ export default function Explore() {
     let cancelled = false;
 
     const run = async () => {
-      const term = debouncedSearch.trim();
+      const term = debouncedSearch;
 
       if (!term) {
         // User cleared the search box — exit city mode and do one normal fetch.
@@ -765,12 +790,20 @@ export default function Explore() {
     return () => { cancelled = true; setCitySearching(false); };
     // fetchPage identity changes when filters change, which correctly triggers
     // a re-run of this effect even in city mode — fixing Bug 2.
-  }, [debouncedSearch, fetchPage, userCoords]);
+  }, [debouncedSearch, fetchPage, userCoords, retryKey]);
 
   // ── URL category param ────────────────────────────────────────────────────
+  const lastCategoryRef = useRef(urlCategory);
   useEffect(() => {
-    if (urlCategory && !selCats.includes(urlCategory)) setSelCats([urlCategory]);
-  }, [urlCategory]); // eslint-disable-line react-hooks/exhaustive-deps
+    const last = lastCategoryRef.current;
+    if (last === urlCategory) return;
+    lastCategoryRef.current = urlCategory;
+    setSelCats(prev => (urlCategory ? [urlCategory] : prev.filter(c => c !== last)));
+  }, [urlCategory]);
+  const clearUrlCategory = () => {
+    if (!urlCategory) return;
+    setSearchParams(prev => { const p = new URLSearchParams(prev); p.delete('category'); return p; }, { replace: true });
+  };
 
   // ── IntersectionObserver — load next page on scroll ───────────────────────
   const observer = useRef<IntersectionObserver | null>(null);
@@ -781,6 +814,18 @@ export default function Explore() {
   useEffect(() => {
     return () => { observer.current?.disconnect(); };
   }, []);
+
+  /** The point the current list is sorted around. */
+  const listCoords = useCallback(() => {
+    if (fetchModeRef.current !== 'city') return userCoords;
+    return cityResultRef.current ? { lat: cityResultRef.current.lat, lng: cityResultRef.current.lng } : null;
+  }, [userCoords]);
+
+  /** Nothing loaded: search again. A later page failed: load just that page again. */
+  const retry = () => {
+    if (pois.length > 0) void fetchPage(pageRef.current, listCoords());
+    else setRetryKey(k => k + 1);
+  };
 
   const lastPoiRef = useCallback((node: HTMLDivElement | null) => {
     if (observer.current) observer.current.disconnect();
@@ -793,22 +838,16 @@ export default function Explore() {
         if (fetchModeRef.current === 'city' && cityFetchExhaustedRef.current) return;
 
         pageRef.current += 1;
-        let coords: { lat: number; lng: number } | null;
-        if (fetchModeRef.current === 'city') {
-          coords = cityResultRef.current ? { lat: cityResultRef.current.lat, lng: cityResultRef.current.lng } : null;
-        } else {
-          coords = userCoords;
-        }
-        fetchPage(pageRef.current, coords);
+        fetchPage(pageRef.current, listCoords());
       }
     });
     if (node) observer.current.observe(node);
-  }, [hasMore, fetchPage, userCoords]);
+  }, [hasMore, fetchPage, listCoords]);
 
   // ── Client-side city-radius filter ───────────────────────────────────────
   // Pure display transform — never triggers a fetch.
   const displayedPois = useMemo(() => {
-    if (!cityResult || !debouncedSearch.trim()) return pois;
+    if (!cityResult || !debouncedSearch) return pois;
     return pois
       .flatMap(p => {
         const dist = haversineDistance(cityResult.lat, cityResult.lng, p.latitude, p.longitude);
@@ -821,7 +860,7 @@ export default function Explore() {
   // Relevance results: the best 20 first, the rest on request.
   const [semanticShown, setSemanticShown] = useState(SEMANTIC_PAGE);
   useEffect(() => { setSemanticShown(SEMANTIC_PAGE); }, [debouncedSearch]);
-  const isRelevanceList = !!semanticMeta && !!debouncedSearch.trim() && !cityResult;
+  const isRelevanceList = !!semanticMeta && !!debouncedSearch && !cityResult;
   const visiblePois = isRelevanceList ? displayedPois.slice(0, semanticShown) : displayedPois;
   const hiddenCount = displayedPois.length - visiblePois.length;
 
@@ -868,6 +907,7 @@ export default function Explore() {
 
   const handleBeforePoiNavigate = useCallback(() => {
     const snapshot: ExploreSnapshot = {
+      url: address,
       pois,
       totalCount,
       page: pageRef.current,
@@ -875,7 +915,7 @@ export default function Explore() {
     };
     sessionStorage.setItem(EXPLORE_SNAPSHOT_KEY, JSON.stringify(snapshot));
     sessionStorage.setItem(EXPLORE_FROM_DETAIL, '1');
-  }, [pois, totalCount]);
+  }, [pois, totalCount, address]);
 
   const activeFilterCount =
     selRegions.length + selCats.length + selDiffs.length +
@@ -883,7 +923,7 @@ export default function Explore() {
 
   let countLabel: string;
   if (cityResult) { countLabel = `${displayedPois.length} אתרים · קרוב ל-${cityResult.name}`; }
-  else if (semanticMeta && debouncedSearch.trim()) {
+  else if (semanticMeta && debouncedSearch) {
     countLabel = semanticMeta.translated
       ? `${displayedPois.length} תוצאות · לפי רלוונטיות · חיפשנו: "${semanticMeta.searchedAs}"`
       : `${displayedPois.length} תוצאות · לפי רלוונטיות`;
@@ -896,7 +936,7 @@ export default function Explore() {
     <div style={{ background: '#f0f4f3', minHeight: '100vh', paddingBottom: 40, direction: 'rtl' }}>
       {urlCategory && (
         <div style={{ background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)', padding: '10px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', direction: 'rtl' }}>
-          <button type="button" onClick={() => { setSelCats([]); setSearchParams({}, { replace: true }); }} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '4px 10px', color: '#fff', fontSize: 12, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>נקה</button>
+          <button type="button" onClick={() => { setSelCats([]); clearUrlCategory(); }} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '4px 10px', color: '#fff', fontSize: 12, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>נקה</button>
           <span style={{ color: '#fff', fontSize: 14, fontWeight: 700 }}>קטגוריה: {urlCategory}</span>
         </div>
       )}
@@ -964,7 +1004,7 @@ export default function Explore() {
       </div>
       {/* Count bar */}
       <div style={{ padding: '14px 20px 8px', textAlign: 'right' }}>
-        {renderStatusLabel(loading, pois.length, error, countLabel)}
+        {renderStatusLabel(loading, pois.length, failed, countLabel)}
       </div>
 
       {/* Grid */}
@@ -983,11 +1023,11 @@ export default function Explore() {
             הצג עוד ({hiddenCount})
           </button>
         )}
-        {!loading && !error && displayedPois.length === 0 && (
+        {!loading && !failed && displayedPois.length === 0 && (
           <div role="status" style={{ textAlign: 'center', padding: '48px 20px', color: '#475569', gridColumn: '1 / -1' }}>
             <div style={{ fontSize: 40, marginBottom: 12 }}><Glyph e="🔍" /></div>
             <div style={{ fontWeight: 800, fontSize: 17, color: '#1a2e2a' }}>
-              {cityResult ? `לא נמצאו אתרים בקרבת ${cityResult.name}` : debouncedSearch.trim() ? `לא מצאנו אתרים עבור "${debouncedSearch.trim()}"` : 'לא נמצאו אתרים שמתאימים לסינון'}
+              {cityResult ? `לא נמצאו אתרים בקרבת ${cityResult.name}` : debouncedSearch ? `לא מצאנו אתרים עבור "${debouncedSearch}"` : 'לא נמצאו אתרים שמתאימים לסינון'}
             </div>
             <div style={{ fontSize: 14, marginTop: 6 }}>
               {activeFilterCount > 0 ? 'אפשר לנקות חלק מהמסננים, ' : ''}לבדוק את האיות, או לנסות אחד מאלה:
@@ -1003,6 +1043,8 @@ export default function Explore() {
           </div>
         )}
       </div>
+
+      {failed && !loading && <LoadError message="לא הצלחנו לטעון את האתרים" onRetry={retry} />}
 
       {loading && pois.length > 0 && (
         <div style={{ textAlign: 'center', padding: '10px 20px 30px', color: '#0d9e6e', fontWeight: 600 }}>
@@ -1020,7 +1062,7 @@ export default function Explore() {
         dynamicRegions={regions} dynamicCategories={categories}
         sortByProximity={sortByProximity} handleProximityToggle={handleProximityToggle}
         geoLoading={geoLoading} geoError={geoError}
-        onClearUrl={() => { if (searchParams.toString()) setSearchParams({}, { replace: true }); }}
+        onClearUrl={clearUrlCategory}
       />
 
       <TripBucketFab />

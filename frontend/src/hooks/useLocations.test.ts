@@ -3,7 +3,8 @@ import { renderHook, waitFor } from '@testing-library/react'
 import React from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-vi.mock('../api', () => ({
+vi.mock('../api', async orig => ({
+  ...(await orig<typeof import('../api')>()),
   api: {
     regions: { list: vi.fn() },
     locations: {

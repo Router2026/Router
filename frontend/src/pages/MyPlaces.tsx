@@ -8,6 +8,7 @@ import { api, toast, type CommunityPoiSubmission } from '../api';
 import { useAuth } from '../context/AuthContext';
 import Glyph from '../components/Glyph';
 import ConfirmDelete from '../components/ConfirmDelete';
+import LoadError from '../components/LoadError';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -137,16 +138,18 @@ export default function MyPlaces() {
   const [places, setPlaces] = useState<CommunityPoiSubmission[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [filter, setFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!user) { setLoading(false); return; }
     api.communityPois.myPlaces()
-      .then(setPlaces)
-      .catch(() => setError('שגיאה בטעינת המיקומים'))
+      .then(list => { setPlaces(list); setLoadFailed(false); })
+      .catch(() => setLoadFailed(true))
       .finally(() => setLoading(false));
-  }, [user]);
+  }, [user, reloadKey]);
 
   const handleDelete = async (id: number) => {
     try {
@@ -170,6 +173,8 @@ export default function MyPlaces() {
   }
 
   if (loading) return <Spinner label="טוען את המיקומים שלך..." />;
+
+  if (loadFailed) return <LoadError page message="המיקומים שלך לא נטענו" onRetry={() => { setLoading(true); setReloadKey(k => k + 1); }} />;
 
   const filtered = filter === 'all' ? places : places.filter(p => p.status === filter);
   const counts = {

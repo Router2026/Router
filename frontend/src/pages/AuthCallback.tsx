@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Glyph from '../components/Glyph';
+import { timeoutSignal } from '../api';
 
 const API_URL = (import.meta.env.VITE_API_URL ?? '');
 
@@ -39,6 +40,7 @@ export default function AuthCallback() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ access_token: accessToken }),
+      signal: timeoutSignal(20_000),
     })
       .then(r => r.json())
       .then(async data => {
@@ -49,7 +51,7 @@ export default function AuthCallback() {
           throw new Error(data.error || 'Login failed');
         }
       })
-      .catch(e => setError(e.message || 'שגיאה בכניסה עם Google'));
+      .catch(e => setError(e?.name === 'TimeoutError' ? 'השרת לא ענה בזמן. חזרו לכניסה ונסו שוב.' : e.message || 'שגיאה בכניסה עם Google'));
   // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional one-shot: runs once on mount to process the OAuth hash
   }, []);
 

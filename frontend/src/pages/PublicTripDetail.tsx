@@ -17,6 +17,8 @@ import Spinner from '../components/Spinner';
 import ConfirmDelete from '../components/ConfirmDelete';
 import { escapeHtml } from '../utils/helper';
 import { useSeo } from '../seo';
+import LoadError from '../components/LoadError';
+import { isMissing } from '../utils/loadError';
 import {
   usePublicTrip,
   useTripLikes, useToggleTripLike,
@@ -179,7 +181,7 @@ export default function PublicTripDetail() {
   const stopSearchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ── Cached data fetching (replaces separate useEffect + setState) ─────
-  const { data: tripData, isLoading: tripLoading, isError: tripError } = usePublicTrip(tripId);
+  const { data: tripData, isLoading: tripLoading, isError: tripError, error: tripErr, isFetching: tripFetching, refetch: refetchTrip } = usePublicTrip(tripId);
 
   // Sync derived display state when trip data loads
   useEffect(() => {
@@ -221,7 +223,7 @@ export default function PublicTripDetail() {
   const delMediaMut     = useDeleteTripCommunityMedia(tripId);
 
   const loading  = tripLoading;
-  const notFound = tripError;
+  const notFound = tripError && isMissing(tripErr);
 
   const isOwner = !!user && Number(user.id) === trip?.user_id;
 
@@ -407,6 +409,10 @@ export default function PublicTripDetail() {
       <div style={{ color: '#64748b', fontSize: 14 }}>טוען מסלול...</div>
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>
+  );
+
+  if (tripError && !notFound && !trip) return (
+    <LoadError page message="המסלול לא נטען" busy={tripFetching} onRetry={() => { void refetchTrip(); }} />
   );
 
   if (notFound || !trip) return (

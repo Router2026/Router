@@ -1,18 +1,22 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { base44 } from '../api';
+import LoadError from '../components/LoadError';
+import PageSkeleton from '../components/PageSkeleton';
 
 const TAGS = ['הכל', 'טבע', 'מים', 'היסטוריה', 'נוף'];
 
 export default function CommunityVideos() {
   const navigate = useNavigate();
   const [videos, setVideos] = useState<unknown[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [reloadKey, setReloadKey] = useState(0);
   const [selectedTag, setSelectedTag] = useState('הכל');
   const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    base44.entities.VideoPost.list().then(data => setVideos(data));
-  }, []);
+    base44.entities.VideoPost.list().then(data => { setVideos(data); setStatus('ready'); }).catch(() => setStatus('failed'));
+  }, [reloadKey]);
 
   const handleLike = async (id: string, current: number) => {
     if (likedIds.has(id)) return;
@@ -85,6 +89,8 @@ export default function CommunityVideos() {
 
         {/* Videos */}
         <div style={{ padding: '8px 16px 24px' }}>
+          {status === 'loading' && <PageSkeleton header={false} />}
+          {status === 'failed' && <LoadError message="הסרטונים לא נטענו" onRetry={() => { setStatus('loading'); setReloadKey(k => k + 1); }} />}
           {videos.map(video => (
             <div key={video.id} style={{
               background: '#fff', borderRadius: 16,

@@ -25,6 +25,8 @@ import { askConfirm } from '../utils/confirm';
 import { ArrowRight, Flag, House, Navigation, Pencil, Pin } from 'lucide-react';
 import { ROUTE_NAME_MAX, routeNameError } from '../utils/validation';
 import PageSkeleton from '../components/PageSkeleton';
+import LoadError from '../components/LoadError';
+import { isMissing } from '../utils/loadError';
 
 // ── Share icon helper ─────────────────────────────────────────────────────────
 
@@ -76,6 +78,7 @@ export default function TripDetail() {
   const location = useLocation();
   /** Where "back" goes: a visitor from a shared link has no trips list to return to. */
   const backTo = userId ? "/MyTrips" : "/";
+  const [loadFailed, setLoadFailed] = useState(false);
   const [editing, setEditing] = useState(false);
   const [savedOffline, setSavedOffline] = useState(() => isTripSaved(tripId));
   const [saveProgress, setSaveProgress] = useState<number | null>(null);
@@ -88,7 +91,7 @@ export default function TripDetail() {
     if (!tripId) { setLoading(false); return; }
     api.trips.get(tripId, linkKey)
       .then(data => { setTrip(data); refreshSavedTrip(data); setLoading(false); })
-      .catch(() => {
+      .catch((err) => {
         const saved = getSavedTrip(tripId);
         if (saved) {
           setTrip(saved.trip);
@@ -96,8 +99,9 @@ export default function TripDetail() {
           setLoading(false);
           return;
         }
-        // Missing, private, or no network and no saved copy: show "not found" rather than
-        // some other trip of the user's.
+        // Missing or private: "not found", never some other trip of the user's. No answer at all
+        // and no saved copy: say that, with a retry.
+        setLoadFailed(!isMissing(err));
         setLoading(false);
       });
   }, [tripId, linkKey, reloadKey]);
@@ -167,6 +171,10 @@ export default function TripDetail() {
   };
 
   if (loading || authLoading) return <PageSkeleton />;
+
+  if (!trip && loadFailed) return (
+    <LoadError page message="המסלול לא נטען" onRetry={() => { setLoadFailed(false); setLoading(true); setReloadKey(k => k + 1); }} />
+  );
 
   if (!trip) return (
     <div style={{ padding: 40, textAlign: "center", color: "#64748b" }}>

@@ -8,6 +8,8 @@ import { api, type CommunityPoiSubmission } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { CATEGORIES } from '../utils/constants';
 import Glyph from '../components/Glyph';
+import LoadError from '../components/LoadError';
+import { isMissing } from '../utils/loadError';
 
 const DIFFICULTIES = ['קל - משפחות', 'קל', 'בינוני', 'קשה', 'מאתגר'];
 
@@ -107,6 +109,8 @@ export default function EditMyPlace() {
   const [photoCredit, setPhotoCredit] = useState('');
   const [photos, setPhotos] = useState<string[]>([]);
 
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // ── Load existing POI ──────────────────────────────────────────────────────
@@ -133,9 +137,9 @@ export default function EditMyPlace() {
         setPhotoCredit(p.photo_credit ?? '');
         setPhotos(p.photos ?? []);
       })
-      .catch(() => setError('לא ניתן לטעון את המיקום'))
+      .catch(err => { if (isMissing(err)) setError('לא ניתן לטעון את המיקום'); else setLoadFailed(true); })
       .finally(() => setLoading(false));
-  }, [id, user]);
+  }, [id, user, reloadKey]);
 
   // ── Photo upload ───────────────────────────────────────────────────────────
 
@@ -218,6 +222,8 @@ export default function EditMyPlace() {
   }
 
   if (loading) return <Spinner label="טוען מיקום..." />;
+
+  if (loadFailed && !poi) return <LoadError page message="המיקום לא נטען" onRetry={() => { setLoadFailed(false); setLoading(true); setReloadKey(k => k + 1); }} />;
 
   if (error && !poi) {
     return (

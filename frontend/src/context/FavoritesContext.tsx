@@ -9,6 +9,8 @@ import { toast } from 'sonner';
 interface FavoritesContextValue {
   favorites:      FavoriteLocation[];
   loading:        boolean;
+  /** The list couldn't be loaded: an empty list doesn't mean "no favorites". */
+  failed:         boolean;
   isFavorite:     (locationId: number | string) => boolean;
   toggleFavorite: (locationId: number) => Promise<void>;
   refresh:        () => void;
@@ -20,19 +22,20 @@ export function FavoritesProvider({ children }: Readonly<{ children: React.React
   const { user, isGuest } = useAuth();
   const [favorites, setFavorites] = useState<FavoriteLocation[]>([]);
   const [loading, setLoading]     = useState(false);
+  const [failed, setFailed]       = useState(false);
   const pendingRef = useRef(new Set<number>());
 
   const fetchFavorites = useCallback(() => {
     setLoading(true);
     api.favorites.list()
-      .then(setFavorites)
-      .catch(() => setFavorites([]))
+      .then(list => { setFavorites(list); setFailed(false); })
+      .catch(() => { setFavorites([]); setFailed(true); })
       .finally(() => setLoading(false));
   }, []);
 
   // Reload whenever the logged-in user changes
   useEffect(() => {
-    if (!user || isGuest) { setFavorites([]); return; }
+    if (!user || isGuest) { setFavorites([]); setFailed(false); return; }
     fetchFavorites();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- depend only on id to avoid infinite loops from object identity changes
   }, [user?.id, isGuest]);
@@ -81,8 +84,8 @@ export function FavoritesProvider({ children }: Readonly<{ children: React.React
   }, [user, isGuest, isFavorite, fetchFavorites]);
 
   const value = useMemo(
-    () => ({ favorites, loading, isFavorite, toggleFavorite, refresh: fetchFavorites }),
-    [favorites, loading, isFavorite, toggleFavorite, fetchFavorites],
+    () => ({ favorites, loading, failed, isFavorite, toggleFavorite, refresh: fetchFavorites }),
+    [favorites, loading, failed, isFavorite, toggleFavorite, fetchFavorites],
   );
 
   return (

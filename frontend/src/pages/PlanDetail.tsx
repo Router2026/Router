@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { api, ApiError, type PlanGroupType, type PlanStage, type PlanState, type Region } from '../api';
+import { api, type PlanGroupType, type PlanStage, type PlanState, type Region } from '../api';
 import { useAuth } from '../context/AuthContext';
 import PlacesTab from '../components/plans/PlacesTab';
 import DatesTab from '../components/plans/DatesTab';
@@ -17,7 +17,9 @@ import { C, GROUP_TYPES, STAGES, btn, card, chip, formatDay, input, kindMeta, la
 import { AvatarStack } from '../components/plans/Avatar';
 import Glyph from '../components/Glyph';
 import { askConfirm } from '../utils/confirm';
+import LoadError from '../components/LoadError';
 import PageSkeleton from '../components/PageSkeleton';
+import { isMissing } from '../utils/loadError';
 
 const REFRESH_MS = 15_000;
 
@@ -43,7 +45,7 @@ export default function PlanDetail() {
   const signedIn = !!user && !isGuest;
 
   const [state, setState] = useState<PlanState | null>(null);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'missing'>('loading');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'failed'>('loading');
   const [busy, setBusy] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
 
@@ -54,8 +56,8 @@ export default function PlanDetail() {
       setStatus('ready');
     } catch (err) {
       // 401/404: not a member (or the plan is gone). Keep showing the last state on a network blip.
-      if (err instanceof ApiError && (err.status === 401 || err.status === 404)) setStatus('missing');
-      else setStatus(s => (s === 'loading' ? 'missing' : s));
+      if (isMissing(err)) setStatus('missing');
+      else setStatus(s => (s === 'loading' ? 'failed' : s));
     }
   }, [planId]);
 
@@ -86,6 +88,9 @@ export default function PlanDetail() {
 
   if (status === 'loading') {
     return <PageSkeleton />;
+  }
+  if (status === 'failed') {
+    return <LoadError page message="התוכנית לא נטענה" onRetry={() => { setStatus('loading'); void load(); }} />;
   }
   if (status === 'missing' || !state) {
     return (

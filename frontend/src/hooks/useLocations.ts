@@ -4,7 +4,7 @@ import React from 'react';
 // Home, Explore, MapView, POIDetail all share one copy of each query.
 
 import { useQuery } from '@tanstack/react-query';
-import { api, type POI, type NearbyPOI, type Region } from '../api';
+import { api, GET_TIMEOUT_MS, timeoutSignal, type POI, type NearbyPOI, type Region } from '../api';
 
 // ── Stable query-key factory ──────────────────────────────────────────────────
 
@@ -139,7 +139,7 @@ export function useLocationMeta() {
     return useQuery<LocationMeta>({
         queryKey: locationKeys.meta(),
         queryFn: async () => {
-            const res = await fetch(`${import.meta.env.VITE_API_URL ?? ''}/api/locations/meta`);
+            const res = await fetch(`${import.meta.env.VITE_API_URL ?? ''}/api/locations/meta`, { signal: timeoutSignal(GET_TIMEOUT_MS) });
             // Throw so React Query retries, rather than caching an empty answer for an hour
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const json = await res.json();

@@ -35,6 +35,7 @@ import { toast } from 'sonner';
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
+import LoadError from '../components/LoadError';
 
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl;
 L.Icon.Default.mergeOptions({ iconUrl: markerIcon, iconRetinaUrl: markerIcon2x, shadowUrl: markerShadow });
@@ -385,7 +386,7 @@ export default function MapView() {
     }, 400);
   }, [setSearchParams]);
 
-  const { data: regions = [], isError } = useRegions();
+  const { data: regions = [], isError, isFetching: regionsFetching, refetch: refetchRegions } = useRegions();
   const regionPlaces = useLocationsByRegion(selectedRegion?.name ?? null);
   const around = usePlacesAround(me);
   const { data: allPois = NO_PLACES, isLoading } = me ? around : regionPlaces;
@@ -466,6 +467,8 @@ export default function MapView() {
     else if (allPois.length === 0) countText = `לא מצאנו אתרים עד ${AROUND_ME_KM} ק״מ ממך`;
     else if (allPois.length >= AROUND_ME_LIMIT && !activeFilterCount) countText = `${AROUND_ME_LIMIT} האתרים הקרובים אליך`;
     else countText = `${pois.length} אתרים עד ${AROUND_ME_KM} ק״מ ממך`;
+  } else if (regionPlaces.isError) {
+    countText = 'האתרים לא נטענו.';
   } else if (capped) {
     countText = activeFilterCount ? `${pois.length} מתוך ${REGION_MAP_LIMIT} המדורגים ביותר` : `${REGION_MAP_LIMIT} האתרים המדורגים ביותר`;
   }
@@ -474,7 +477,7 @@ export default function MapView() {
     <div style={{ position: 'relative', width: '100%', height: 'calc(100dvh - var(--nav-h) - var(--safe-top))', overflow: 'hidden', direction: 'rtl', '--fab-bottom': 'calc(146px + var(--safe-bottom))' } as React.CSSProperties}>
       {/* Top bar */}
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1100, background: '#fff', padding: 'calc(var(--safe-top) + 12px) 20px 10px', boxShadow: '0 2px 16px rgba(0,0,0,0.08)', direction: 'rtl', display: 'flex', alignItems: 'center', gap: 12 }}>
-        {isError && <div style={{ width: '100%', textAlign: 'center', color: '#dc2626', fontSize: 13, fontWeight: 700 }}>שגיאה בטעינת אזורים</div>}
+        {isError && <div style={{ width: '100%' }}><LoadError message="האזורים לא נטענו" busy={regionsFetching} onRetry={() => { void refetchRegions(); }} /></div>}
         {!isError && (selectedRegion || me) ? (
           <>
             <div style={{ width: 12, height: 12, borderRadius: '50%', background: selectedRegion?.color ?? '#2563eb', flexShrink: 0 }} />
@@ -482,6 +485,10 @@ export default function MapView() {
               <div style={{ fontSize: 17, fontWeight: 800, color: '#1a2e2a' }}>{selectedRegion?.name ?? 'סביבך'}</div>
               <div style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}>
                 {isLoading ? 'טוען...' : countText}
+                {!me && regionPlaces.isError && !isLoading && (
+                  <button type="button" onClick={() => { void regionPlaces.refetch(); }}
+                    style={{ marginInlineStart: 8, background: 'none', border: 'none', padding: 0, color: '#0d9e6e', fontSize: 12, fontWeight: 800, cursor: 'pointer', textDecoration: 'underline', fontFamily: 'inherit' }}>נסה שוב</button>
+                )}
                 {activeFilterCount > 0 ? ` (${activeFilterCount} פילטרים)` : ''}
               </div>
               {capped && !isLoading && (

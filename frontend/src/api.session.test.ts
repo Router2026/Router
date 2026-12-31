@@ -69,4 +69,28 @@ describe('session handling', () => {
     await vi.advanceTimersByTimeAsync(GET_TIMEOUT_MS + 10);
     await check;
   });
+
+  it('a token refresh that hangs does not hold the page forever', async () => {
+    vi.useFakeTimers();
+    setAuthToken(jwt(nowSec() - 10));
+    localStorage.setItem('router_refresh_token', 'r1');
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => (url.endsWith('/auth/refresh')
+      ? new Promise((_res, rej) => { init?.signal?.addEventListener('abort', () => rej(init.signal!.reason)); })
+      : Promise.resolve(json({ data: [] })))));
+    const done = vi.fn();
+    void api.regions.list().then(done);
+    await vi.advanceTimersByTimeAsync(GET_TIMEOUT_MS + 10);
+    expect(done).toHaveBeenCalled();
+    expect(localStorage.getItem('router_refresh_token')).toBe('r1'); // no answer isn't "session over"
+  });
+
+  it('slow server errors stop being retried once the time budget is used', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(() => new Promise(res => { setTimeout(() => res(json({}, 503)), 8000); }));
+    vi.stubGlobal('fetch', fetchMock);
+    const check = expect(api.regions.list()).rejects.toMatchObject({ status: 503 });
+    await vi.advanceTimersByTimeAsync(20_000);
+    await check;
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });
