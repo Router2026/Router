@@ -12,6 +12,7 @@ import FavoriteButton from '../components/FavoriteButton';
 import Glyph from '../components/Glyph';
 import RatingBadges from '../components/RatingBadges';
 import { ratingFromRow } from '../utils/ratings';
+import LoadError from '../components/LoadError';
 import PageSkeleton from '../components/PageSkeleton';
 
 const DIFF_COLOR: Record<string, string> = {
@@ -22,7 +23,7 @@ const DIFF_COLOR: Record<string, string> = {
 export default function Favorites() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const { favorites, loading } = useFavorites();
+  const { favorites, loading, failed, refresh } = useFavorites();
 
   if (!user) {
     return (
@@ -48,7 +49,7 @@ export default function Favorites() {
     <div style={{ background: '#f8fafc', minHeight: '100vh', direction: 'rtl', paddingBottom: 80 }}>
       {/* Header */}
       <div style={{ background: '#fff', borderBottom: '1px solid #f0f0f0', padding: '24px 20px 20px' }}>
-        <div style={{ maxWidth: 680, margin: '0 auto' }}>
+        <div className="wide-on-desktop" style={{ maxWidth: 680, margin: '0 auto' }}>
           <div style={{ fontSize: 24, fontWeight: 800, color: '#1a2e2a' }}>המועדפים שלי</div>
           <div style={{ fontSize: 14, color: '#64748b', marginTop: 4 }}>{favorites.length} מיקומים שמורים</div>
         </div>
@@ -56,7 +57,7 @@ export default function Favorites() {
 
       {/* Map */}
       {pinsWithCoords.length > 0 && (
-        <div style={{ height: 220 }}>
+        <div className="fav-map" style={{ height: 220 }}>
           <MapContainer center={mapCenter} zoom={8} style={{ height: '100%' }} zoomControl={false} attributionControl={false}>
             <BaseTileLayer />
             <FitPins points={pinsWithCoords.map(f => [f.latitude!, f.longitude!] as [number, number])} />
@@ -76,11 +77,12 @@ export default function Favorites() {
       )}
 
       {/* List */}
-      <div style={{ maxWidth: 680, margin: '0 auto', padding: '20px 16px' }}>
+      <div className="wide-on-desktop" style={{ maxWidth: 680, margin: '0 auto', padding: '20px 16px' }}>
         {loading && (
           <PageSkeleton header={false} />
         )}
-        {!loading && !favorites.length && (
+        {!loading && failed && !favorites.length && <LoadError message="המועדפים לא נטענו" onRetry={refresh} />}
+        {!loading && !failed && !favorites.length && (
           <div style={{ textAlign: 'center', padding: 60 }}>
             <div style={{ fontSize: 48, marginBottom: 12 }}><Glyph e="💔" /></div>
             <div style={{ fontSize: 18, fontWeight: 700, color: '#1a2e2a' }}>אין מועדפים עדיין</div>
@@ -91,7 +93,7 @@ export default function Favorites() {
           </div>
         )}
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="cards-2col" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {favorites.map(fav => (
             <button
               key={fav.id}

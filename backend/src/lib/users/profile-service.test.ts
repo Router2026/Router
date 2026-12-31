@@ -98,6 +98,20 @@ describe('updateProfile', () => {
     expect(sql).toContain('RETURNING')
   })
 
+  it('refuses a username that is an email, but lets an old odd one stay', async () => {
+    mockDb.query.mockResolvedValueOnce({ rows: [{ username: 'dana.k' }] })
+    await expect(updateProfile(1, { username: 'dana@x.com' })).rejects.toMatchObject({ code: 'USERNAME_INVALID' })
+    expect(mockDb.query).toHaveBeenCalledTimes(1)
+
+    mockDb.query.mockReset()
+    mockDb.query
+      .mockResolvedValueOnce({ rows: [{ username: 'dana.k' }] })
+      .mockResolvedValueOnce({ rows: [{ id: 1 }] })
+      .mockResolvedValueOnce({ rows: [sampleRow] })
+    await updateProfile(1, { username: 'dana.k', bio: 'x' })
+    expect(mockDb.query.mock.calls[1][0]).not.toContain('username =')
+  })
+
   it('does not check username clash when username not being updated', async () => {
     mockDb.query
       .mockResolvedValueOnce({ rows: [{ id: 1 }] })

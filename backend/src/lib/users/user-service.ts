@@ -42,6 +42,10 @@ function rowToUser(row: Record<string, unknown>): RouterUser {
   };
 }
 
+function withoutEmail({ email: _email, ...rest }: RouterUser): Omit<RouterUser, "email"> {
+  return rest;
+}
+
 export async function getCurrentUser(): Promise<RouterUser | null> {
   const { rows } = await rawDb.query(
     `SELECT id, email, full_name, username, ${XP_EXPR} AS xp, xp_points,
@@ -51,17 +55,17 @@ export async function getCurrentUser(): Promise<RouterUser | null> {
   return rows.length ? rowToUser(rows[0]) : null;
 }
 
-export async function getLeaderboard(): Promise<RouterUser[]> {
+/** Public, also without an account: no email addresses, not even one saved as someone's name. */
+export async function getLeaderboard(): Promise<Omit<RouterUser, "email">[]> {
   const { rows } = await rawDb.query(
-    `SELECT id, email, full_name, username,
+    `SELECT id, CASE WHEN full_name LIKE '%@%' THEN NULL ELSE full_name END AS full_name, username,
             ${XP_EXPR} AS xp, xp_points,
             level, reports_count, reviews_count, trips_count, created_at
      FROM   users
      ORDER  BY xp_points DESC
      LIMIT  50`
   );
-  if (!rows.length) return MOCK_LEADERBOARD;
-  return rows.map(rowToUser);
+  return (rows.length ? rows.map(rowToUser) : MOCK_LEADERBOARD).map(withoutEmail);
 }
 
 export async function getStats(): Promise<{

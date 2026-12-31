@@ -42,7 +42,9 @@ body {
 }
 
 /* Leaflet map: always LTR internally */
+/* The background is what shows while a tile loads: Leaflet's own grey looks like a broken map. */
 .leaflet-container { direction: ltr; }
+div.leaflet-container { background: #eef1e6; } /* div: leaflet.css may load after this file */
 
 /* Custom Leaflet popup styling */
 .leaflet-popup-content-wrapper {
@@ -75,6 +77,8 @@ body {
   font-size: 13px !important;
   font-weight: 800 !important;
   color: #1a2e2a !important;
+  /* Reads over the basemap's own names and roads. */
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 5px #fff, 0 0 6px #fff;
   white-space: nowrap !important;
   pointer-events: none !important;
 }
@@ -130,7 +134,11 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
   /* The guest banner sits above the shell, so the rail covered its start (right) edge and cut the text. */
   body:has(.app-shell.has-nav) .guest-banner { margin-right: 92px; }
   /* Wider reading column for pages built for phones. */
-  .wide-on-desktop { max-width: 1080px !important; }
+  .wide-on-desktop { max-width: 1180px !important; }
+  /* One question or one stop at a time: wider than a phone, but lines stay readable. */
+  .mid-on-desktop { max-width: 860px !important; }
+  /* Clip, not hidden: hidden makes <main> a scroll box of its own, and nothing inside it can stick. */
+  .app-main { overflow-x: clip !important; }
   /* Filter chips: a scroll strip on phones, wrapped rows on a wide screen (no cut-off chip, no scrollbar). */
   .chips-row { overflow-x: visible !important; }
   .chips-row > div { flex-wrap: wrap; }
@@ -138,6 +146,19 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
   .actions-2col { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .actions-2col > .span-all, .cards-2col > .span-all { grid-column: 1 / -1; }
   .cards-2col { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; align-items: start; }
+  /* As many cards in a row as fit. */
+  .cards-auto { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)) !important; gap: 16px !important; align-items: start; }
+  .cards-auto > * { margin-bottom: 0 !important; }
+  .cards-auto > :is([role='alert'], [aria-busy]) { grid-column: 1 / -1; }
+  /* A route page: the cards in reading order at the start, and .desk-side (the map, or the stops)
+     next to all of them, in view while they scroll. Without a .desk-side it is one column. */
+  .desk-split:has(> .desk-side) { display: grid !important; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: repeat(30, auto) 1fr; column-gap: 20px; row-gap: 0 !important; }
+  .desk-split > * { grid-column: 1; min-width: 0; }
+  .desk-split > .desk-side { grid-column: 2; grid-row: 1 / -1; align-self: start; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
+  .desk-map > div { height: min(620px, calc(100vh - 32px)) !important; }
+  .desk-split.spaced > * { margin-bottom: 14px !important; }
+  .fav-map { height: 340px !important; }
+  .build-bar { max-width: 760px !important; }
 }
 @media (min-width: 1024px) {
   .home-actions { grid-template-columns: repeat(4, 1fr) !important; }

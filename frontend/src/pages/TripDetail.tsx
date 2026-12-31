@@ -25,6 +25,8 @@ import { askConfirm } from '../utils/confirm';
 import { ArrowRight, Flag, House, Navigation, Pencil, Pin } from 'lucide-react';
 import { ROUTE_NAME_MAX, routeNameError } from '../utils/validation';
 import PageSkeleton from '../components/PageSkeleton';
+import LoadError from '../components/LoadError';
+import { isMissing } from '../utils/loadError';
 
 // ── Share icon helper ─────────────────────────────────────────────────────────
 
@@ -76,6 +78,7 @@ export default function TripDetail() {
   const location = useLocation();
   /** Where "back" goes: a visitor from a shared link has no trips list to return to. */
   const backTo = userId ? "/MyTrips" : "/";
+  const [loadFailed, setLoadFailed] = useState(false);
   const [editing, setEditing] = useState(false);
   const [savedOffline, setSavedOffline] = useState(() => isTripSaved(tripId));
   const [saveProgress, setSaveProgress] = useState<number | null>(null);
@@ -88,7 +91,7 @@ export default function TripDetail() {
     if (!tripId) { setLoading(false); return; }
     api.trips.get(tripId, linkKey)
       .then(data => { setTrip(data); refreshSavedTrip(data); setLoading(false); })
-      .catch(() => {
+      .catch((err) => {
         const saved = getSavedTrip(tripId);
         if (saved) {
           setTrip(saved.trip);
@@ -96,8 +99,9 @@ export default function TripDetail() {
           setLoading(false);
           return;
         }
-        // Missing, private, or no network and no saved copy: show "not found" rather than
-        // some other trip of the user's.
+        // Missing or private: "not found", never some other trip of the user's. No answer at all
+        // and no saved copy: say that, with a retry.
+        setLoadFailed(!isMissing(err));
         setLoading(false);
       });
   }, [tripId, linkKey, reloadKey]);
@@ -168,6 +172,10 @@ export default function TripDetail() {
 
   if (loading || authLoading) return <PageSkeleton />;
 
+  if (!trip && loadFailed) return (
+    <LoadError page message="המסלול לא נטען" onRetry={() => { setLoadFailed(false); setLoading(true); setReloadKey(k => k + 1); }} />
+  );
+
   if (!trip) return (
     <div style={{ padding: 40, textAlign: "center", color: "#64748b" }}>
       <div style={{ fontSize: 40, marginBottom: 12 }}><Glyph e="🗺️" /></div>
@@ -210,7 +218,7 @@ export default function TripDetail() {
 
         {/* Header */}
         <div style={{ background: "linear-gradient(160deg, #0d9e6e 0%, #0bba7e 100%)", width: "100%" }}>
-          <div style={{ maxWidth: 600, margin: "0 auto", padding: "48px 20px 40px", display: "flex", gap: 16, alignItems: "flex-start" }}>
+          <div className="wide-on-desktop" style={{ maxWidth: 600, margin: "0 auto", padding: "48px 20px 40px", display: "flex", gap: 16, alignItems: "flex-start" }}>
             <button onClick={() => navigate(backTo)}
               style={{ flexShrink: 0, display: "inline-flex", alignItems: "center", gap: 4, background: "rgba(255,255,255,0.2)", border: "none", borderRadius: 12, padding: "8px 12px", cursor: "pointer", color: "#fff", fontSize: 13, fontFamily: "Heebo, sans-serif" }}>
               <ArrowRight size={15} aria-hidden /> חזרה
@@ -228,7 +236,7 @@ export default function TripDetail() {
           </div>
         </div>
 
-        <div style={{ maxWidth: 600, margin: "0 auto", padding: "20px 16px", paddingBottom: 100 }}>
+        <div className="wide-on-desktop desk-split" style={{ maxWidth: 600, margin: "0 auto", padding: "20px 16px", paddingBottom: 100 }}>
 
           {editing && (
             <TripEditForm trip={trip} onCancel={() => setEditing(false)}
@@ -275,7 +283,7 @@ export default function TripDetail() {
 
           {/* Map */}
           {stopsWithCoords.length > 0 && (
-            <div ref={mapBox} style={{ marginBottom: 16 }}>
+            <div ref={mapBox} className="desk-side desk-map" style={{ marginBottom: 16 }}>
               <RouteMap
                 height={300}
                 activeId={activeStop}

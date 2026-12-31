@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { dayForStart } from "./trip-day";
 import { resolveTripDay } from "./wizard";
 
 // 2026-12-06 in Israel (UTC+2 in winter).
@@ -32,5 +33,14 @@ describe("resolveTripDay", () => {
 
   it("rolls the month over", () => {
     expect(resolveTripDay(req, new Date("2026-12-31T21:00:00+02:00")).date).toBe("2027-01-01");
+  });
+});
+
+describe("dayForStart", () => {
+  it("keeps the exact time: today while it is ahead or just passed, else tomorrow, and says so", () => {
+    expect(dayForStart("09:00", at("08:00"))).toEqual({ date: "2026-12-06", notice: null });
+    expect(dayForStart("09:00", at("09:40"))).toEqual({ date: "2026-12-06", notice: null });
+    expect(dayForStart("09:00", at("20:00"))).toMatchObject({ date: "2026-12-07" });
+    expect(dayForStart("09:00", at("20:00")).notice).toContain("למחר");
   });
 });

@@ -14,7 +14,7 @@ export default function PageSkeleton({ header = true, cards = 3 }: Readonly<{ he
     <div aria-busy="true" style={{ direction: 'rtl', minHeight: '60vh' }}>
       <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }} role="status">טוען…</span>
       {header && <div aria-hidden="true" style={{ ...block, borderRadius: 0, height: 150 }} />}
-      <div aria-hidden="true" style={{ maxWidth: 600, margin: '0 auto', padding: '20px 16px', display: 'grid', gap: 14 }}>
+      <div className="wide-on-desktop" aria-hidden="true" style={{ maxWidth: 600, margin: '0 auto', padding: '20px 16px', display: 'grid', gap: 14 }}>
         {Array.from({ length: cards }, (_, i) => (
           <div key={i} style={{ background: '#fff', borderRadius: 16, padding: 16, boxShadow: '0 2px 12px rgba(0,0,0,0.05)', display: 'grid', gap: 10 }}>
             <div style={{ ...block, height: 16, width: '40%' }} />

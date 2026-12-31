@@ -1,18 +1,22 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { base44 } from '../api';
+import LoadError from '../components/LoadError';
+import PageSkeleton from '../components/PageSkeleton';
 
 const TAGS = ['הכל', 'טבע', 'מים', 'היסטוריה', 'נוף'];
 
 export default function CommunityVideos() {
   const navigate = useNavigate();
   const [videos, setVideos] = useState<unknown[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [reloadKey, setReloadKey] = useState(0);
   const [selectedTag, setSelectedTag] = useState('הכל');
   const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    base44.entities.VideoPost.list().then(data => setVideos(data));
-  }, []);
+    base44.entities.VideoPost.list().then(data => { setVideos(data); setStatus('ready'); }).catch(() => setStatus('failed'));
+  }, [reloadKey]);
 
   const handleLike = async (id: string, current: number) => {
     if (likedIds.has(id)) return;
@@ -30,7 +34,7 @@ export default function CommunityVideos() {
         width: '100%',
       }}>
         {/* תוכן ההדר - ממורכז */}
-        <div style={{
+        <div className="wide-on-desktop" style={{
           maxWidth: 600, margin: '0 auto',
           padding: '48px 20px 40px',
           display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
@@ -58,7 +62,7 @@ export default function CommunityVideos() {
       </div>
 
       {/* Main Content - Container ממורכז */}
-      <div style={{ maxWidth: 600, margin: '0 auto', paddingBottom: 100 }}>
+      <div className="wide-on-desktop" style={{ maxWidth: 600, margin: '0 auto', paddingBottom: 100 }}>
 
         {/* Tags */}
         <div style={{ padding: '16px 16px 8px' }}>
@@ -84,7 +88,9 @@ export default function CommunityVideos() {
         </div>
 
         {/* Videos */}
-        <div style={{ padding: '8px 16px 24px' }}>
+        <div className="cards-auto" style={{ padding: '8px 16px 24px' }}>
+          {status === 'loading' && <PageSkeleton header={false} />}
+          {status === 'failed' && <LoadError message="הסרטונים לא נטענו" onRetry={() => { setStatus('loading'); setReloadKey(k => k + 1); }} />}
           {videos.map(video => (
             <div key={video.id} style={{
               background: '#fff', borderRadius: 16,

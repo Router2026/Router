@@ -1,5 +1,6 @@
 // User preferences for a single-day AI route, and the target stop count.
 
+import { realisticStops } from "@/lib/trip-agents/trip-day";
 import { parseTime } from "./sequence";
 import type { Candidate, LatLng } from "./types";
 import type { TripStyle } from "./categories";
@@ -38,6 +39,6 @@ export function computeTargetStops(
   const avgVisit = candidates.reduce((sum, c) => sum + c.durationMinutes, 0) / candidates.length;
   const fit = Math.round(available / (avgVisit + PER_STOP_OVERHEAD_MINUTES));
   const cap = prefs.maxStops ? Math.max(MIN_STOPS, Math.min(MAX_STOPS, prefs.maxStops)) : MAX_STOPS;
-  const target = Math.max(MIN_STOPS, Math.min(cap, fit));
+  const target = Math.max(MIN_STOPS, Math.min(cap, fit, realisticStops(available)));
   return Math.min(target, candidates.length);
 }

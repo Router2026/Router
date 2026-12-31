@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { POI } from '../api';
-import { buildSchedule, estimateDriveMinutes, fromMinutes, googleMapsRouteUrl, routeDistanceKm, type PlanMeta } from './routeSchedule';
+import { buildSchedule, estimateDriveMinutes, fromMinutes, googleMapsRouteUrl, planDeparture, routeDistanceKm, toMinutes, type PlanMeta } from './routeSchedule';
 
 const poi = (id: string, lat: number, lng: number, duration = 60): POI => ({
   id, name: `p${id}`, description: '', category: 'נחל', region: 'גליל עליון', latitude: lat, longitude: lng,
@@ -44,6 +44,28 @@ describe('buildSchedule', () => {
     const s = buildSchedule(pois, null, { lat: 32.9, lng: 35.6 });
     expect(s.stops[0].driveMinutesFromPrev).toBeGreaterThan(0);
     expect(s.stops[0].arrival).not.toBe('09:00');
+  });
+
+  it('derives every time from the departure: the first arrival is it plus the drive', () => {
+    for (const leave of ['06:30', '09:00', '13:15']) {
+      const s = buildSchedule(pois, null, { lat: 32.9, lng: 35.6 }, leave);
+      expect(s.startTime).toBe(leave);
+      expect(toMinutes(s.stops[0].arrival)).toBe(toMinutes(leave) + s.stops[0].driveMinutesFromPrev);
+      expect(s.totalMinutes).toBe(toMinutes(s.endTime) - toMinutes(leave));
+      expect(buildSchedule(pois, null, null, leave).stops[0].arrival).toBe(leave); // no start point: no drive
+    }
+  });
+
+  it("leaves before the agents' first stop by the drive to it, the same time for page and builder", () => {
+    const far: PlanMeta = { ...plan, stops: [{ ...plan.stops[0], drive_minutes_from_prev: 40 }, plan.stops[1]] };
+    expect(buildSchedule(pois, far, null).startTime).toBe('07:50');
+    expect(planDeparture(far)).toBe('07:50');
+    expect(planDeparture(null)).toBeNull();
+  });
+
+  it('counts a day that ends after midnight', () => {
+    const s = buildSchedule(pois, null, null, '22:30');
+    expect([s.endTime, s.totalMinutes]).toEqual(['01:00', 150]);
   });
 });
 

@@ -20,6 +20,7 @@ import { formatReportAge, isRecentReport, RECENT_REPORT_DAYS } from '../utils/re
 import { useAuth } from '../context/AuthContext';
 import { useGuestLock } from '../components/LockedFeature';
 import Glyph from '../components/Glyph';
+import LoadError from '../components/LoadError';
 
 const TYPES: Record<string, { label: string; color: string; bg: string }> = {
   צפיפות: { label: 'צפיפות', color: '#dc2626', bg: '#fef2f2' },
@@ -96,7 +97,7 @@ export default function Reports() {
   const queryKey = ['reports', 'list', selectedType] as const;
 
   // Per-type cache — switching back to a previously-viewed type is instant.
-  const { data: filtered = [], isLoading: loading } = useQuery({
+  const { data: filtered = [], isLoading: loading, isError, isFetching, refetch } = useQuery({
     queryKey,
     queryFn: () => api.reports.list({ type: selectedType === 'הכל' ? undefined : selectedType }),
     staleTime: 2 * 60 * 1000,
@@ -191,6 +192,8 @@ export default function Reports() {
             </svg>
             <div style={{ fontSize: 15, fontWeight: 700, color: '#64748b', marginTop: 12 }}>טוען דיווחים...</div>
           </div>
+        ) : isError && filtered.length === 0 ? (
+          <LoadError message="הדיווחים לא נטענו" busy={isFetching} onRetry={() => { void refetch(); }} />
         ) : (
           <div style={{ padding: '8px 16px 24px' }}>
             {recent.length > 0 && (

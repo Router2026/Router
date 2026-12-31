@@ -49,7 +49,15 @@ export default defineConfig({
               // cache by name). Workbox treats a tile older than maxAgeSeconds as a miss, so this
               // must outlast the gap between saving a trip and taking it.
               expiration: { maxEntries: 5000, maxAgeSeconds: 30 * 24 * 60 * 60 },
-              cacheableResponse: { statuses: [0, 200] },
+              // Real tiles only. The map asks with CORS, so a failure is no longer an unreadable
+              // "status 0" answer that would be kept, and shown as a grey square, for 30 days.
+              cacheableResponse: { statuses: [200] },
+              plugins: [{
+                // One entry per tile, with or without ?blankTile (the offline trips' keys have none).
+                cacheKeyWillBeUsed: async ({ request }) => request.url.split('?')[0],
+                // Unreadable answers kept by earlier versions: fetch the tile again.
+                cachedResponseWillBeUsed: async ({ cachedResponse }) => (cachedResponse?.type === 'opaque' ? null : cachedResponse),
+              }],
             },
           },
           {

@@ -87,10 +87,22 @@ export async function getProfile(userId: number): Promise<PublicProfile | null> 
   return rows.length ? rowToProfile(rows[0]) : null;
 }
 
+const USERNAME_RE = /^\w{3,20}$/; // as at sign-up
+
 export async function updateProfile(
   userId: number,
   input: UpdateProfileInput,
 ): Promise<PublicProfile> {
+  // The username is part of the public address (/u/<username>). An old one that breaks the rule may
+  // stay as it is, but nobody can switch to one (an email, say).
+  if (input.username !== undefined && !USERNAME_RE.test(input.username)) {
+    const { rows } = await rawDb.query(`SELECT username FROM users WHERE id = $1`, [userId]);
+    if (rows[0]?.username !== input.username) {
+      throw Object.assign(new Error("Invalid username"), { code: "USERNAME_INVALID" });
+    }
+    input = { ...input, username: undefined };
+  }
+
   const fields: string[] = [];
   const params: unknown[] = [];
 
@@ -111,7 +123,7 @@ export async function updateProfile(
   // Username uniqueness — check before update
   if (input.username) {
     const { rows: clash } = await rawDb.query(
-      `SELECT id FROM users WHERE username = $1 AND id <> $2`,
+      `SELECT id FROM users WHERE LOWER(username) = LOWER($1) AND id <> $2`,
       [input.username, userId]
     );
     if (clash.length) {

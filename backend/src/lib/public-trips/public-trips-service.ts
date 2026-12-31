@@ -11,6 +11,7 @@
 //     `has_more` without a separate COUNT(*) query.
 
 import { rawDb } from "@/lib/db/raw-client";
+import { PUBLIC_NAME } from "@/lib/users/public-name";
 import { awardXp, XP_REWARDS } from "@/lib/xp/xp-service";
 import { createRoute, type RouteStop } from "@/lib/routes/route-service";
 
@@ -31,6 +32,8 @@ export interface PublicTrip {
   is_public:        boolean;
   created_at:       Date;
   creator_username: string;
+  /** The name to show; the username is only the account's address. */
+  creator_name:     string;
   creator_avatar:   string | null;
   creator_xp:       number;
   location_count:   number;
@@ -131,6 +134,7 @@ function rowToTrip(r: Record<string, unknown>): PublicTrip {
     is_public:        true,
     created_at:       r.created_at  as Date,
     creator_username: (r.creator_username as string) || "משתמש",
+    creator_name:     (r.creator_name as string) || (r.creator_username as string) || "משתמש",
     creator_avatar:   (r.creator_avatar  as string) || null,
     creator_xp:       Number.parseInt(r.creator_xp as string, 10) || 0,
     location_count:   stops.length,
@@ -201,12 +205,16 @@ const BASE_SELECT = `
   COALESCE(r.ratings_count, 0)  AS ratings_count,
   reg.name AS region,
   u.username   AS creator_username,
+  ${PUBLIC_NAME} AS creator_name,
   u.avatar_url AS creator_avatar,
   COALESCE(u.xp_points, 0) AS creator_xp,
   ${STOPS_SUBQUERY}
 `;
 
 // ── public API ─────────────────────────────────────────────────────────────
+
+/** The route builder's style names, and what the AI planner calls the same thing. */
+const STYLE_ALIASES: Record<string, string[]> = { "נוף": ["צילום"], "מסלולים": ["טיולים"], "חופים": ["חוף"] };
 
 export async function getPublicTrips(query: PublicTripsQuery = {}): Promise<PublicTrip[]> {
   const conditions: string[] = ["r.is_public = TRUE", "r.user_id IS NOT NULL"];
@@ -225,8 +233,9 @@ export async function getPublicTrips(query: PublicTripsQuery = {}): Promise<Publ
     conditions.push(`r.difficulty = $${params.length}`);
   }
   if (query.style) {
-    params.push(query.style);
-    conditions.push(`r.style = $${params.length}`);
+    // A route can have several, in one column: "טבע, מים".
+    params.push([query.style, ...(STYLE_ALIASES[query.style] ?? [])]);
+    conditions.push(`regexp_split_to_array(r.style, '\\s*,\\s*') && $${params.length}::text[]`);
   }
   if (query.group_type) {
     params.push(query.group_type);
@@ -237,7 +246,7 @@ export async function getPublicTrips(query: PublicTripsQuery = {}): Promise<Publ
     params.push(`%${query.q.trim().replace(/[\\%_]/g, c => `\\${c}`)}%`);
     const p = `$${params.length}`;
     conditions.push(
-      `(r.name ILIKE ${p} OR u.username ILIKE ${p} OR reg.name ILIKE ${p}` +
+      `(r.name ILIKE ${p} OR u.username ILIKE ${p} OR ${PUBLIC_NAME} ILIKE ${p} OR reg.name ILIKE ${p}` +
       ` OR r.description ILIKE ${p} OR r.user_description ILIKE ${p})`
     );
   }

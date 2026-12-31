@@ -44,7 +44,7 @@ export function preferDryOnRain(check: WeatherCheck, needed: number): WeatherChe
   return { ...check, kept: dry, rainAvoided: check.kept.filter(rainy).map((c) => c.name) };
 }
 
-function toPoi(c: Candidate): PoiCandidate {
+export function toPoi(c: Candidate): PoiCandidate {
   return {
     id: c.locationId, name: c.name, category: c.category, regionName: null, lat: c.lat, lng: c.lng,
     durationMinutes: c.durationMinutes, difficulty: c.difficulty, hasWater: c.hasWater,

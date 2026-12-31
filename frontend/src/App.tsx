@@ -205,6 +205,7 @@ function AppRoutes() {
         <Route path="/join/:token" element={<Wrap name="PlanJoin"><PlanJoin /></Wrap>} />
         <Route path="/plans/:id" element={<Wrap name="PlanDetail"><PlanDetail /></Wrap>} />
         <Route path="/plans" element={<RequireAuth><Wrap name="Plans"><Plans /></Wrap></RequireAuth>} />
+        <Route path="/u/:username" element={<Wrap name="UserProfile"><PublicUserProfile /></Wrap>} />
         <Route path="/profile/:id" element={<Wrap name="UserProfile"><PublicUserProfile /></Wrap>} />
         {/* Shared trip links (WhatsApp): the server shows a shared trip to anyone, a private one only to its people */}
         <Route path="/TripDetail" element={<Wrap name="TripDetail"><TripDetail /></Wrap>} />

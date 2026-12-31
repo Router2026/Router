@@ -12,6 +12,8 @@ import {
   markSkipped, minuteOfDay, emptyProgress, recordPendingRecap, saveProgress, sunsetAt, toLiveStops, undoLast, type LiveProgress,
 } from '../utils/liveTrip';
 import Glyph from '../components/Glyph';
+import LoadError from '../components/LoadError';
+import { isMissing } from '../utils/loadError';
 import PageSkeleton from '../components/PageSkeleton';
 
 const C = { ink: '#1a2e2a', muted: '#64748b', faint: '#94a3b8', accent: '#0d9e6e', soft: '#f0fdf8', deep: '#065f46', amber: '#b45309', amberBg: '#fffbeb', red: '#b91c1c', redBg: '#fef2f2' };
@@ -50,6 +52,8 @@ export default function TripLive() {
   const [trip, setTrip] = useState<Trip | null>(null);
   const [offlineCopy, setOfflineCopy] = useState(false);
   const [loading, setLoading] = useState(Boolean(tripId));
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [stored, setStored] = useState<LiveProgress>(() => loadProgress(tripId));
   const [pos, setPos] = useState<{ lat: number; lng: number } | null>(null);
   const [geoError, setGeoError] = useState<string | null>(null);
@@ -61,12 +65,13 @@ export default function TripLive() {
     if (!tripId) return;
     api.trips.get(tripId)
       .then(t => { setTrip(t); refreshSavedTrip(t); })
-      .catch(() => {
+      .catch(err => {
         const saved = getSavedTrip(tripId);
         if (saved) { setTrip(saved.trip); setOfflineCopy(true); }
+        else setLoadFailed(!isMissing(err));
       })
       .finally(() => setLoading(false));
-  }, [tripId]);
+  }, [tripId, reloadKey]);
 
   // Past midnight the stored progress belongs to yesterday, so a new day starts clean.
   const today = localDate(now);
@@ -120,6 +125,9 @@ export default function TripLive() {
   const sunsetMin = sunset ? minuteOfDay(sunset) : null;
 
   if (loading) return <PageSkeleton />;
+  if (!trip && loadFailed) {
+    return <LoadError page message="המסלול לא נטען. בלי קליטה אפשר לפתוח רק מסלולים ששמרתם במכשיר." onRetry={() => { setLoadFailed(false); setLoading(true); setReloadKey(k => k + 1); }} />;
+  }
   if (!trip) {
     return (
       <div style={{ padding: 40, textAlign: 'center', color: C.faint }}>
@@ -139,7 +147,7 @@ export default function TripLive() {
   return (
     <div style={{ background: '#f8fafc', minHeight: '100vh', direction: 'rtl' }}>
       <div style={{ background: 'linear-gradient(160deg, #0d9e6e 0%, #0bba7e 100%)' }}>
-        <div style={{ maxWidth: 600, margin: '0 auto', padding: '40px 20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <div className="mid-on-desktop" style={{ maxWidth: 600, margin: '0 auto', padding: '40px 20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <button type="button" onClick={() => navigate(`/TripDetail?id=${tripId}`)}
             style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 12, padding: '8px 12px', cursor: 'pointer', color: '#fff', fontSize: 13, fontFamily: 'Heebo, sans-serif' }}>
             ← למסלול
@@ -152,7 +160,7 @@ export default function TripLive() {
         </div>
       </div>
 
-      <div style={{ maxWidth: 600, margin: '0 auto', padding: '16px 16px 100px' }}>
+      <div className="mid-on-desktop" style={{ maxWidth: 600, margin: '0 auto', padding: '16px 16px 100px' }}>
         {offlineCopy && (
           <div role="status" style={{ ...card, background: C.amberBg, color: '#92400e', fontSize: 13 }}>אין חיבור – עובדים מהעותק השמור במכשיר.</div>
         )}

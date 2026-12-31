@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, type PlanKind, type PlanSummary } from '../api';
 import { C, KINDS, btn, card, formatDay, input, kindMeta, label, primaryBtn, showError, stageLabel } from '../components/plans/ui';
 import Glyph from '../components/Glyph';
+import LoadError from '../components/LoadError';
 import PageSkeleton from '../components/PageSkeleton';
 
 export default function Plans() {
@@ -14,16 +15,15 @@ export default function Plans() {
   const [plans, setPlans] = useState<PlanSummary[] | null>(null);
   const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
-    api.plans.list().then(setPlans).catch(() => setFailed(true));
-  }, []);
+  const load = () => { api.plans.list().then(setPlans).catch(() => setFailed(true)); };
+  useEffect(load, []);
 
   const openCreate = (open: boolean) => setParams(p => { if (open) p.set('new', '1'); else p.delete('new'); return p; });
 
   return (
     <div style={{ background: C.bg, minHeight: '100vh', direction: 'rtl', fontFamily: 'Heebo, sans-serif' }}>
       <div style={{ background: 'linear-gradient(160deg, #7c3aed 0%, #0d9e6e 100%)' }}>
-        <div style={{ maxWidth: 760, margin: '0 auto', padding: '36px 18px 56px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
+        <div className="wide-on-desktop" style={{ maxWidth: 760, margin: '0 auto', padding: '36px 18px 56px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
           <div>
             <h1 style={{ color: '#fff', fontSize: 24, fontWeight: 800, margin: 0 }}>מתכננים ביחד</h1>
             <p style={{ color: 'rgba(255,255,255,0.88)', fontSize: 13, margin: '4px 0 0', lineHeight: 1.5 }}>
@@ -39,10 +39,10 @@ export default function Plans() {
         </div>
       </div>
 
-      <div style={{ maxWidth: 760, margin: '-32px auto 0', padding: '0 14px 110px' }}>
+      <div className="wide-on-desktop" style={{ maxWidth: 760, margin: '-32px auto 0', padding: '0 14px 110px' }}>
         {creating && <CreatePlan onCancel={() => openCreate(false)} onCreated={id => navigate(`/plans/${id}`)} />}
 
-        {failed && <div role="alert" style={{ ...card, textAlign: 'center', color: C.muted }}>לא הצלחנו לטעון את התוכניות. נסו לרענן.</div>}
+        {failed && <div style={card}><LoadError message="התוכניות לא נטענו" onRetry={() => { setFailed(false); load(); }} /></div>}
         {!plans && !failed && <PageSkeleton header={false} cards={2} />}
 
         {plans && plans.length === 0 && !creating && (
@@ -57,7 +57,7 @@ export default function Plans() {
         )}
 
         {plans && plans.length > 0 && (
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 10 }}>
+          <ul className="cards-2col" style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 10 }}>
             {plans.map(p => {
               const meta = kindMeta(p.kind);
               return (

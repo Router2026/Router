@@ -19,6 +19,8 @@ import { useAgentRun } from '../hooks/useAgentRun';
 import { SMART_BUILD_AGENTS } from '../utils/agents';
 import RouteGeneratingOverlay from './RouteGeneratingOverlay';
 import Glyph from './Glyph';
+import TimeField from './TimeField';
+import { defaultTripSchedule } from '../utils/aiRoutePlanner';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -158,7 +160,7 @@ function BucketListItem({
         </div>
         <img loading="lazy" decoding="async"
           src={poi.main_image || categoryPlaceholder(poi.category)}
-          alt={poi.name}
+          alt=""
           onError={fallbackToCategory(poi.category)}
           style={{ width: 44, height: 44, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }}
         />
@@ -463,11 +465,11 @@ interface RouteApiResponse {
 }
 
 async function callBuildApi(
-  buildMode: BuildMode, poiIds: string[], userLocation: UserLocation,
+  buildMode: BuildMode, poiIds: string[], userLocation: UserLocation, dayStart: string,
   onStep: (e: AgentStepEvent) => void, signal: AbortSignal,
 ): Promise<RouteApiResponse> {
   // Smart Build streams each agent's progress (conditions → planner → summary) for the overlay.
-  if (buildMode === 'smart') return streamSmartBuild<RouteApiResponse>(poiIds, { lat: userLocation.lat, lng: userLocation.lng }, onStep, signal);
+  if (buildMode === 'smart') return streamSmartBuild<RouteApiResponse>(poiIds, { lat: userLocation.lat, lng: userLocation.lng }, dayStart, onStep, signal);
   const base = import.meta.env.VITE_API_URL ?? '';
   const endpoint = `${base}/api/trip-bucket/proximity`;
   const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ poi_ids: poiIds, user_location: { lat: userLocation.lat, lng: userLocation.lng } }), signal });
@@ -526,10 +528,12 @@ function Step1Content({
 // ── Step 2 content ────────────────────────────────────────────────────────────
 
 function Step2Content({
-  userLocation, buildMode, generationError, isGenerating, count, canBuild,
+  userLocation, dayStart, onDayStart, buildMode, generationError, isGenerating, count, canBuild,
   onDetected, onSelectMode, onBuild,
 }: Readonly<{
   userLocation: UserLocation | null;
+  dayStart: string;
+  onDayStart: (hhmm: string) => void;
   buildMode: BuildMode | null;
   generationError: string | null;
   isGenerating: boolean;
@@ -554,6 +558,11 @@ function Step2Content({
   return (
     <>
       <LocationStartPoint location={userLocation} onDetected={onDetected} />
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 14, fontSize: 14, fontWeight: 700, color: '#1a2e2a' }}>
+        שעת יציאה
+        <TimeField label="שעת יציאה" idPrefix="bucket-start" value={dayStart} onChange={onDayStart}
+          style={{ border: '1.5px solid #e2e8f0', borderRadius: 10, padding: '4px 10px', background: '#fff' }} />
+      </div>
       <StrategyCards selected={buildMode} onSelect={onSelectMode} />
       {generationError && (
         <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 12, padding: '10px 14px', marginBottom: 12, fontSize: 13, color: '#dc2626' }}><Glyph e="⚠️" /> {generationError}</div>
@@ -575,6 +584,9 @@ export default function TripBucketSheet() {
   const dragHandlers = useDragReorder(reorderItems);
   const [step, setStep] = useState<SheetStep>(1);
   const [buildMode, setBuildMode] = useState<BuildMode | null>(null);
+  // null until the user picks one: the default follows the clock, and the sheet stays mounted for hours.
+  const [pickedStart, setPickedStart] = useState<string | null>(null);
+  const dayStart = pickedStart ?? defaultTripSchedule().startTime;
   const agents = useAgentRun(SMART_BUILD_AGENTS);
   const [showAgents, setShowAgents] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -592,13 +604,13 @@ export default function TripBucketSheet() {
     abortRef.current = controller;
     if (buildMode === 'smart') { agents.reset(); setShowAgents(true); }
     try {
-      const data = await callBuildApi(buildMode, items.map(i => i.poi.id), userLocation, agents.onStep, controller.signal);
+      const data = await callBuildApi(buildMode, items.map(i => i.poi.id), userLocation, dayStart, agents.onStep, controller.signal);
       // Never drop a picked place silently: say which ones were left out and why (also shown on the next page).
       for (const w of data.warnings ?? []) toast.warning(w, { duration: 9000 });
       const poiMap = new Map(items.map(i => [i.poi.id, i.poi]));
       const orderedPois = data.stops.map(s => poiMap.get(s.poi_id)).filter(Boolean);
       clearBucket(); closeSheet(); setStep(1);
-      navigate('/RouteGenerator', { state: { bucketPois: orderedPois, userLocation, alreadyOrdered: true, routeMeta: { mode: buildMode, total_distance_km: data.total_distance_km, total_duration_minutes: data.total_duration_minutes, smart_plan: data.smart_plan, warnings: data.warnings ?? [], safety_footer: data.safety_footer } } });
+      navigate('/RouteGenerator', { state: { bucketPois: orderedPois, userLocation, dayStart, alreadyOrdered: true, routeMeta: { mode: buildMode, total_distance_km: data.total_distance_km, total_duration_minutes: data.total_duration_minutes, smart_plan: data.smart_plan, warnings: data.warnings ?? [], safety_footer: data.safety_footer } } });
     } catch (e) {
       if ((e as Error)?.name === 'AbortError') return;
       setGenerationError((e as Error)?.message || 'יצירת המסלול נכשלה. אנא נסו שוב.');
@@ -608,7 +620,7 @@ export default function TripBucketSheet() {
       setShowAgents(false);
       setIsGenerating(false);
     }
-  }, [userLocation, buildMode, items, setIsGenerating, setGenerationError, clearBucket, closeSheet, navigate, agents]);
+  }, [userLocation, dayStart, buildMode, items, setIsGenerating, setGenerationError, clearBucket, closeSheet, navigate, agents]);
 
   if (!isSheetOpen) return null;
 
@@ -660,7 +672,7 @@ export default function TripBucketSheet() {
 
         <div style={{ flex: 1, overflowY: 'auto', padding: '14px 16px 0' }}>
           {step === 1 && <Step1Content items={items} count={count} removePoi={removePoi} reorderItems={reorderItems} dragHandlers={dragHandlers} onNext={() => setStep(2)} />}
-          {step === 2 && <Step2Content userLocation={userLocation} buildMode={buildMode} generationError={generationError} isGenerating={isGenerating} count={count} canBuild={canBuild} onDetected={setUserLocation} onSelectMode={setBuildMode} onBuild={handleBuildRoute} />}
+          {step === 2 && <Step2Content userLocation={userLocation} dayStart={dayStart} onDayStart={setPickedStart} buildMode={buildMode} generationError={generationError} isGenerating={isGenerating} count={count} canBuild={canBuild} onDetected={setUserLocation} onSelectMode={setBuildMode} onBuild={handleBuildRoute} />}
         </div>
       </div>
     </>

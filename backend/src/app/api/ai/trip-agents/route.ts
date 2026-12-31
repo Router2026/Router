@@ -125,7 +125,7 @@ export async function POST(req: NextRequest) {
       send({ type: "step", step: "fallback", phase: "start", detail: agentsError ? "הסוכנים לא הצליחו הפעם, עובר לתכנון מהיר" : "בונה מסלול מהיר מהמקומות המומלצים" });
       const day = resolveTripDay({ date: null, dayStart: "08:00", dayEnd: "17:00" });
       const route = await planBasicRoute(backupRequest(query, region, { date: day.date, start: day.dayStart, end: day.dayEnd }), region, user.id, send);
-      send({ type: "result", data: { plan: backupToClientPlan({ ...route, trip_date: day.date }, day.date) } });
+      send({ type: "result", data: { plan: backupToClientPlan({ ...route, trip_date: day.date, notice: day.notice }, day.date) } });
     } catch (err) {
       await giveBack();
       if (err instanceof NoCandidatesError) {

@@ -42,8 +42,11 @@ export interface ScheduledStop {
 
 export interface Schedule {
   stops: ScheduledStop[];
+  /** When the user leaves. The first arrival is this plus the drive from the start point. */
   startTime: string;
   endTime: string;
+  /** From leaving to the end of the last stop, also past midnight. */
+  totalMinutes: number;
   /** null when a stop has no usable coordinates, so the drive can't be estimated. */
   driveMinutes: number | null;
   /** True when the times come from the agents, false when estimated here. */
@@ -99,6 +102,14 @@ export function fromMinutes(min: number): string {
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 }
 
+/** When the agents' day leaves the start point: their first arrival less the drive to it. */
+export function planDeparture(plan: PlanMeta | null | undefined): string | null {
+  const first = plan?.stops[0];
+  return first?.arrival_time ? fromMinutes(toMinutes(first.arrival_time) - (first.drive_minutes_from_prev ?? 0)) : null;
+}
+
+const minutesBetween = (from: string, to: string) => (toMinutes(to) - toMinutes(from) + 1440) % 1440;
+
 const point = (p: POI) => ({ lat: p.latitude, lng: p.longitude });
 
 export function buildSchedule(
@@ -121,10 +132,11 @@ export function buildSchedule(
         reason: s.reason?.trim() || null, tip: s.smart_insight?.trim() || null, slotLabel: s.visit_type ?? null,
       };
     });
+    const startTime = fromMinutes(toMinutes(stops[0].arrival) - stops[0].driveMinutesFromPrev);
+    const endTime = stops.at(-1)!.departure;
     return {
-      stops,
-      startTime: stops[0].arrival,
-      endTime: stops.at(-1)!.departure,
+      stops, startTime, endTime,
+      totalMinutes: minutesBetween(startTime, endTime),
       driveMinutes: plan!.total_drive_minutes ?? stops.reduce((t, s) => t + s.driveMinutesFromPrev, 0),
       planned: true,
     };
@@ -148,8 +160,9 @@ export function buildSchedule(
   });
   return {
     stops,
-    startTime: stops[0]?.arrival ?? dayStart,
+    startTime: dayStart,
     endTime: stops.at(-1)?.departure ?? dayStart,
+    totalMinutes: clock - toMinutes(dayStart),
     driveMinutes: driveTotal,
     planned: false,
   };

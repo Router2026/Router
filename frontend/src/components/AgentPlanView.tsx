@@ -19,10 +19,11 @@ import { hasEdits } from '../utils/planRevision';
 import { useDragReorder } from '../hooks/useDragReorder';
 import ReviseBox, { RevisionSummary } from './planner/ReviseBox';
 import StopForm, { type StopDraft } from './planner/StopForm';
-import { CONDITION_LABEL, DROP_LABEL, SLOT_LABEL, planWarnings } from '../utils/planLabels';
+import { CONDITION_LABEL, DROP_LABEL, SLOT_LABEL, openUnmet, planWarnings } from '../utils/planLabels';
 import { stayText } from '../utils/stayText';
 import DayEdge from './DayEdge';
 import { samePoint } from '../utils/savedTrip';
+import PlanCheckCard from './PlanCheckCard';
 import RouteMap from './RouteMap';
 import Glyph from './Glyph';
 
@@ -103,6 +104,9 @@ export default function AgentPlanView({
   const home = edited ? arrivalAfter(stops, plan.arrivalHome) : plan.arrivalHome;
   const endTime = edited ? home?.time ?? stops.at(-1)?.departure ?? plan.endTime : plan.endTime;
   const totals = edited ? dayTotals(stops, home) : { driveMinutes: plan.totalDriveMinutes, km: plan.totalDistanceKm };
+
+  // With a check, the missing forecast is said there.
+  const noForecastLine = !plan.forecastAvailable && !plan.check;
 
   const [form, setForm] = useState<OpenForm | null>(null);
   const problems = editor && edited ? dayProblems(stops, { departure: plan.departure, home, dayEnd: editor.dayEnd, minStops: editor.minStops }) : { blocking: [], notes: [] };
@@ -225,11 +229,13 @@ export default function AgentPlanView({
         </div>
       )}
 
-      {(plan.pinRisks?.length || plan.conditionsNote || !plan.forecastAvailable || plan.rejected.length > 0 || plan.dropped.length > 0) && (
+      <PlanCheckCard unmet={openUnmet(plan, stops)} edited={!!edited} />
+
+      {(plan.pinRisks?.length || plan.conditionsNote || noForecastLine || plan.rejected.length > 0 || plan.dropped.length > 0) && (
         <div style={{ ...card, background: C.warnSoft, color: C.warn, fontSize: 14, display: 'grid', gap: 6 }}>
           {plan.pinRisks?.map((r) => <div key={r.key} style={{ fontWeight: 700 }}>{r.message}</div>)}
           {plan.conditionsNote && <div>{plan.conditionsNote}</div>}
-          {!plan.forecastAvailable && <div>אין עדיין תחזית לתאריך הזה. כדאי לבדוק שוב קרוב ליום הטיול.</div>}
+          {noForecastLine && <div>אין עדיין תחזית לתאריך הזה. כדאי לבדוק שוב קרוב ליום הטיול.</div>}
           {plan.rejected.filter((r) => !inDay.has(r.id)).map((r) => (
             <LeftOut key={`r${r.id}`} text={`${r.name} לא נכלל: ${r.codes.map((c) => CONDITION_LABEL[c] ?? c).join(', ')}`}
               canAdd={altById.has(r.id)} confirming={confirmAdd === r.id} risky
@@ -243,13 +249,13 @@ export default function AgentPlanView({
         </div>
       )}
 
-      <RouteMap
+      <div className="desk-side desk-map"><RouteMap
         height={300}
         activeId={activeStop}
         start={plan.departure}
         onSelect={(id) => setActiveStop(Number(id))}
         stops={stops.map((s) => ({ id: s.id, name: s.name, lat: s.lat, lng: s.lng, image: s.image, time: s.arrival }))}
-      />
+      /></div>
 
       {plan.departure && <DayEdge icon={Navigation} time={plan.departure.time} text={`יציאה מ${plan.departure.label}`} />}
 

@@ -92,7 +92,7 @@ export default function PlacesTab({ state, act, busy }: Readonly<{ state: PlanSt
       {chosen.length > 0 && (
         <section style={card} aria-labelledby="chosen-title">
           <h3 id="chosen-title" style={{ margin: 0, fontSize: 16, fontWeight: 800, color: C.deep }}>✓ נכנסו לתוכנית ({chosen.length})</h3>
-          <ul style={{ listStyle: 'none', padding: 0, margin: '6px 0 0' }}>{chosen.map(row)}</ul>
+          <ul className="cards-2col" style={{ listStyle: 'none', padding: 0, margin: '6px 0 0' }}>{chosen.map(row)}</ul>
         </section>
       )}
 
@@ -103,7 +103,7 @@ export default function PlacesTab({ state, act, busy }: Readonly<{ state: PlanSt
         <div style={{ fontSize: 12, color: C.faint, marginTop: 2 }}>מסודר לפי לייקים</div>
         {open.length === 0
           ? <div style={{ fontSize: 13, color: C.faint, marginTop: 10 }}>{canAdd ? 'הרשימה ריקה. תהיו הראשונים להוסיף מקום.' : 'אין הצעות פתוחות.'}</div>
-          : <ul style={{ listStyle: 'none', padding: 0, margin: '6px 0 0' }}>{open.map(row)}</ul>}
+          : <ul className="cards-2col" style={{ listStyle: 'none', padding: 0, margin: '6px 0 0' }}>{open.map(row)}</ul>}
       </section>
 
       {dropped.length > 0 && (

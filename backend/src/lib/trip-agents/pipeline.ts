@@ -10,10 +10,12 @@ import { runConditionsAgent, type AssessedPlace, type ConditionsReport, type Wea
 import type { PoiCandidate } from "./types";
 import { runIntentAgent, type TripIntent } from "./intent-agent";
 import { emptyUsage, israelToday, tripAgentsModel, type AgentUsage } from "./llm";
+import { checkFinalPlan, type NoticeFetcher } from "./plan-check";
 import { runPlannerAgent, type DayPlan, type PlannerDeps } from "./planner-agent";
-import { runReviewAgent, type ReviewResult } from "./review-agent";
+import { checkPlan, runReviewAgent, type ReviewInput, type ReviewDeps, type ReviewResult } from "./review-agent";
 import { runSearchAgent, type SearchAgentDeps } from "./search-agent";
 import { fallbackSummary, runSummaryAgent, type TripSummary } from "./summary-agent";
+import type { PlanCheck } from "./unmet";
 
 import { conditionsDetail, intentDetail, plannerDetail, reviewDetail, searchDetail, summaryDetail, type AgentStep, type StepListener } from "./progress";
 
@@ -30,6 +32,8 @@ export interface PipelineResult {
   /** Places that could stand in for a stop: approved but not picked, left out of the day, or ruled
    *  out by the weather. For "swap this stop" and "add it anyway" on the result. */
   alternatives: PipelineAlternative[];
+  /** The last check, on the final plan: what it doesn't meet and what wasn't checked. */
+  check?: PlanCheck;
   meta: {
     model: string;
     usage: AgentUsage;
@@ -78,6 +82,39 @@ export interface PipelineDeps extends Pick<SearchAgentDeps, "postgis" | "semanti
   refineIntent?: (intent: TripIntent) => TripIntent;
   /** More places to try when the day has fewer stops than the user asked for. */
   morePlaces?: () => Promise<PoiCandidate[]>;
+  /** Travellers' danger / closure reports for the final check. */
+  notices?: NoticeFetcher;
+}
+
+/** The review must end this long after the run started: the summary still has to fit in the 80 s budget. */
+const REVIEW_DEADLINE_MS = 65_000;
+const REVIEW_ATTEMPTS = 2;
+const REVIEW_ATTEMPT_MS = 30_000;
+/** Not worth starting a review with less time than this. */
+const MIN_REVIEW_MS = 5_000;
+
+/** Agent 6, tried twice. If it still can't finish, "skipped": the fixed checks take over and the user is told. */
+export async function reviewWithRetry(input: ReviewInput, deps: ReviewDeps, deadline: number): Promise<ReviewResult> {
+  for (let attempt = 1; attempt <= REVIEW_ATTEMPTS; attempt++) {
+    const ms = Math.min(REVIEW_ATTEMPT_MS, deadline - Date.now());
+    if (ms < MIN_REVIEW_MS) { console.error("[trip-agents] no time left for the review"); break; }
+    const ac = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const result = await Promise.race([
+        runReviewAgent(input, { ...deps, signal: ac.signal }),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => { reject(new Error("review timed out")); ac.abort(); }, ms); }),
+      ]);
+      if (result.verdict !== "skipped") return result;
+      console.error(`[trip-agents] review attempt ${attempt} ended without a verdict`);
+    } catch (err) {
+      console.error(`[trip-agents] review attempt ${attempt} failed`, err);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  const issues = checkPlan(input.plan, input.intent);
+  return { plan: input.plan, verdict: "skipped", notes: "review unavailable; fixed checks only", issuesBefore: issues, issuesAfter: issues, added: [], removed: [] };
 }
 
 /** Free-text request: agent 1 parses it, then agents 2–6. */
@@ -123,6 +160,7 @@ async function runPipeline(query: string, givenIntent: TripIntent | null, deps: 
   const model = deps.model ?? tripAgentsModel();
   const llm = { client: deps.client, model, usage };
   const today = israelToday(deps.now ?? new Date()).date;
+  const reviewDeadline = Date.now() + REVIEW_DEADLINE_MS;
 
   async function step<T>(name: AgentStep, fn: () => Promise<T>, describe?: (r: T) => string): Promise<T> {
     deps.onStep?.(name, "start");
@@ -147,18 +185,19 @@ async function runPipeline(query: string, givenIntent: TripIntent | null, deps: 
   const firstPlan = await step("planner", () =>
     runPlannerAgent({ intent, places: conditions.approved, spares: conditions.approvedSpares, sunset: conditions.sunset, pinned: conditions.pinned }, deps.planner), plannerDetail);
 
-  const review = await step("review", async (): Promise<ReviewResult> => {
-    try {
-      return await runReviewAgent(
-        { query, intent, plan: firstPlan, conditions, pool: search.pool, today },
-        { ...llm, postgis: deps.postgis, semantic: deps.semantic, fetchWeather: deps.fetchWeather, planner: deps.planner },
-      );
-    } catch (err) {
-      console.error("[trip-agents] review failed; keeping the planner's plan", err);
-      return { plan: firstPlan, verdict: "skipped", notes: "review unavailable", issuesBefore: [], issuesAfter: [], added: [], removed: [] };
-    }
-  }, reviewDetail);
+  const review = await step("review", () => reviewWithRetry(
+    { query, intent, plan: firstPlan, conditions, pool: search.pool, today },
+    { ...llm, postgis: deps.postgis, semantic: deps.semantic, fetchWeather: deps.fetchWeather, planner: deps.planner },
+    reviewDeadline,
+  ), reviewDetail);
   const plan = await reachCount(review.plan, intent, conditions, today, deps);
+  const alternatives = collectAlternatives(plan, conditions);
+  const reviewedIds = new Set(review.plan.stops.map((s) => s.place.id));
+  // On the plan the user gets, whatever changed after the review. Runs beside the summary.
+  const checking = checkFinalPlan({
+    plan, intent, alternatives, today, result: review, review: review.verdict === "skipped" ? "failed" : "done",
+    addedAfterReview: review.verdict === "skipped" ? [] : plan.stops.map((s) => s.place.id).filter((id) => !reviewedIds.has(id)),
+  }, { notices: deps.notices });
 
   const summary = await step("summary", async () => {
     try {
@@ -188,7 +227,8 @@ async function runPipeline(query: string, givenIntent: TripIntent | null, deps: 
       sunset: conditions.sunset,
       rejected: conditions.rejected.map((r) => ({ id: r.place.id, name: r.place.name, codes: r.notes.map((n) => n.code) })),
     },
-    alternatives: collectAlternatives(plan, conditions),
+    alternatives,
+    check: await checking,
     meta: { model, usage, timingsMs: timings, searchUsedFallback: search.usedFallback },
   };
 }

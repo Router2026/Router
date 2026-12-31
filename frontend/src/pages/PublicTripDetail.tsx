@@ -1,9 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // src/pages/PublicTripDetail.tsx — Enhanced detail page with full social features + React Query Cache
+import { profilePath } from '../utils/profileLinks';
+import { splitStyles } from '../utils/tripStyles';
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { MapContainer, Polyline, Marker, useMap } from 'react-leaflet';
 import { BaseTileLayer } from '../utils/mapTiles';
+import { creatorName, nameOf } from '../utils/publicName';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { api, toast, type PublicTrip, type RouteComment, type RouteImage, type CommunityMedia } from '../api';
@@ -17,6 +20,8 @@ import Spinner from '../components/Spinner';
 import ConfirmDelete from '../components/ConfirmDelete';
 import { escapeHtml } from '../utils/helper';
 import { useSeo } from '../seo';
+import LoadError from '../components/LoadError';
+import { isMissing } from '../utils/loadError';
 import {
   usePublicTrip,
   useTripLikes, useToggleTripLike,
@@ -179,7 +184,7 @@ export default function PublicTripDetail() {
   const stopSearchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ── Cached data fetching (replaces separate useEffect + setState) ─────
-  const { data: tripData, isLoading: tripLoading, isError: tripError } = usePublicTrip(tripId);
+  const { data: tripData, isLoading: tripLoading, isError: tripError, error: tripErr, isFetching: tripFetching, refetch: refetchTrip } = usePublicTrip(tripId);
 
   // Sync derived display state when trip data loads
   useEffect(() => {
@@ -221,7 +226,7 @@ export default function PublicTripDetail() {
   const delMediaMut     = useDeleteTripCommunityMedia(tripId);
 
   const loading  = tripLoading;
-  const notFound = tripError;
+  const notFound = tripError && isMissing(tripErr);
 
   const isOwner = !!user && Number(user.id) === trip?.user_id;
 
@@ -409,6 +414,10 @@ export default function PublicTripDetail() {
     </div>
   );
 
+  if (tripError && !notFound && !trip) return (
+    <LoadError page message="המסלול לא נטען" busy={tripFetching} onRetry={() => { void refetchTrip(); }} />
+  );
+
   if (notFound || !trip) return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', direction: 'rtl', fontFamily: 'Heebo, sans-serif' }}>
       <MapPinOff size={44} color="#94a3b8" strokeWidth={1.5} aria-hidden="true" />
@@ -480,7 +489,7 @@ export default function PublicTripDetail() {
         </div>
       )}
 
-      <div style={{ maxWidth: 660, margin: '0 auto', padding: '20px 16px' }}>
+      <div className="wide-on-desktop desk-split" style={{ maxWidth: 660, margin: '0 auto', padding: '20px 16px' }}>
 
         {/* ── Title + meta card ────────────────────────────────────────── */}
         <div style={{ background: '#fff', borderRadius: 14, padding: '20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
@@ -499,29 +508,32 @@ export default function PublicTripDetail() {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
             {(trip as any).region && <span style={{ fontSize: 13, background: '#f0fdf4', color: '#0d9e6e', borderRadius: 10, padding: '5px 12px', fontWeight: 700 }}><IconText icon={MapPin} size={13}>{(trip as any).region}</IconText></span>}
             {(trip as any).difficulty && <span style={{ fontSize: 13, background: `${DIFF_COLOR[(trip as any).difficulty] || '#64748b'}18`, color: DIFF_COLOR[(trip as any).difficulty] || '#64748b', borderRadius: 10, padding: '5px 12px', fontWeight: 700 }}>{(trip as any).difficulty}</span>}
-            {(trip as any).style && <span style={{ fontSize: 13, background: '#f8fafc', color: '#475569', borderRadius: 10, padding: '5px 12px', fontWeight: 600 }}>{(trip as any).style}</span>}
+            {splitStyles((trip as any).style).map(s => <span key={s} style={{ fontSize: 13, background: '#f8fafc', color: '#475569', borderRadius: 10, padding: '5px 12px', fontWeight: 600 }}>{s}</span>)}
             {(trip as any).total_duration_hours && <span style={{ fontSize: 13, background: '#f8fafc', color: '#64748b', borderRadius: 10, padding: '5px 12px', fontWeight: 600 }}><IconText icon={Clock} size={13}>{(trip as any).total_duration_hours} שע'</IconText></span>}
             {(trip as any).total_distance_km && <span style={{ fontSize: 13, background: '#f8fafc', color: '#64748b', borderRadius: 10, padding: '5px 12px', fontWeight: 600 }}><IconText icon={Ruler} size={13}>{Number.parseFloat((trip as any).total_distance_km).toFixed(1)} ק"מ</IconText></span>}
             {(trip as any).group_type && GROUP_LABEL[(trip as any).group_type] && <span style={{ fontSize: 13, background: '#f8fafc', color: '#64748b', borderRadius: 10, padding: '5px 12px', fontWeight: 600 }}><IconText icon={Users} size={13}>{GROUP_LABEL[(trip as any).group_type]}</IconText></span>}
           </div>
 
+          {/* The agents' text, when the creator didn't write their own */}
+          {trip.description && !trip.user_description && <p style={{ fontSize: 14, color: '#475569', lineHeight: 1.7, margin: '0 0 16px' }}>{trip.description}</p>}
+
           {/* Creator row */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, paddingTop: 14, borderTop: '1px solid #f1f5f9' }}>
             <button type="button"
-              onClick={() => navigate(`/profile/${trip.user_id}`)}
+              onClick={() => navigate(profilePath(trip.creator_username, trip.user_id))}
               style={{ width: 44, height: 44, borderRadius: '50%', flexShrink: 0, background: 'linear-gradient(135deg,#0d9e6e,#34d399)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 16, fontWeight: 800, cursor: 'pointer', border: '2px solid #e2e8f0' }}>
-              {trip.creator_avatar ? <img src={trip.creator_avatar} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" /> : trip.creator_username.charAt(0).toUpperCase()}
+              {trip.creator_avatar ? <img src={trip.creator_avatar} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" /> : creatorName(trip).charAt(0).toUpperCase()}
             </button>
             <div style={{ flex: 1 }}>
               <button type="button"
-                onClick={() => navigate(`/profile/${trip.user_id}`)}
+                onClick={() => navigate(profilePath(trip.creator_username, trip.user_id))}
                 style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', cursor: 'pointer', background: 'none', border: 'none', padding: 0 }}>
-                {trip.creator_username}
+                {creatorName(trip)}
               </button>
               <div style={{ fontSize: 12, color: '#64748b' }}>{trip.creator_xp} XP · {new Date(trip.created_at).toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
             </div>
             <button
-              onClick={() => navigate(`/profile/${trip.user_id}`)}
+              onClick={() => navigate(profilePath(trip.creator_username, trip.user_id))}
               style={{ padding: '7px 16px', border: '1.5px solid #e2e8f0', borderRadius: 12, background: '#fff', color: '#374151', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
               פרופיל
             </button>
@@ -533,7 +545,7 @@ export default function PublicTripDetail() {
           <div style={{ background: '#fff', borderRadius: 14, padding: '18px 20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)', borderRight: '4px solid #0d9e6e' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
               <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'linear-gradient(135deg,#0d9e6e,#34d399)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, color: '#fff', fontWeight: 800, flexShrink: 0 }}>
-                {trip.creator_avatar ? <img src={trip.creator_avatar} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" /> : trip.creator_username.charAt(0).toUpperCase()}
+                {trip.creator_avatar ? <img src={trip.creator_avatar} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" /> : creatorName(trip).charAt(0).toUpperCase()}
               </div>
               <div style={{ fontSize: 14, fontWeight: 800, color: '#0d9e6e' }}><IconText icon={Quote} size={14}>מהיוצר</IconText></div>
             </div>
@@ -937,10 +949,10 @@ export default function PublicTripDetail() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     {m.avatar_url
                       ? <img loading="lazy" decoding="async" src={m.avatar_url} style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover' }} alt="" />
-                      : <div style={{ width: 28, height: 28, borderRadius: '50%', background: '#7c3aed', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 800 }}>{m.username?.[0]?.toUpperCase()}</div>
+                      : <div style={{ width: 28, height: 28, borderRadius: '50%', background: '#7c3aed', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 800 }}>{nameOf(m).charAt(0).toUpperCase()}</div>
                     }
                     <div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>{m.username}</div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>{nameOf(m)}</div>
                       {m.caption && <div style={{ fontSize: 11, color: '#64748b' }}>{m.caption}</div>}
                     </div>
                   </div>
@@ -965,10 +977,10 @@ export default function PublicTripDetail() {
 
         {/* ── Rate this trip ────────────────────────────────────────────── */}
         <div style={{ background: '#fff', borderRadius: 14, padding: '18px 20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
-          <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', marginBottom: 12 }}>דרגו את המסלול</div>
+          <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', marginBottom: 12 }}>{isOwner ? 'דירוג המסלול שלך' : 'דרגו את המסלול'}</div>
           {isAuth ? (
             <div>
-              <StarRating value={pendingRating || userRating} onChange={setPendingRating} readonly={ratingLoading} size={32} />
+              <StarRating value={isOwner ? Math.round(avgRating) : pendingRating || userRating} onChange={setPendingRating} readonly={ratingLoading || isOwner} size={32} />
               {pendingRating > 0 && pendingRating !== userRating ? (
                 <div style={{ marginTop: 10, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <button type="button" onClick={() => handleRate(pendingRating)} disabled={ratingLoading} aria-busy={ratingLoading}
@@ -1001,7 +1013,7 @@ export default function PublicTripDetail() {
         </div>
 
         {/* ── Stops list ────────────────────────────────────────────────── */}
-        <div style={{ background: '#fff', borderRadius: 14, padding: '20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
+        <div className="desk-side" style={{ background: '#fff', borderRadius: 14, padding: '20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
           <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', marginBottom: 14 }}>{trip.locations.length} עצירות במסלול</div>
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             {trip.locations.map((loc, i) => (
@@ -1086,18 +1098,18 @@ export default function PublicTripDetail() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {comments.map(c => (
               <div key={c.id} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-                <button type="button" aria-label={`הפרופיל של ${c.username}`}
-                  onClick={() => navigate(`/profile/${c.user_id}`)}
+                <button type="button" aria-label={`הפרופיל של ${nameOf(c)}`}
+                  onClick={() => navigate(profilePath(c.username, c.user_id))}
                   style={{ width: 36, height: 36, borderRadius: '50%', flexShrink: 0, background: 'linear-gradient(135deg,#0d9e6e,#34d399)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, color: '#fff', fontWeight: 800, cursor: 'pointer', border: 'none', padding: 0 }}>
-                  {c.avatar_url ? <img loading="lazy" decoding="async" src={c.avatar_url} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" /> : c.username.charAt(0).toUpperCase()}
+                  {c.avatar_url ? <img loading="lazy" decoding="async" src={c.avatar_url} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" /> : nameOf(c).charAt(0).toUpperCase()}
                 </button>
                 <div style={{ flex: 1 }}>
                   <div style={{ background: '#f8fafc', borderRadius: '4px 14px 14px 14px', padding: '10px 14px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 5, flexWrap: 'wrap' }}>
                       <button type="button"
-                        onClick={() => navigate(`/profile/${c.user_id}`)}
+                        onClick={() => navigate(profilePath(c.username, c.user_id))}
                         style={{ fontSize: 13, fontWeight: 800, color: '#0f172a', cursor: 'pointer', background: 'none', border: 'none', padding: 0 }}>
-                        {c.username}
+                        {nameOf(c)}
                       </button>
                       <span style={{ fontSize: 11, color: '#64748b' }}>{new Date(c.created_at).toLocaleDateString('he-IL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
                       {user && (Number(user.id) === c.user_id || (user as any).is_admin) && (

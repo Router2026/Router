@@ -8,6 +8,7 @@ import { api, toast, type CommunityPoiSubmission } from '../api';
 import { useAuth } from '../context/AuthContext';
 import Glyph from '../components/Glyph';
 import ConfirmDelete from '../components/ConfirmDelete';
+import LoadError from '../components/LoadError';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -137,16 +138,18 @@ export default function MyPlaces() {
   const [places, setPlaces] = useState<CommunityPoiSubmission[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [filter, setFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!user) { setLoading(false); return; }
     api.communityPois.myPlaces()
-      .then(setPlaces)
-      .catch(() => setError('שגיאה בטעינת המיקומים'))
+      .then(list => { setPlaces(list); setLoadFailed(false); })
+      .catch(() => setLoadFailed(true))
       .finally(() => setLoading(false));
-  }, [user]);
+  }, [user, reloadKey]);
 
   const handleDelete = async (id: number) => {
     try {
@@ -171,6 +174,8 @@ export default function MyPlaces() {
 
   if (loading) return <Spinner label="טוען את המיקומים שלך..." />;
 
+  if (loadFailed) return <LoadError page message="המיקומים שלך לא נטענו" onRetry={() => { setLoading(true); setReloadKey(k => k + 1); }} />;
+
   const filtered = filter === 'all' ? places : places.filter(p => p.status === filter);
   const counts = {
     all: places.length,
@@ -183,7 +188,7 @@ export default function MyPlaces() {
     <div style={{ background: '#f8fafc', minHeight: '100vh', direction: 'rtl', fontFamily: 'Heebo, sans-serif', paddingBottom: 80 }}>
       {/* Header */}
       <div style={{ background: 'linear-gradient(135deg,#0d9e6e,#0bba7e)', padding: '16px 20px 22px', color: '#fff' }}>
-        <div style={{ maxWidth: 600, margin: '0 auto' }}>
+        <div className="wide-on-desktop" style={{ maxWidth: 600, margin: '0 auto' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 6 }}>
             <button onClick={() => navigate('/Profile')} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 10, padding: '6px 12px', color: '#fff', cursor: 'pointer', fontSize: 14, fontWeight: 700, fontFamily: 'Heebo, sans-serif' }}>
               ← חזרה
@@ -196,7 +201,7 @@ export default function MyPlaces() {
         </div>
       </div>
 
-      <div style={{ maxWidth: 600, margin: '0 auto', padding: '16px 16px' }}>
+      <div className="wide-on-desktop" style={{ maxWidth: 600, margin: '0 auto', padding: '16px 16px' }}>
         {error && (
           <div style={{ background: '#fee2e2', borderRadius: 12, padding: '12px 16px', marginBottom: 16, color: '#dc2626', fontSize: 14, fontWeight: 600 }}>
             <Glyph e="⚠️" /> {error}
@@ -262,14 +267,14 @@ export default function MyPlaces() {
           </div>
         )}
         {places.length > 0 && filtered.length > 0 && (
-          filtered.map(poi => (
+          <div className="cards-2col">{filtered.map(poi => (
             <PlaceCard
               key={poi.id}
               poi={poi}
               onEdit={() => navigate(`/my-places/${poi.id}/edit`)}
               onDelete={() => handleDelete(poi.id)}
             />
-          ))
+          ))}</div>
         )}
       </div>
     </div>

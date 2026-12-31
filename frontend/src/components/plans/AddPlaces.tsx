@@ -87,7 +87,7 @@ function Browse({ planRegion, onList, busy, onAdd }: Readonly<{ planRegion: stri
     const mySeq = ++seq.current;
     setLoading(true);
     const cats = KINDS_OF_PLACE.find(k => k.key === kind)?.cats.join(',');
-    api.locations.list({ region: region || undefined, category: cats, limit: PAGE, offset })
+    api.locations.list({ region: region || undefined, category: cats, complete: true, limit: PAGE, offset })
       .then(r => {
         if (mySeq !== seq.current) return;
         const page = r.map(fromPoi);
@@ -121,7 +121,7 @@ function Browse({ planRegion, onList, busy, onAdd }: Readonly<{ planRegion: stri
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10, marginTop: 12 }}>
         {items.map(o => <PlaceTile key={o.id} o={o} taken={onList.has(o.id)} busy={busy === `add${o.id}`} onAdd={() => onAdd(o)} />)}
       </div>
-      {!loading && items.length === 0 && <div style={{ fontSize: 13, color: C.faint, marginTop: 10 }}>לא מצאנו מקומות כאלה באזור. נסו סוג אחר או אזור אחר.</div>}
+      {!loading && items.length === 0 && <div style={{ fontSize: 13, color: C.faint, marginTop: 10 }}>לא מצאנו כאן מקומות כאלה עם תמונה ותיאור. נסו סוג או אזור אחר, או חפשו לפי שם.</div>}
       {loading && <div style={{ fontSize: 13, color: C.faint, marginTop: 10 }}>טוען…</div>}
       {more && !loading && (
         <div style={{ textAlign: 'center', marginTop: 10 }}>
@@ -133,11 +133,12 @@ function Browse({ planRegion, onList, busy, onAdd }: Readonly<{ planRegion: stri
 }
 
 function PlaceTile({ o, taken, busy, onAdd }: Readonly<{ o: Option; taken: boolean; busy: boolean; onAdd: () => void }>) {
+  const [photoFailed, setPhotoFailed] = useState(false);
   return (
     <div style={{ border: `1.5px solid ${taken ? C.accent : C.line}`, borderRadius: 14, overflow: 'hidden', background: '#fff', display: 'flex', flexDirection: 'column' }}>
       <a href={`/POIDetail?id=${o.id}`} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none', color: 'inherit' }} title="פרטים על המקום">
-        {o.image
-          ? <img src={o.image} alt="" loading="lazy" style={{ width: '100%', height: 92, objectFit: 'cover', display: 'block' }} />
+        {o.image && !photoFailed
+          ? <img src={o.image} alt="" loading="lazy" onError={() => setPhotoFailed(true)} style={{ width: '100%', height: 92, objectFit: 'cover', display: 'block' }} />
           : <div aria-hidden="true" style={{ height: 92, background: C.soft, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26 }}><Glyph e="📍" /></div>}
         <div style={{ padding: '7px 9px 0' }}>
           <div style={{ fontSize: 13, fontWeight: 800, color: C.ink, lineHeight: 1.3 }}>{o.name}</div>

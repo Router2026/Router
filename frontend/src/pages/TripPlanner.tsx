@@ -359,7 +359,7 @@ export default function TripPlanner() {
         width: '100%',
       }}>
         {/* Header Content (Centered) */}
-        <div style={{
+        <div className={result ? 'wide-on-desktop' : 'mid-on-desktop'} style={{
           maxWidth: 600, margin: '0 auto', position: 'relative',
           paddingTop: 48, paddingBottom: 64, paddingLeft: 20, paddingRight: 20, textAlign: 'center'
         }}>
@@ -389,12 +389,12 @@ export default function TripPlanner() {
       </div>
 
       {/* ── Main Content Container (Centered) ── */}
-      <div style={{ maxWidth: 600, margin: '0 auto', width: '100%', padding: '0 16px', position: 'relative', zIndex: 10, marginTop: -32, paddingBottom: 60 }}>
+      <div className={result ? 'wide-on-desktop' : 'mid-on-desktop'} style={{ maxWidth: 600, margin: '0 auto', width: '100%', padding: '0 16px', position: 'relative', zIndex: 10, marginTop: -32, paddingBottom: 60 }}>
 
         {result ? (() => {
           const plan = routeToPlan(result);
           return (
-            <div style={{ display: 'grid', gap: 14, marginBottom: 14 }}>
+            <div className="desk-split spaced" style={{ display: 'grid', gap: 14, marginBottom: 14 }}>
               <AgentPlanView plan={plan} edited={edited} onEdited={setEdited} running={phase !== null} tweakRunning={tweakRunning}
                 onTweak={(tweak, near) => void tweakPlan(tweak, near)}
                 editor={lastRequest ? {

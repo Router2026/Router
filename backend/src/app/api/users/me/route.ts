@@ -58,6 +58,9 @@ export async function PATCH(req: NextRequest) {
     if (err?.code === "USERNAME_TAKEN") {
       return NextResponse.json(errorResponse(err.message, "USERNAME_TAKEN"), { status: 409 });
     }
+    if (err?.code === "USERNAME_INVALID") {
+      return NextResponse.json(errorResponse(err.message, "USERNAME_INVALID"), { status: 400 });
+    }
     return NextResponse.json(errorResponse("Failed to update profile", "DB_ERROR"), { status: 500 });
   }
 }

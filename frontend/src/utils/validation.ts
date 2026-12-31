@@ -34,6 +34,7 @@ export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 
 /** Longest route name the forms accept (the server allows a little more for AI titles). */
 export const ROUTE_NAME_MAX = 80;
+export const ROUTE_DESC_MAX = 1000;
 
 /** Why a route name can't be saved, or null. */
 export function routeNameError(name: string): string | null {

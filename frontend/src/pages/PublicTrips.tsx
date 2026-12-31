@@ -15,13 +15,16 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, type PublicTrip, type RouteComment } from '../api';
+import { creatorName, nameOf } from '../utils/publicName';
 import { useAuth } from '../context/AuthContext';
 import {
   Car, Clock, Heart, MapPin, MessageCircle, Mountain, Plus, RefreshCw, Search,
   SlidersHorizontal, Sparkles, Star, Users, X,
 } from 'lucide-react';
 import IconText from '../components/IconText';
-import { TRIP_DIFFICULTIES, TRIP_STYLES, TRIP_TYPES } from '../components/RouteReview';
+import { TRIP_DIFFICULTIES, TRIP_TYPES } from '../components/RouteReview';
+import { profilePath } from '../utils/profileLinks';
+import { TRIP_STYLES } from '../utils/tripStyles';
 import { usePublicTripsInfinite, type PublicTripFilters } from '../hooks/useTrips';
 import { useRegions } from '../hooks/useLocations';
 
@@ -237,11 +240,11 @@ function CommentsPanel({ tripId, isOpen, onClose, currentUser, onCountChange }: 
           {comments.map(c => (
             <div key={c.id} style={{ display: 'flex', gap: 10, marginBottom: 16, alignItems: 'flex-start' }}>
               <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'linear-gradient(135deg,#0d9e6e,#34d399)', flexShrink: 0, overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, color: '#fff', fontWeight: 800 }}>
-                {c.avatar_url ? <img src={c.avatar_url} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" /> : c.username.charAt(0).toUpperCase()}
+                {c.avatar_url ? <img src={c.avatar_url} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" /> : nameOf(c).charAt(0).toUpperCase()}
               </div>
               <div style={{ flex: 1 }}>
                 <div style={{ background: '#f8fafc', borderRadius: '4px 16px 16px 16px', padding: '10px 14px' }}>
-                  <div style={{ fontWeight: 700, fontSize: 13, color: '#0d9e6e', marginBottom: 3 }}>{c.username}</div>
+                  <div style={{ fontWeight: 700, fontSize: 13, color: '#0d9e6e', marginBottom: 3 }}>{nameOf(c)}</div>
                   <div style={{ fontSize: 14, color: '#334155', lineHeight: 1.55 }}>{c.content}</div>
                 </div>
                 <div style={{ fontSize: 11, color: '#64748b', marginTop: 4, paddingRight: 4 }}>{new Date(c.created_at).toLocaleDateString('he-IL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</div>
@@ -395,16 +398,16 @@ function TripCard({ trip, now, currentUser, navigate }: Readonly<{ trip: PublicT
       <div style={{ padding: '12px 14px 6px', display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
         {/* Author */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button type="button" onClick={() => navigate(`/profile/${trip.user_id}`)} aria-label={`הפרופיל של ${trip.creator_username}`}
+          <button type="button" onClick={() => navigate(profilePath(trip.creator_username, trip.user_id))} aria-label={`הפרופיל של ${creatorName(trip)}`}
             style={{ width: 30, height: 30, borderRadius: '50%', flexShrink: 0, background: 'linear-gradient(135deg,#0d9e6e,#34d399)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, color: '#fff', fontWeight: 800, cursor: 'pointer', border: 'none', padding: 0 }}>
             {trip.creator_avatar
               ? <img src={trip.creator_avatar} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" />
-              : trip.creator_username.charAt(0).toUpperCase()}
+              : creatorName(trip).charAt(0).toUpperCase()}
           </button>
           <div style={{ minWidth: 0, fontSize: 12, color: C.faint, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            <button type="button" onClick={() => navigate(`/profile/${trip.user_id}`)}
+            <button type="button" onClick={() => navigate(profilePath(trip.creator_username, trip.user_id))}
               style={{ fontWeight: 800, fontSize: 13, color: C.ink, cursor: 'pointer', background: 'none', border: 'none', padding: 0, fontFamily: 'Heebo, sans-serif' }}>
-              {trip.creator_username}
+              {creatorName(trip)}
             </button>
             {' · '}{timeAgo(trip.created_at, now)}
           </div>
@@ -443,9 +446,9 @@ function TripCard({ trip, now, currentUser, navigate }: Readonly<{ trip: PublicT
           <MessageCircle size={18} aria-hidden="true" />
           {commentsCount}
         </button>
-        <button type="button" onClick={openRating} aria-label="דרגו" style={{ ...socialBtn, cursor: 'pointer', color: avgRating > 0 ? '#d97706' : C.muted }}>
+        <button type="button" onClick={openRating} disabled={isOwner} aria-label={isOwner ? `דירוג המסלול שלך: ${ratingsCount} דירוגים` : 'דרגו'} title={isOwner ? 'אי אפשר לדרג את המסלול שלך' : undefined} style={{ ...socialBtn, cursor: isOwner ? 'default' : 'pointer', color: avgRating > 0 ? '#d97706' : C.muted }}>
           <Star size={18} aria-hidden="true" fill={userRating > 0 ? '#f59e0b' : 'none'} color={avgRating > 0 ? '#f59e0b' : C.faint} />
-          {avgRating > 0 ? avgRating.toFixed(1) : 'דרגו'}
+          {avgRating > 0 ? avgRating.toFixed(1) : isOwner ? 'אין דירוג' : 'דרגו'}
           {ratingsCount > 0 && <span style={{ fontSize: 11, color: C.faint, fontWeight: 600 }}>({ratingsCount})</span>}
         </button>
         <button type="button" onClick={open}

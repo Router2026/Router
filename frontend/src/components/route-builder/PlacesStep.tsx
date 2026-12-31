@@ -10,7 +10,9 @@ import {
 import type { POI, Region } from '../../api';
 import PlacePickerMap from '../PlacePickerMap';
 import MapPreview from './MapPreview';
+import PlaceSearchBox from '../PlaceSearchBox';
 import RatingBadges from '../RatingBadges';
+import TimeField from '../TimeField';
 import { haversineKm } from '../../utils/routeSchedule';
 import { C, chip } from './ui';
 
@@ -42,13 +44,16 @@ function formatKm(km: number): string {
 }
 
 export default function PlacesStep({
-  region, places, loading, picked, start, onToggle, onClear, onChangeRegion, onOpenPlace, onBuildSmart, onBuildDistance,
+  region, places, loading, picked, start, dayStart, onDayStart, onToggle, onClear, onChangeRegion, onOpenPlace, onBuildSmart, onBuildDistance,
 }: Readonly<{
   region: Region | null;
   places: POI[];
   loading: boolean;
   picked: POI[];
   start: { lat: number; lng: number } | null;
+  /** When the user leaves, for both ways to build. */
+  dayStart: string;
+  onDayStart: (hhmm: string) => void;
   onToggle: (p: POI) => void;
   onClear: () => void;
   onChangeRegion: () => void;
@@ -99,6 +104,9 @@ export default function PlacesStep({
   const canBuild = picked.length >= 2;
   const smartDisabled = !canBuild || picked.length > SMART_BUILD_MAX;
 
+  /** A name picked in the search joins the route, also from another region; it never takes one out. */
+  const pickByName = (p: POI) => { if (!pickedIndex.has(p.id)) onToggle(p); setSearch(''); };
+
   const showOnMap = (p: POI) => { setFocus(p); setPreview(p); setView('map'); globalThis.scrollTo({ top: 0, behavior: 'smooth' }); };
 
   return (
@@ -115,16 +123,17 @@ export default function PlacesStep({
 
       {/* Search + list/map toggle */}
       <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-        <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8, background: '#fff', border: `1.5px solid ${C.line}`, borderRadius: 14, padding: '9px 12px', minWidth: 0 }}>
-          <Search size={16} color={C.faint} aria-hidden="true" />
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="חיפוש מקום..." aria-label="חיפוש מקום"
-            style={{ flex: 1, border: 'none', background: 'transparent', outline: 'none', fontSize: 14, fontFamily: 'Heebo, sans-serif', color: C.ink, minWidth: 0 }} />
-          {search && (
+        <PlaceSearchBox value={search} onChange={setSearch} onPick={pickByName} region={region?.name}
+          hint={p => (pickedIndex.has(p.id) ? 'כבר במסלול' : 'הוספה')}
+          label="חיפוש מקום" placeholder="חיפוש מקום..."
+          boxStyle={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8, background: '#fff', border: `1.5px solid ${C.line}`, borderRadius: 14, padding: '9px 12px', minWidth: 0 }}
+          inputStyle={{ flex: 1, border: 'none', background: 'transparent', outline: 'none', fontSize: 14, fontFamily: 'Heebo, sans-serif', color: C.ink, minWidth: 0 }}
+          before={<Search size={16} color={C.faint} aria-hidden="true" />}
+          after={search && (
             <button type="button" onClick={() => setSearch('')} aria-label="נקה חיפוש" style={{ border: 'none', background: 'none', cursor: 'pointer', padding: 0, display: 'flex' }}>
               <X size={16} color={C.faint} aria-hidden="true" />
             </button>
-          )}
-        </div>
+          )} />
         <div role="group" aria-label="תצוגה" style={{ display: 'flex', background: '#fff', border: `1.5px solid ${C.line}`, borderRadius: 14, padding: 3, flexShrink: 0 }}>
           {([['list', List, 'רשימה'], ['map', MapIcon, 'מפה']] as const).map(([v, Icon, label]) => (
             <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v}
@@ -200,7 +209,7 @@ export default function PlacesStep({
         </div>
       ) : (
         <>
-          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 10 }}>
+          <ul className="cards-2col" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 10 }}>
             {visible.slice(0, shown).map(p => (
               <li key={p.id}>
                 <PlaceRow place={p} n={pickedIndex.get(p.id) ?? 0} start={start}
@@ -218,11 +227,11 @@ export default function PlacesStep({
       ))}
 
       {/* Spacer so the fixed bar doesn't cover the last places */}
-      <div style={{ height: picked.length ? (pickedOpen ? 200 : 150) : 80 }} />
+      <div style={{ height: picked.length ? (pickedOpen ? 240 : 190) : 80 }} />
 
       {/* Bottom bar: what's picked + build. Sits just above the app's bottom nav (Layout: 72px + safe area). */}
       <div style={{ position: 'fixed', bottom: 'calc(80px + env(safe-area-inset-bottom, 0px))', left: 0, right: 0, zIndex: 1500, padding: '0 12px', pointerEvents: 'none' }}>
-        <div style={{ maxWidth: 576, margin: '0 auto', background: '#fff', borderRadius: 18, boxShadow: '0 -4px 30px rgba(0,0,0,0.15)', padding: '10px 12px 12px', pointerEvents: 'auto', direction: 'rtl' }}>
+        <div className="build-bar" style={{ maxWidth: 576, margin: '0 auto', background: '#fff', borderRadius: 18, boxShadow: '0 -4px 30px rgba(0,0,0,0.15)', padding: '10px 12px 12px', pointerEvents: 'auto', direction: 'rtl' }}>
           {picked.length === 0 ? (
             <div style={{ fontSize: 13, color: C.muted, textAlign: 'center', padding: '4px 0', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
               <Plus size={15} color={C.accent} aria-hidden="true" /> הוסיפו לפחות 2 מקומות כדי לבנות מסלול
@@ -260,6 +269,12 @@ export default function PlacesStep({
                   ))}
                 </div>
               )}
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, fontSize: 13, fontWeight: 700, color: C.muted }}>
+                <Clock size={14} aria-hidden="true" /> שעת יציאה
+                <TimeField label="שעת יציאה" idPrefix="build-start" value={dayStart} onChange={onDayStart}
+                  style={{ border: `1.5px solid ${C.line}`, borderRadius: 10, padding: '2px 8px', color: C.ink, background: '#fff' }} />
+              </div>
 
               <div style={{ display: 'flex', gap: 8 }}>
                 <BuildButton primary disabled={smartDisabled} onClick={onBuildSmart} emoji="🤖"

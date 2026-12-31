@@ -160,6 +160,19 @@ describe('GET /api/og', () => {
     expect(await res.text()).toBe(PAGE);
   });
 
+  it('names the user on a shared profile', async () => {
+    vi.stubEnv('VITE_API_URL', 'https://api.example');
+    stubFetch({
+      [`${ORIGIN}/index.html`]: { body: PAGE },
+      'https://api.example/api/users/by-name/hasayir': { body: { data: { profile: { name: 'הסייר', username: 'hasayir', avatar_url: 'data:image/png;base64,x' }, trips: [{}, {}] } } },
+    });
+    const html = await (await GET(new Request(`${ORIGIN}/api/og?page=user&u=hasayir`))).text();
+    expect(html).toContain('<meta property="og:title" content="הסייר | ראוטר" />');
+    expect(html).toContain(`<meta property="og:url" content="${ORIGIN}/u/hasayir" />`);
+    expect(html).toContain('2 מסלולי טיול');
+    expect(html).toContain(`<meta property="og:image" content="${FALLBACK}" />`); // an inline picture can't be a preview
+  });
+
   it('ignores a bad id without calling the backend', async () => {
     const calls = stubFetch({ [`${ORIGIN}/index.html`]: { body: PAGE } });
     const res = await GET(new Request(`${ORIGIN}/api/og?page=poi&id=1;drop`));

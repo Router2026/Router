@@ -57,6 +57,8 @@ export interface BucketDeps {
   now?: Date;
   /** The user's starting point: the first stop is the one nearest to it, with the drive there. */
   origin?: { lat: number; lng: number } | null;
+  /** "HH:MM" the user leaves; 08:00 when absent. */
+  startTime?: string;
   /** Live progress for the UI (agents 3 → 4 → 5). */
   onStep?: StepListener;
   fetchWeather?: WeatherFetcher;
@@ -79,7 +81,7 @@ export async function runBucketPipeline(pois: BucketPoi[], deps: BucketDeps = {}
   const places = pois.map(bucketPoiToCandidate);
   // ISO dates compare as strings. Agent 3 reports "no forecast" for days too far ahead.
   const day = deps.date && /^\d{4}-\d{2}-\d{2}$/.test(deps.date) && deps.date > today ? deps.date : today;
-  const intent = { ...bucketIntent(places.length, day), origin: deps.origin ?? null };
+  const intent = { ...bucketIntent(places.length, day, deps.startTime), origin: deps.origin ?? null };
 
   const onStep = deps.onStep ?? (() => {});
 

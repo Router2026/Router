@@ -26,6 +26,17 @@
       "destination": "/api/og?page=trip"
     },
     {
+      "source": "/u/:username",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|Slackbot|LinkedInBot|Discordbot|SkypeUriPreview|Pinterest|redditbot|vkShare|Embedly|Iframely).*"
+        }
+      ],
+      "destination": "/api/og?page=user&u=:username"
+    },
+    {
       "source": "/Login",
       "destination": "/index.html"
     },
@@ -111,6 +122,10 @@
     },
     {
       "source": "/plans",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/u/:username",
       "destination": "/index.html"
     },
     {

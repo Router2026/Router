@@ -12,6 +12,8 @@ import XpToast from '../components/XpToast';
 import { getSavedTrip } from '../utils/offlineTrips';
 import { WATER_CATEGORIES, clearPendingRecap, getPendingRecap, loadProgress, toLiveStops } from '../utils/liveTrip';
 import Glyph from '../components/Glyph';
+import LoadError from '../components/LoadError';
+import { isMissing } from '../utils/loadError';
 import PageSkeleton from '../components/PageSkeleton';
 
 const C = { ink: '#1a2e2a', muted: '#64748b', faint: '#94a3b8', accent: '#0d9e6e', soft: '#f0fdf8', deep: '#065f46', star: '#f59e0b', line: '#e2e8f0' };
@@ -31,6 +33,8 @@ export default function TripRecap() {
   const tripId = params.get('id') || '';
   const [trip, setTrip] = useState<Trip | null>(null);
   const [loading, setLoading] = useState(Boolean(tripId));
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState(false);
@@ -40,9 +44,13 @@ export default function TripRecap() {
     if (!tripId) return;
     api.trips.get(tripId)
       .then(setTrip)
-      .catch(() => setTrip(getSavedTrip(tripId)?.trip ?? null))
+      .catch(err => {
+        const saved = getSavedTrip(tripId)?.trip ?? null;
+        setTrip(saved);
+        setLoadFailed(!saved && !isMissing(err));
+      })
       .finally(() => setLoading(false));
-  }, [tripId]);
+  }, [tripId, reloadKey]);
 
   // The stops the user actually visited: from the pending recap, else today's live progress,
   // else (recap opened some other way) every stop.
@@ -108,6 +116,7 @@ export default function TripRecap() {
   const skip = () => { clearPendingRecap(tripId); navigate('/MyTrips'); };
 
   if (loading) return <PageSkeleton />;
+  if (!trip && loadFailed) return <LoadError page message="המסלול לא נטען" onRetry={() => { setLoadFailed(false); setLoading(true); setReloadKey(k => k + 1); }} />;
   if (!trip) return <div style={{ padding: 40, textAlign: 'center', color: C.faint }}>המסלול לא נמצא</div>;
 
   const answered = Object.values(answers).some(a => a.rating > 0 || a.water);
@@ -116,14 +125,14 @@ export default function TripRecap() {
     <div style={{ background: '#f8fafc', minHeight: '100vh', direction: 'rtl' }}>
       {xp && <XpToast xp={xp} onDone={() => setXp(null)} />}
       <div style={{ background: 'linear-gradient(160deg, #0d9e6e 0%, #0bba7e 100%)' }}>
-        <div style={{ maxWidth: 600, margin: '0 auto', padding: '40px 20px 24px', textAlign: 'right' }}>
+        <div className="mid-on-desktop" style={{ maxWidth: 600, margin: '0 auto', padding: '40px 20px 24px', textAlign: 'right' }}>
           <div style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13, fontWeight: 700 }}>אחרי הטיול</div>
           <h1 style={{ color: '#fff', fontSize: 22, fontWeight: 800, margin: '2px 0 4px' }}>איך היה ב{trip.name}?</h1>
           <div style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>הדירוגים והעדכונים שלכם עוזרים למטיילים הבאים – ומזכים ב-XP.</div>
         </div>
       </div>
 
-      <div style={{ maxWidth: 600, margin: '0 auto', padding: '16px 16px 100px' }}>
+      <div className="mid-on-desktop" style={{ maxWidth: 600, margin: '0 auto', padding: '16px 16px 100px' }}>
         {done ? (
           <div style={{ ...card, textAlign: 'center', padding: '32px 20px' }}>
             <div style={{ fontSize: 44 }}><Glyph e="🙏" /></div>

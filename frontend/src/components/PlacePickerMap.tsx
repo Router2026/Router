@@ -5,12 +5,13 @@
  * Frames all places when the list changes (e.g. a new region), not on every pick.
  */
 
-import { useEffect, useMemo } from 'react';
-import { MapContainer, Marker, Tooltip, useMap } from 'react-leaflet';
+import { useEffect, useMemo, useState } from 'react';
+import { MapContainer, Marker, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { POI } from '../api';
 import { BaseTileLayer } from '../utils/mapTiles';
+import { labelDirections } from '../utils/mapLabels';
 
 const COLOR = '#0d9e6e';
 
@@ -81,6 +82,12 @@ function FlyTo({ place }: Readonly<{ place: POI | null }>) {
   return null;
 }
 
+function ZoomWatcher({ onZoom }: Readonly<{ onZoom: (z: number) => void }>) {
+  const map = useMapEvents({ zoomend: () => onZoom(map.getZoom()) });
+  useEffect(() => { onZoom(map.getZoom()); }, [map, onZoom]);
+  return null;
+}
+
 export default function PlacePickerMap({
   places, visibleIds, picked, start, focus, activeId, fallback, onSelect, height = 320,
 }: Readonly<{
@@ -98,6 +105,12 @@ export default function PlacePickerMap({
   height?: number;
 }>) {
   const pickedIndex = useMemo(() => new Map(picked.map((p, i) => [p.id, i])), [picked]);
+  // Names of close picks would print over each other: each gets a free side, or shows on hover only.
+  const [zoom, setZoom] = useState(fallback?.zoom ?? 9);
+  const directions = useMemo(() => {
+    const dirs = labelDirections(picked.map(p => ({ lat: p.latitude, lng: p.longitude, label: p.name })), zoom);
+    return new Map(picked.map((p, i) => [p.id, dirs[i]]));
+  }, [picked, zoom]);
   const center: [number, number] = fallback ? [fallback.lat, fallback.lng] : [31.8, 35.0];
 
   return (
@@ -119,8 +132,9 @@ export default function PlacePickerMap({
               title={p.name}
               eventHandlers={{ click: () => onSelect(p) }}
             >
-              {/* Picked places keep their label; others show it on hover. */}
-              <Tooltip direction="bottom" permanent={isPicked || active} className="picker-label">
+              {/* Picked places keep their label where there is room; others show it on hover. */}
+              <Tooltip key={`${active}${directions.get(p.id)}`} direction={directions.get(p.id) ?? 'bottom'}
+                permanent={active || !!directions.get(p.id)} className="picker-label">
                 {p.name}
               </Tooltip>
             </Marker>
@@ -133,6 +147,7 @@ export default function PlacePickerMap({
         )}
         <FitPlaces places={places} fallback={fallback} />
         <FlyTo place={focus} />
+        <ZoomWatcher onZoom={setZoom} />
       </MapContainer>
       {!activeId && <div style={{ position: 'absolute', bottom: 8, right: 8, zIndex: 500, background: 'rgba(255,255,255,0.92)', borderRadius: 10, padding: '4px 9px', fontSize: 11, fontWeight: 700, color: '#475569', pointerEvents: 'none', direction: 'rtl' }}>
         לחצו על נקודה לפרטים

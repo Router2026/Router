@@ -42,6 +42,13 @@ describe('runBucketPipeline', () => {
     expect(prompt).toContain('picked these places themselves')
   })
 
+  it('leaves at the time the user picked; the first stop follows the drive from the start point', async () => {
+    const r = await runBucketPipeline([bp(1), bp(2)], { now: NOW, fetchWeather: sunny, planner: flat, summary: summaryClient(), startTime: '10:30', origin: { lat: 33, lng: 35.5 } })
+    const first = toSmartPlan(r, true).stops[0]
+    expect(r.plan.startTime).toBe('10:30')
+    expect([first.arrival_time, first.drive_minutes_from_prev]).toEqual(['10:35', 5])
+  })
+
   it('group plans: checks the weather for the plan day and passes the group request to the summary', async () => {
     const s = summaryClient()
     const weather = vi.fn(sunny)

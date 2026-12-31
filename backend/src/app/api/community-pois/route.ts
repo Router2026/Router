@@ -36,7 +36,8 @@ export async function GET() {
   try {
     // Public endpoint returns only approved pois
     const pois = await listAllCommunityPois("approved");
-    return NextResponse.json(successResponse(pois));
+    // The submitter's email is for the admin list only.
+    return NextResponse.json(successResponse(pois.map(({ submitter_email: _email, ...poi }) => poi)));
   } catch (err) {
     console.error("[GET /api/community-pois]", err);
     return NextResponse.json(

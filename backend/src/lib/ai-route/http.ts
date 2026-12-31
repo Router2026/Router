@@ -9,6 +9,7 @@ import { GROUP_TYPES, MAX_STOPS, MIN_STOPS, type RoutePreferences } from "./plan
 import { parseTime } from "./sequence";
 import type { Tweak } from "@/lib/trip-agents/tweaks";
 import type { ClientPlan } from "@/lib/trip-agents/client";
+import type { PlanCheck } from "@/lib/trip-agents/unmet";
 import { MAX_PINNED, MAX_PIN_MINUTES, MIN_PIN_MINUTES, type DayConstraints, type DayPoint } from "@/lib/trip-agents/day-constraints";
 
 /** Shortest day window we accept, in minutes. */
@@ -204,6 +205,8 @@ export interface ApiRoute {
    * alternatives) so the form can show it and let the user edit it before saving. Agents only.
    */
   plan?: ClientPlan;
+  /** The backup planner's final check (with the agents it is in `plan`). */
+  check?: PlanCheck;
 }
 
 /** Weather and safety for the trip day (trip agents only). Saved with the route (migration 0024). */

@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { api, ApiError, type PlanGroupType, type PlanStage, type PlanState, type Region } from '../api';
+import { api, type PlanGroupType, type PlanStage, type PlanState, type Region } from '../api';
 import { useAuth } from '../context/AuthContext';
 import PlacesTab from '../components/plans/PlacesTab';
 import DatesTab from '../components/plans/DatesTab';
@@ -17,7 +17,9 @@ import { C, GROUP_TYPES, STAGES, btn, card, chip, formatDay, input, kindMeta, la
 import { AvatarStack } from '../components/plans/Avatar';
 import Glyph from '../components/Glyph';
 import { askConfirm } from '../utils/confirm';
+import LoadError from '../components/LoadError';
 import PageSkeleton from '../components/PageSkeleton';
+import { isMissing } from '../utils/loadError';
 
 const REFRESH_MS = 15_000;
 
@@ -43,7 +45,7 @@ export default function PlanDetail() {
   const signedIn = !!user && !isGuest;
 
   const [state, setState] = useState<PlanState | null>(null);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'missing'>('loading');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'failed'>('loading');
   const [busy, setBusy] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
 
@@ -54,8 +56,8 @@ export default function PlanDetail() {
       setStatus('ready');
     } catch (err) {
       // 401/404: not a member (or the plan is gone). Keep showing the last state on a network blip.
-      if (err instanceof ApiError && (err.status === 401 || err.status === 404)) setStatus('missing');
-      else setStatus(s => (s === 'loading' ? 'missing' : s));
+      if (isMissing(err)) setStatus('missing');
+      else setStatus(s => (s === 'loading' ? 'failed' : s));
     }
   }, [planId]);
 
@@ -87,6 +89,9 @@ export default function PlanDetail() {
   if (status === 'loading') {
     return <PageSkeleton />;
   }
+  if (status === 'failed') {
+    return <LoadError page message="התוכנית לא נטענה" onRetry={() => { setStatus('loading'); void load(); }} />;
+  }
   if (status === 'missing' || !state) {
     return (
       <div style={{ padding: '60px 20px', textAlign: 'center', direction: 'rtl', fontFamily: 'Heebo, sans-serif' }}>
@@ -112,7 +117,7 @@ export default function PlanDetail() {
     <div style={{ background: C.bg, minHeight: '100vh', direction: 'rtl', fontFamily: 'Heebo, sans-serif' }}>
       {/* Header */}
       <div style={{ background: 'linear-gradient(160deg, #0d9e6e 0%, #0bba7e 100%)' }}>
-        <div style={{ maxWidth: 760, margin: '0 auto', padding: '28px 18px 52px' }}>
+        <div className="wide-on-desktop" style={{ maxWidth: 760, margin: '0 auto', padding: '28px 18px 52px' }}>
           {signedIn && (
             <button type="button" onClick={() => navigate('/plans')} style={{ ...linkBtn, color: 'rgba(255,255,255,0.9)', fontSize: 13, marginBottom: 10 }}>→ התוכניות שלי</button>
           )}
@@ -130,7 +135,7 @@ export default function PlanDetail() {
         </div>
       </div>
 
-      <div style={{ maxWidth: 760, margin: '-36px auto 0', padding: '0 14px 110px' }}>
+      <div className="wide-on-desktop" style={{ maxWidth: 760, margin: '-36px auto 0', padding: '0 14px 110px' }}>
         {/* Stage */}
         <section style={card} aria-label="שלב התוכנית">
           <ol style={{ display: 'flex', gap: 6, listStyle: 'none', padding: 0, margin: 0 }}>

@@ -3,13 +3,33 @@
 // Used when the trip agents fail, time out or find nothing, when the daily AI budget is spent,
 // and always with ROUTE_PLANNER=basic. Shared by the planner (trip-agents) and generate-route.
 
-import { planRoute } from "@/lib/ai-route/generate";
+import { planRoute, type PlannedRoute } from "@/lib/ai-route/generate";
 import { fetchCandidatesWithFallback } from "@/lib/ai-route/candidates";
 import { toApiRoute, type ApiRoute, type ParsedRouteRequest } from "@/lib/ai-route/http";
 import type { StreamSend } from "@/lib/api/ndjson";
-import { checkCandidatesWeather, fallbackRouteConditions, preferDryOnRain, WeatherBlockedError, type WeatherCheck } from "@/lib/trip-agents/fallback-weather";
-import { stopsForWindow, tripDate } from "@/lib/trip-agents/wizard";
+import { checkCandidatesWeather, fallbackRouteConditions, preferDryOnRain, toPoi, WeatherBlockedError, type WeatherCheck } from "@/lib/trip-agents/fallback-weather";
+import { stopsForWindow, tripDate, wizardIntent } from "@/lib/trip-agents/wizard";
+import { checkFinalPlan } from "@/lib/trip-agents/plan-check";
+import { unmetWarnings } from "@/lib/trip-agents/unmet";
+import { DEFAULT_SUNSET, type DayPlan } from "@/lib/trip-agents/planner-agent";
+
 import { israelToday } from "@/lib/trip-agents/llm";
+
+/** The backup's stops as the agents' day plan, for the shared final check. */
+function asDayPlan(route: PlannedRoute, weather: WeatherCheck | null, dayStart: string): DayPlan {
+  return {
+    stops: route.stops.map((s) => ({
+      place: toPoi(s.candidate), slot: "midday", visitMinutes: s.visitMinutes, arrivalTime: s.arrivalTime, departureTime: s.departureTime,
+      driveMinutesFromPrev: s.driveMinutesFromPrev, distanceFromPrevKm: s.distanceFromPrevKm, waitMinutes: 0,
+      conditions: weather?.forecastAvailable
+        ? weather.notes.get(s.candidate.locationId) ?? []
+        : [{ code: "no_forecast", severity: "warning", detail: "no forecast" }],
+    })),
+    dropped: [], startTime: dayStart, endTime: route.endTime, sunset: DEFAULT_SUNSET,
+    totalDriveMinutes: route.totalDriveMinutes, totalDistanceKm: route.totalDistanceKm, totalHikingMinutes: 0,
+    travelSource: "estimate", orderStrategy: "shortest_drive",
+  };
+}
 
 export async function planBasicRoute(
   input: ParsedRouteRequest,
@@ -54,5 +74,7 @@ export async function planBasicRoute(
   }));
   const apiRoute = toApiRoute(route, input, region);
   const checked = weather as WeatherCheck | null; // set inside fetchCandidates
-  return checked ? { ...apiRoute, conditions: fallbackRouteConditions(checked, apiRoute.stops) } : apiRoute;
+  const check = await checkFinalPlan({ plan: asDayPlan(route, checked, input.dayStart), intent: wizardIntent(input, region.slug), review: "failed", today: israelToday(new Date()).date });
+  const conditions = checked ? fallbackRouteConditions(checked, apiRoute.stops) : null;
+  return { ...apiRoute, check, ...(conditions ? { conditions: { ...conditions, warnings: [...conditions.warnings, ...unmetWarnings(check)] } } : {}) };
 }

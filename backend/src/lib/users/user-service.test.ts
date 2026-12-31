@@ -50,6 +50,13 @@ describe('getLeaderboard', () => {
     expect(normalSql).toContain('LIMIT 50')
   })
 
+  it('never returns an email address: the list is public', async () => {
+    for (const rows of [[sampleUser], []]) {
+      mockDb.query.mockResolvedValue({ rows })
+      expect(JSON.stringify(await getLeaderboard())).not.toContain('@')
+    }
+  })
+
   it('returns mock fallback data when DB is empty', async () => {
     mockDb.query.mockResolvedValue({ rows: [] })
     const result = await getLeaderboard()

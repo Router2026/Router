@@ -250,3 +250,28 @@ describe('request → constraints → route', () => {
     expect((create.mock.calls as unknown[][])[0][0]).toMatchObject({ messages: [{ content: expect.stringContaining('fixed_by_user') }] })
   })
 })
+
+describe('a day that can really be done', () => {
+  const home = { ...KIRYAT_ATA, label: 'קרית אתא' }
+
+  it('stops at what the hours hold: 5-7 asked in eight hours gives 5, with a break from noon on', async () => {
+    const c = rules({ minStops: 5, maxStops: 7, destination: home })
+    const p = await plan(c, AREA, { start_time: '08:00', end_time: '16:00', sunset: '19:00' })
+    expect(problems(p, c)).toEqual([])
+    expect(p.stops).toHaveLength(5)
+    expect(p.stops.some((s) => s.waitMinutes >= 30 && s.arrivalTime >= '12:30')).toBe(true)
+  })
+
+  it('leaves room to spare in 3-5 stops over six hours', async () => {
+    const p = await plan(rules({ minStops: 3, maxStops: 5 }), AREA, { start_time: '09:00', end_time: '15:00' })
+    expect(p.stops).toHaveLength(4)
+  })
+
+  it('never cuts a visit under 45 minutes to fit more in: it says fewer stops fit', async () => {
+    const c = rules({ minStops: 6, maxStops: 6, destination: home })
+    const p = await plan(c, AREA, { start_time: '12:00', end_time: '16:30' })
+    expect(p.stops.length).toBeLessThan(6)
+    expect(p.shortfall!.message).toContain('ביקשת 6 עצירות')
+    for (const s of p.stops) expect(s.visitMinutes).toBeGreaterThanOrEqual(s.place.category === 'מצפה' ? 20 : 45)
+  })
+})

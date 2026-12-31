@@ -146,6 +146,8 @@ describe('runTripPipeline', () => {
     expect(steps).toEqual(['intent', 'search', 'conditions', 'planner', 'review', 'summary'])
     expect(r.plan.stops.map((s) => s.place.id).sort()).toEqual([1, 2])
     expect(r.review.verdict).toBe('skipped')
+    expect(r.check?.reviewed).toBe(false)
+    expect(r.check?.unmet.map((u) => u.code)).toEqual(expect.arrayContaining(['not_reviewed', 'no_forecast', 'hours_closures']))
     expect(r.summary.safetyFooter).toBe(SAFETY_FOOTER.he)
     expect(r.conditions.forecastAvailable).toBe(false)
     expect(r.meta.usage.calls).toBe(3)

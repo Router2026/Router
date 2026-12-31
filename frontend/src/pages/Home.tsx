@@ -13,6 +13,7 @@ import Disclaimer from '../components/Disclaimer';
 import RatingBadges from '../components/RatingBadges';
 import RecapReminder from '../components/RecapReminder';
 import { HERO_IMAGE } from '../utils/constants';
+import LoadError from '../components/LoadError';
 
 // Visual scale used across this page: cards 14px radius, chips 8px; titles 800, card titles 700.
 const R_CARD = 14;
@@ -276,9 +277,9 @@ export default function Home() {
   // Navigating away and back will show cached data instantly;
   // a background refetch only happens after staleTime (5 min for nearby,
   // 15 min for featured, 60 min for regions — see useLocations.ts).
-  const { data: regions = [] } = useRegions();
-  const { data: featured = [], isLoading: featuredLoading } = useFeaturedLocations(10);
-  const { data: nearby = [], isLoading: nearbyLoading,
+  const { data: regions = [], isError: regionsFailed, isFetching: regionsFetching, refetch: refetchRegions } = useRegions();
+  const { data: featured = [], isLoading: featuredLoading, isError: featuredFailed, isFetching: featuredFetching, refetch: refetchFeatured } = useFeaturedLocations(10);
+  const { data: nearby = [], isLoading: nearbyLoading, isError: nearbyFailed, isFetching: nearbyFetching, refetch: refetchNearby,
     geoError: locationError } = useNearbyUserLocations(10, 30000);
 
   const handleSearchNavigate = () => navigate(buildExploreUrl(search));
@@ -389,7 +390,10 @@ export default function Home() {
               ))}
             </HScrollRow>
           )}
-          {!featuredLoading && featured.length === 0 && (
+          {featuredFailed && featured.length === 0 && (
+            <LoadError message="המקומות המומלצים לא נטענו" busy={featuredFetching} onRetry={() => { void refetchFeatured(); }} />
+          )}
+          {!featuredLoading && !featuredFailed && featured.length === 0 && (
             <p style={{ padding: '0 16px', color: '#64748b', fontSize: 13, textAlign: 'center' }}>
               אין מקומות מומלצים כרגע
             </p>
@@ -421,7 +425,10 @@ export default function Home() {
           {!nearbyLoading && nearby.length === 0 && locationError && (
             <EmptyNote Icon={MapPin} title="גלו אתרים קרובים אליך" text="אפשרו גישה למיקום כדי לראות מה קרוב אליך" />
           )}
-          {!nearbyLoading && nearby.length === 0 && !locationError && (
+          {nearbyFailed && nearby.length === 0 && (
+            <LoadError message="המקומות הקרובים לא נטענו" busy={nearbyFetching} onRetry={() => { void refetchNearby(); }} />
+          )}
+          {!nearbyLoading && !nearbyFailed && nearby.length === 0 && !locationError && (
             <EmptyNote Icon={Telescope} title="לא נמצאו מקומות קרובים" text="נסו להרחיב את טווח החיפוש או לגלות אתרים נוספים">
               <button
                 onClick={() => navigate('/Explore')}
@@ -465,7 +472,12 @@ export default function Home() {
                 </button>
               );
             })}
-            {displayRegions.length === 0 && [1, 2, 3, 4].map(i => (
+            {regionsFailed && displayRegions.length === 0 && (
+              <div style={{ gridColumn: '1 / -1' }}>
+                <LoadError message="האזורים לא נטענו" busy={regionsFetching} onRetry={() => { void refetchRegions(); }} />
+              </div>
+            )}
+            {!regionsFailed && displayRegions.length === 0 && [1, 2, 3, 4].map(i => (
               <div key={i} style={{ background: '#f1f5f9', borderRadius: R_CARD, height: 138 }} />
             ))}
           </div>

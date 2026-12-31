@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 
 vi.mock('@/lib/trip-bucket/mapbox-matrix', () => ({ fetchMapboxMatrix: vi.fn(async () => null) }))
 
+import { fetchMapboxMatrix } from '@/lib/trip-bucket/mapbox-matrix'
 import { runPlannerAgent, selectStops, slotFor, slotOrder, visitMinutes, travelMatrix, MAX_HIKING_MINUTES, MAX_LEG_MINUTES } from './planner-agent'
 import type { AssessedPlace } from './conditions-agent'
 import type { PoiCandidate } from './types'
@@ -181,5 +182,31 @@ describe('travelMatrix', () => {
     expect(r.source).toBe('estimate')
     expect(r.matrix[0][1]).toBeGreaterThan(10)
     expect(r.matrix[0][0]).toBe(0)
+  })
+})
+
+describe('a day with room to breathe', () => {
+  const intent = { start_time: '08:00', max_stops: 4 }
+
+  it('takes one 30 minute break from noon on, and none in the user\'s own list', async () => {
+    const places = [1, 2, 3, 4].map((id) => poi(id, { durationMinutes: 90 }))
+    const p = await runPlannerAgent({ intent, places: places.map(ok), sunset: '19:00' }, deps())
+    expect(p.stops.map((s) => s.waitMinutes)).toEqual([0, 0, 0, 30])
+    expect(p.stops[3].arrivalTime).toBe('14:00')
+    const own = await runPlannerAgent({ intent, places: places.map(ok), sunset: '19:00', respectSelection: true }, deps())
+    expect(own.stops.map((s) => s.waitMinutes)).toEqual([0, 0, 0, 0])
+  })
+
+  it('never loses a stop to the break', async () => {
+    const places = [1, 2, 3, 4].map((id) => poi(id, { durationMinutes: 90 }))
+    const p = await runPlannerAgent({ intent, places: places.map(ok), sunset: '15:10' }, deps())
+    expect(p.stops.map((s) => s.waitMinutes)).toEqual([0, 0, 0, 0])
+  })
+})
+
+describe('travelMatrix with Mapbox', () => {
+  it('adds parking and walking to the drive', async () => {
+    vi.mocked(fetchMapboxMatrix).mockResolvedValueOnce([[0, 12], [14, 0]])
+    expect(await travelMatrix([poi(1), poi(2)])).toEqual({ matrix: [[0, 17], [19, 0]], source: 'mapbox' })
   })
 })

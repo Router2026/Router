@@ -4,6 +4,7 @@
 
 import { z } from "zod";
 import { sanitizeForPrompt } from "@/lib/ai-route/text";
+import { MIN_RATINGS } from "@/lib/locations/location-service";
 import type { SearchInput, SearchOutput } from "@/lib/search/search";
 import type { ToolDefinition } from "./model";
 import { MAX_ROUTE_ITEMS, type AssistantAction, type Place, type PlaceRef } from "./types";
@@ -102,7 +103,8 @@ function forModel(p: Place) {
     accessible: !!p.accessible,
     shaded: !!p.has_shade,
     water: !!p.has_water,
-    rating: p.average_rating,
+    // Never average_rating: it is our ranking score, not something people gave.
+    google_rating: p.google_rating && (p.google_rating_count ?? 0) >= MIN_RATINGS ? p.google_rating : null,
   };
 }
 

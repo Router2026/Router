@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi } from 'vitest'
-import { runIntentAgent, normalizeIntent, buildIntentSystemPrompt, MAX_STOPS, MIN_STOPS } from './intent-agent'
+import { runIntentAgent, normalizeIntent, startAhead, buildIntentSystemPrompt, MAX_STOPS, MIN_STOPS } from './intent-agent'
 import { AgentError, emptyUsage, israelToday } from './llm'
 
 const NOW = new Date('2026-11-25T10:00:00Z') // Wednesday in Israel
@@ -102,5 +102,34 @@ describe('runIntentAgent', () => {
     await expect(runIntentAgent('q', { ...client(raw(), 'refusal'), now: NOW, model: 'm' })).rejects.toThrow(/refused/)
     await expect(runIntentAgent('q', { ...client(raw(), 'max_tokens'), now: NOW, model: 'm' })).rejects.toThrow(/truncated/)
     await expect(runIntentAgent('q', { ...client(null), now: NOW, model: 'm' })).rejects.toThrow(/no structured output/)
+  })
+})
+
+describe('the hours of a free-text day', () => {
+  const at = (hhmm: string) => new Date(`2026-11-25T${hhmm}:00+02:00`)
+  const day = (over: Record<string, unknown>, now: string) => startAhead(normalizeIntent(raw(over), 'q', '2026-11-25'), over.max_stops == null, at(now))
+
+  it('no date at midday: starts from now, with only the stops the rest of the day holds', () => {
+    const i = day({}, '12:20')
+    expect(i).toMatchObject({ date: '2026-11-25', start_time: '12:30', max_stops: 3 })
+    expect(i.asked!.moved).toContain('12:30')
+  })
+
+  it('no date in the evening: tomorrow, and it says so', () => {
+    const i = day({}, '20:00')
+    expect(i).toMatchObject({ date: '2026-11-26', start_time: '08:00', max_stops: 4 })
+    expect(i.asked!.moved).toContain('למחר')
+  })
+
+  it('changes nothing in the early morning, on a future date, or for a late start just asked for', () => {
+    expect(day({}, '07:00').asked).toBeUndefined()
+    expect(day({ date: '2026-11-28' }, '20:00')).toMatchObject({ date: '2026-11-28', start_time: '08:00' })
+    expect(day({ start_time: '16:00' }, '16:05')).toMatchObject({ date: '2026-11-25', start_time: '16:15' })
+  })
+
+  it('keeps the number of stops the user gave, and an end time', () => {
+    expect(day({ max_stops: 5 }, '12:20').max_stops).toBe(5)
+    expect(normalizeIntent(raw({ start_time: '10:00', end_time: '13:00' }), 'q', '2026-11-25')).toMatchObject({ end_time: '13:00', max_stops: 2 })
+    expect(normalizeIntent(raw({ start_time: '10:00', end_time: '09:00' }), 'q', '2026-11-25').end_time).toBeNull()
   })
 })

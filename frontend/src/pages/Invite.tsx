@@ -7,6 +7,8 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api, type InvitePreview } from '../api';
 import { useAuth } from '../context/AuthContext';
 import Glyph from '../components/Glyph';
+import LoadError from '../components/LoadError';
+import { isMissing } from '../utils/loadError';
 
 const btn: React.CSSProperties = { width: '100%', minHeight: 50, border: 'none', borderRadius: 16, fontSize: 16, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' };
 
@@ -16,13 +18,14 @@ export default function Invite() {
   const location = useLocation();
   const { user, isGuest, isLoading } = useAuth();
   const [preview, setPreview] = useState<InvitePreview | null>(null);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'invalid' | 'joining'>('loading');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'invalid' | 'failed' | 'joining'>('loading');
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     api.collab.previewInvite(token)
       .then(p => { setPreview(p); setStatus('ready'); })
-      .catch(() => setStatus('invalid'));
-  }, [token]);
+      .catch(err => setStatus(isMissing(err) ? 'invalid' : 'failed'));
+  }, [token, reloadKey]);
 
   const signedIn = !!user && !isGuest;
 
@@ -45,6 +48,8 @@ export default function Invite() {
       <div style={{ background: '#fff', borderRadius: 16, padding: '28px 22px', width: '100%', maxWidth: 420, textAlign: 'center', boxShadow: '0 12px 40px rgba(0,0,0,0.15)' }}>
         {status === 'loading' || isLoading ? (
           <div style={{ color: '#64748b' }}>טוען...</div>
+        ) : status === 'failed' ? (
+          <LoadError message="ההזמנה לא נטענה" onRetry={() => { setStatus('loading'); setReloadKey(k => k + 1); }} />
         ) : status === 'invalid' || !preview ? (
           <>
             <div style={{ fontSize: 40 }}><Glyph e="🔗" /></div>

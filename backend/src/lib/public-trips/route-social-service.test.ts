@@ -41,13 +41,14 @@ describe('toggleRouteLike', () => {
 
 describe('addRouteComment', () => {
   it('inserts, bumps the count and returns the author in one query', async () => {
-    const comment = { id: 9, route_id: 1, user_id: 8, username: 'dana', avatar_url: null, content: 'יפה', created_at: new Date() }
+    const comment = { id: 9, route_id: 1, user_id: 8, username: 'dana', author_name: 'דנה', avatar_url: null, content: 'יפה', created_at: new Date() }
     mockDb.query.mockResolvedValueOnce({ rows: [comment] })
     expect(await addRouteComment(1, 8, '  יפה  ')).toEqual(comment)
     expect(mockDb.query).toHaveBeenCalledTimes(1)
     const [sql, params] = mockDb.query.mock.calls[0]
     expect(sql).toContain('INSERT INTO route_comments')
     expect(sql).toContain('comments_count')
+    expect(sql).toContain('AS author_name')
     expect(params).toEqual([1, 8, 'יפה'])
   })
 })
@@ -55,9 +56,15 @@ describe('addRouteComment', () => {
 describe('route ratings', () => {
   it('setRouteRating returns numbers even when the average is NULL', async () => {
     mockDb.query
-      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ route_id: 1 }] })
       .mockResolvedValueOnce({ rows: [{ average_rating: null, ratings_count: '0' }] })
     expect(await setRouteRating(1, 8, 4)).toEqual({ average_rating: 0, ratings_count: 0, user_rating: 4 })
+  })
+
+  it('does not take a rating from the creator of the route', async () => {
+    mockDb.query.mockResolvedValueOnce({ rows: [] })
+    await expect(setRouteRating(1, 7, 5)).rejects.toMatchObject({ code: 'SELF_RATE' })
+    expect(mockDb.query).toHaveBeenCalledTimes(1)
   })
 
   it('deleteRouteRating removes this user\'s rating and refreshes the stats', async () => {

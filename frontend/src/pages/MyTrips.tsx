@@ -269,6 +269,8 @@ export default function MyTrips() {
       // Publish the route itself (not a copy), so it shows as public here after a reload too.
       const desc = publishDesc.trim();
       const title = publishTitle.trim();
+      // The dialog opens with the route's text: emptied there, it must not be published.
+      if (!desc && trip.description) await api.trips.update(id, { description: '' });
       const result = await api.publicTrips.publish(Number(id), {
         title: title && title !== trip.name ? title : undefined,
         user_description: desc && desc !== trip.description ? desc : undefined,
@@ -309,7 +311,7 @@ export default function MyTrips() {
       <div style={{ background: '#f8fafc', minHeight: '100vh', width: '100%', direction: 'rtl' }}>
         {/* Header */}
         <div style={{ background: 'linear-gradient(160deg, #0d9e6e 0%, #0bba7e 100%)', width: '100%' }}>
-          <div style={{ maxWidth: 860, margin: '0 auto', padding: '40px 20px 56px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
+          <div className="wide-on-desktop" style={{ maxWidth: 860, margin: '0 auto', padding: '40px 20px 56px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
             <div>
               <h1 style={{ color: '#fff', fontSize: 24, fontWeight: 800, margin: 0 }}>המסלולים שלי</h1>
               <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13, margin: '4px 0 0' }}>
@@ -329,7 +331,7 @@ export default function MyTrips() {
           </div>
         </div>
 
-        <div style={{ maxWidth: 860, margin: '-32px auto 0', padding: '0 16px 100px' }}>
+        <div className="wide-on-desktop" style={{ maxWidth: 860, margin: '-32px auto 0', padding: '0 16px 100px' }}>
           {/* Search + filters */}
           <RecapReminder />
 
@@ -392,7 +394,7 @@ export default function MyTrips() {
                       onCancelDelete={() => setConfirmId(null)}
                       onDelete={() => handleDelete(id)}
                       onShare={() => handleShare(id)}
-                      onPublish={() => { setPublishTitle(trip.name ?? ''); setShowPublishModal(id); }}
+                      onPublish={() => { setPublishTitle(trip.name ?? ''); setPublishDesc(trip.description ?? ''); setPublishPOI(''); setPublishStops(''); setShowPublishModal(id); }}
                       onOpenPublic={() => navigate(`/trips/${id}`)}
                     />
                   );

@@ -74,6 +74,8 @@ async function attemptTokenRefresh(): Promise<string | null> {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refresh_token: refreshToken }),
+        // Every request waits for this one: without a limit, a hung refresh hung the whole page.
+        signal: timeoutSignal(GET_TIMEOUT_MS),
       });
       if (!res.ok) { localStorage.removeItem(REFRESH_KEY); return null; }
       const data = await res.json() as { data: { token: string; refresh_token: string } };
@@ -121,6 +123,17 @@ type AttemptResult<T> =
 
 /** A GET that hangs gives up after this long, so a stuck request ends in an error state, not a blank page. */
 export const GET_TIMEOUT_MS = 10_000;
+/** No new retry of a read starts after this long: slow 5xx answers used to add up to a minute of skeleton. */
+export const GET_RETRY_BUDGET_MS = 12_000;
+
+/** Aborts after `ms`, or when `signal` does. (AbortSignal.timeout/any are missing on older phones.) */
+export function timeoutSignal(ms: number, signal?: AbortSignal): AbortSignal {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(new TimeoutError()), ms);
+  if (signal?.aborted) ctrl.abort(signal.reason);
+  signal?.addEventListener('abort', () => { clearTimeout(timer); ctrl.abort(signal.reason); }, { once: true });
+  return ctrl.signal;
+}
 
 export class TimeoutError extends Error {
   constructor() { super('The request took too long'); this.name = 'TimeoutError'; }
@@ -174,6 +187,7 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const method = options?.method ?? 'GET';
   // Only reads get a timeout: a write (or an AI plan) may rightly take longer.
   const timeoutMs = method.toUpperCase() === 'GET' ? GET_TIMEOUT_MS : undefined;
+  const startedAt = Date.now();
   let lastErr: unknown;
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
@@ -186,6 +200,7 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
     // A timed-out read is not retried here: the page shows its error state with "נסה שוב".
     if (result.err instanceof TimeoutError) throw result.err;
     if (!shouldRetry(method, attempt, result.err, result.status)) throw result.err;
+    if (Date.now() - startedAt > GET_RETRY_BUDGET_MS) break;
     if (isNetworkError(result.err) && attempt === 0) {
       toast.error('בעיית חיבור לאינטרנט, מנסה שנית...', { id: 'network-retry', duration: 8000 });
     }
@@ -530,6 +545,8 @@ export interface AiRoute {
   stops: AiRouteStop[];
   /** The trip agents' full day plan, for the result page (agents only; missing on the backup). */
   plan?: AgentPlan;
+  /** The backup planner's check (with the agents it is in `plan`). */
+  check?: PlanCheck;
   /** Set when this day is an update of the previous one. */
   revision?: Revision;
 }
@@ -557,6 +574,15 @@ export interface UserProfile {
   is_admin?: boolean; bio?: string; avatar_url?: string; cover_image?: string;
   favorite_regions?: string[]; instagram?: string; website?: string;
   reports_count?: number; reviews_count?: number; trips_count?: number; places_count?: number;
+}
+
+/** What anyone sees at /u/<username> (backend lib/users/public-profile.ts). */
+export interface PublicUserPage {
+  /** `username` is null when it is an email address; `name` is always there to show. */
+  profile: Omit<UserProfile, 'username' | 'email'> & { username: string | null; name: string };
+  trips: PublicTrip[];
+  community_pois: Pick<CommunityPoiSubmission, 'id' | 'name' | 'category' | 'region' | 'photos' | 'status' | 'created_at'>[];
+  reports: { id: number; location_id: number | null; poi_name: string | null; report_type: string; severity: string; content: string; upvotes: number; created_at: string }[];
 }
 
 export interface AppStats {
@@ -658,13 +684,13 @@ export interface PublicTripLocation {
 
 export interface RouteComment {
   id: number; route_id: number; user_id: number;
-  username: string; avatar_url: string | null;
+  username: string; author_name?: string; avatar_url: string | null;
   content: string; created_at: string;
 }
 
 export interface CommunityMedia {
   id: number; route_id: number; user_id: number;
-  username: string; avatar_url: string | null;
+  username: string; author_name?: string; avatar_url: string | null;
   media_type: 'image' | 'video'; url: string;
   caption: string | null; created_at: string;
 }
@@ -676,7 +702,8 @@ export interface RouteImage {
 export interface PublicTrip {
   id: number; user_id: number; title: string; description: string | null;
   route_geojson: object | null; is_public: boolean; created_at: string;
-  creator_username: string; creator_avatar: string | null;
+  /** The name to show; the username only until the server sends one. */
+  creator_name?: string; creator_username: string; creator_avatar: string | null;
   creator_xp: number; location_count: number; locations: PublicTripLocation[];
   region?: string; difficulty?: string; style?: string; total_duration_hours?: number; total_distance_km?: number; group_type?: string;
   // user content
@@ -863,8 +890,25 @@ export interface AgentPlan {
   /** Fewer stops than asked, and why. */
   shortfall?: { min: number; max: number; actual: number; message: string };
   pinRisks?: { key: string; name: string; codes: string[]; message: string }[];
+  /** What the day doesn't meet or nobody checked (backend lib/trip-agents/plan-check.ts). */
+  check?: PlanCheck;
   /** Kept on this side across updates: places the user took out, never to be suggested again. */
   removedByUser?: RemovedPlace[];
+}
+
+export interface UnmetRequirement {
+  code: string;
+  /** safety: weather and danger reports. request: something the user asked for. unchecked: no data to check it. */
+  kind: 'safety' | 'request' | 'unchecked';
+  what: string; why: string; suggestion: string;
+  /** The stops it is about; empty = the whole day. */
+  placeIds: number[];
+}
+
+export interface PlanCheck {
+  /** The review agent finished. false: only fixed checks ran. */
+  reviewed: boolean;
+  unmet: UnmetRequirement[];
 }
 
 export interface RemovedPlace { locationId: number | null; name: string }
@@ -975,8 +1019,9 @@ export function streamTripAgents(
 }
 
 /** POST /api/trip-bucket/smart-build with live agent progress. */
-export function streamSmartBuild<T>(poiIds: string[], userLocation: { lat: number; lng: number } | null, onStep: (e: AgentStepEvent) => void, signal?: AbortSignal): Promise<T> {
-  return streamResult<T>('/trip-bucket/smart-build', { poi_ids: poiIds, user_location: userLocation }, onStep, signal);
+/** `startTime` "HH:MM": when the user leaves; one that has passed today means tomorrow. */
+export function streamSmartBuild<T>(poiIds: string[], userLocation: { lat: number; lng: number } | null, startTime: string, onStep: (e: AgentStepEvent) => void, signal?: AbortSignal): Promise<T> {
+  return streamResult<T>('/trip-bucket/smart-build', { poi_ids: poiIds, user_location: userLocation, start_time: startTime }, onStep, signal);
 }
 
 export const api = {
@@ -1066,6 +1111,8 @@ export const api = {
     list: async (params?: {
       region?: string; category?: string; difficulty?: string; search?: string;
       has_water?: boolean; has_shade?: boolean; accessible?: boolean;
+      /** Only places with a photo, a description and a region. */
+      complete?: boolean;
       limit?: number; offset?: number;
       // Proximity: pass user coords to get distance-sorted results from the DB
       user_lat?: number; user_lng?: number;
@@ -1078,11 +1125,18 @@ export const api = {
       if (params?.has_water) qs.set('has_water', 'true');
       if (params?.has_shade) qs.set('has_shade', 'true');
       if (params?.accessible) qs.set('accessible', 'true');
+      if (params?.complete) qs.set('complete', 'true');
       if (params?.limit) qs.set('limit', String(params.limit));
       if (params?.offset) qs.set('offset', String(params.offset));
       if (params?.user_lat !== undefined) qs.set('user_lat', String(params.user_lat));
       if (params?.user_lng !== undefined) qs.set('user_lng', String(params.user_lng));
       return (await apiFetch<{ data: any[] }>(`/locations?${qs}`)).data.map(mapLocation);
+    },
+    /** Places whose name completes what is being typed; the region's places come first. */
+    suggest: async (q: string, region?: string): Promise<POI[]> => {
+      const qs = new URLSearchParams({ q });
+      if (region) qs.set('region', region);
+      return (await apiFetch<{ data: any[] }>(`/locations/suggest?${qs}`)).data.map(mapLocation);
     },
     get: async (id: string): Promise<POI> => mapLocation((await apiFetch<{ data: any }>(`/locations/${id}`)).data),
     /** Full place plus the DB fields the admin editor shows (source, dates). */
@@ -1361,8 +1415,9 @@ export const api = {
   },
 
   userProfiles: {
-    get: async (userId: number): Promise<{ profile: any; trips: PublicTrip[]; community_pois: CommunityPoiSubmission[] }> =>
-      (await apiFetch<{ data: any }>(`/users/${userId}`)).data,
+    /** By id, or by username (/u/<username>). */
+    get: async (ref: number | string): Promise<PublicUserPage> =>
+      (await apiFetch<{ data: PublicUserPage }>(typeof ref === 'number' ? `/users/${ref}` : `/users/by-name/${encodeURIComponent(ref)}`)).data,
   },
 
   // ── Community POIs (user-submitted places) ────────────────────

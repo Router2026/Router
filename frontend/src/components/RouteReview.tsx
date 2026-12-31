@@ -5,18 +5,19 @@
 
 import { useRef, useState } from 'react';
 import RouteMap from './RouteMap';
+import StylePicker from './StylePicker';
 import TimeField from './TimeField';
 import { googleMapsRouteUrl, type Schedule } from '../utils/routeSchedule';
 import { Car, ChevronLeft, Compass, Lightbulb, MapPin, Pencil, X } from 'lucide-react';
-import { ROUTE_NAME_MAX, routeNameError } from '../utils/validation';
+import { ROUTE_DESC_MAX, ROUTE_NAME_MAX, routeNameError } from '../utils/validation';
 
 export const TRIP_TYPES = [['יחיד', 'יחיד'], ['זוג', 'זוג'], ['משפחה', 'משפחה'], ['חברים', 'חברים']] as const;
-export const TRIP_STYLES = ['טבע', 'היסטוריה', 'מים', 'נוף', 'מסלולים', 'חופים', 'גיאולוגיה', 'יין ואוכל'] as const;
 export const TRIP_DIFFICULTIES = [['קל - משפחות', '#16a34a'], ['בינוני', '#d97706'], ['קשה', '#dc2626'], ['מאתגר', '#7c3aed']] as const;
 
 export interface RouteDetails {
   tripType: string;
-  tripStyle: string;
+  /** One to three. */
+  tripStyles: string[];
   tripDifficulty: string;
 }
 
@@ -34,19 +35,21 @@ function Chip({ active, color = C.accent, onClick, children }: Readonly<{ active
 
 
 export default function RouteReview({
-  schedule, start, overview, why, warnings, safetyFooter, distanceKm,
+  schedule, start, description, onDescription, why, warnings, safetyFooter, distanceKm,
   routeName, onRouteName, details, onDetails, onRemove, onEdit, onOpenPlace,
   saving, onSave, onPublish, startTimeEdit,
 }: Readonly<{
   schedule: Schedule;
   start: { lat: number; lng: number } | null;
-  overview: string | null;
+  /** Shown with the route and published with it: the agents' text to start from, or the user's own. */
+  description: string;
+  onDescription: (v: string) => void;
   why: string | null;
   warnings: string[];
   safetyFooter: string | null;
   /** null when a stop has no coordinates. */
   distanceKm: number | null;
-  /** Hand-built routes: when the user leaves (the first arrival adds the drive from the start). */
+  /** Hand-built routes: changes when the user leaves; every time on the page follows from it. */
   startTimeEdit?: { value: string; onChange: (hhmm: string) => void };
   routeName: string;
   onRouteName: (v: string) => void;
@@ -79,7 +82,7 @@ export default function RouteReview({
   const mapsUrl = googleMapsRouteUrl(stops.map(s => ({ lat: s.poi.latitude, lng: s.poi.longitude })), start);
 
   return (
-    <>
+    <div className="desk-split">
       {/* Title + where it came from */}
       <div style={{ ...card, paddingBottom: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
@@ -99,7 +102,10 @@ export default function RouteReview({
           aria-invalid={!!nameError} aria-describedby={nameError ? 'route-name-error' : undefined}
           style={{ width: '100%', border: 'none', borderBottom: `2px dashed ${nameError ? '#dc2626' : C.line}`, outline: 'none', fontSize: 19, fontWeight: 800, color: C.ink, textAlign: 'right', fontFamily: 'Heebo, sans-serif', background: 'transparent', padding: '4px 0', boxSizing: 'border-box' }} />
         {nameError && <div id="route-name-error" role="alert" style={{ fontSize: 12, color: '#dc2626', fontWeight: 700, marginTop: 4 }}>{nameError}</div>}
-        {overview && <p style={{ fontSize: 14, color: '#334155', lineHeight: 1.7, margin: '10px 0 0' }}>{overview}</p>}
+        <label htmlFor="route-desc" style={{ display: 'block', fontSize: 12, fontWeight: 700, color: C.muted, margin: '14px 0 4px' }}>תיאור המסלול (לא חובה)</label>
+        <textarea id="route-desc" value={description} maxLength={ROUTE_DESC_MAX} rows={description.length > 160 ? 5 : 3} onChange={e => onDescription(e.target.value)}
+          placeholder="מה מיוחד במסלול? למי הוא מתאים?"
+          style={{ width: '100%', border: `1.5px solid ${C.line}`, borderRadius: 12, padding: '10px 12px', fontSize: 14, color: '#334155', lineHeight: 1.7, fontFamily: 'Heebo, sans-serif', background: '#fff', resize: 'vertical', boxSizing: 'border-box' }} />
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', textAlign: 'center', marginTop: 14, gap: 4 }}>
           {[
@@ -146,7 +152,7 @@ export default function RouteReview({
       )}
 
       {/* Map */}
-      <div style={{ marginBottom: 14 }}>
+      <div className="desk-side desk-map" style={{ marginBottom: 14 }}>
         <RouteMap
           height={300}
           start={start}
@@ -162,7 +168,7 @@ export default function RouteReview({
         {start && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6, fontSize: 13, fontWeight: 700, color: '#2563eb' }}>
             <span aria-hidden="true" style={{ width: 14, height: 14, borderRadius: 7, background: '#2563eb', border: '3px solid #dbeafe' }} />
-            נקודת התחלה
+            <bdi dir="ltr" style={{ fontVariantNumeric: 'tabular-nums' }}>{schedule.startTime}</bdi> יציאה מנקודת ההתחלה
           </div>
         )}
         <ol style={{ listStyle: 'none', margin: 0, padding: 0 }}>
@@ -203,7 +209,7 @@ export default function RouteReview({
           })}
         </ol>
         {!schedule.planned && (
-          <div style={{ fontSize: 11, color: C.faint, marginTop: 8 }}>הזמנים משוערים: יציאה ב-09:00 ונסיעה לפי מרחק. אפשר לבנות עם "בנייה חכמה" כדי לקבל תכנון לפי שעות היום ומזג האוויר.</div>
+          <div style={{ fontSize: 11, color: C.faint, marginTop: 8 }}>הזמנים משוערים: יציאה ב-{schedule.startTime} ונסיעה לפי מרחק. אפשר לבנות עם "בנייה חכמה" כדי לקבל תכנון לפי שעות היום ומזג האוויר.</div>
         )}
       </div>
 
@@ -217,12 +223,7 @@ export default function RouteReview({
               {TRIP_TYPES.map(([id, label]) => <Chip key={id} active={details.tripType === id} onClick={() => onDetails({ ...details, tripType: id })}>{label}</Chip>)}
             </div>
           </div>
-          <div>
-            <div style={{ fontSize: 12, fontWeight: 700, color: C.muted, marginBottom: 6 }}>סגנון</div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {TRIP_STYLES.map(st => <Chip key={st} active={details.tripStyle === st} onClick={() => onDetails({ ...details, tripStyle: st })}>{st}</Chip>)}
-            </div>
-          </div>
+          <StylePicker styles={details.tripStyles} onChange={tripStyles => onDetails({ ...details, tripStyles })} />
           <div>
             <div style={{ fontSize: 12, fontWeight: 700, color: C.muted, marginBottom: 6 }}>רמת קושי</div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -253,6 +254,6 @@ export default function RouteReview({
           </button>
         </div>
       </div>
-    </>
+    </div>
   );
 }

@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { base44 } from '../api';
 import Glyph from '../components/Glyph';
+import LoadError from '../components/LoadError';
+import PageSkeleton from '../components/PageSkeleton';
 
 const MEDALS = ['🥇', '🥈', '🥉'];
 const LEVEL_COLORS: Record<string, string> = {
@@ -11,14 +13,17 @@ const LEVEL_COLORS: Record<string, string> = {
 
 export default function Leaderboard() {
   const [users, setUsers] = useState<unknown[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     base44.entities.UserProfile.list().then(data => {
       const sorted = [...data];
       sorted.sort((a, b) => (b.xp_points || 0) - (a.xp_points || 0));
       setUsers(sorted);
-    });
-  }, []);
+      setStatus('ready');
+    }).catch(() => setStatus('failed'));
+  }, [reloadKey]);
 
   const myRank = 1; // current user is first
   const myUser = users[0];
@@ -59,6 +64,8 @@ export default function Leaderboard() {
 
       {/* Leaderboard List */}
       <div style={{ padding: '0 16px 24px', maxWidth: 860, marginInline: 'auto' }}>
+        {status === 'loading' && <PageSkeleton header={false} />}
+        {status === 'failed' && <LoadError message="טבלת המובילים לא נטענה" onRetry={() => { setStatus('loading'); setReloadKey(k => k + 1); }} />}
         {users.map((user, i) => (
           <div key={user.id} style={{
             background: i === 0 ? 'linear-gradient(135deg, #fffbeb, #fef3c7)' : '#fff',
