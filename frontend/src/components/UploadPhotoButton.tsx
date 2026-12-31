@@ -1,9 +1,4 @@
-// src/components/UploadPhotoButton.tsx — UPDATED
-// Fixes:
-//  • Mobile upload: accept="image/*,video/*" allows camera roll + files on iOS/Android
-//  • Video upload support with video preview
-//  • Larger file size limit for videos (50 MB)
-//  • Uses new /media endpoint for unified image+video uploads
+// Adds a photo to a place's community gallery: a file from the device, or a link.
 
 import { useState, useRef } from 'react';
 import MediaPreview from './MediaPreview';
@@ -19,9 +14,7 @@ interface Props {
 type UploadMode = 'file' | 'url';
 
 const MAX_IMAGE_MB = 8;
-const MAX_VIDEO_MB = 50;
 
-function isVideoFile(file: File) { return file.type.startsWith('video/'); }
 function isImageFile(file: File) { return file.type.startsWith('image/'); }
 
 // ── handleSubmit helpers (extracted to reduce cognitive complexity) ─────────────
@@ -44,12 +37,12 @@ function buildFileError(err: unknown): string {
   const { message, code } = toApiError(err);
   const msg: string = message ?? '';
   const errCode: string = code ?? '';
-  if (errCode === 'LIMIT_REACHED') return 'הגעת למגבלת המדיה עבור מיקום זה';
+  if (errCode === 'LIMIT_REACHED') return 'הגעת למגבלת התמונות עבור מיקום זה';
   if (errCode === 'AUTH_ERROR' || msg.includes('401')) return 'פג תוקף ההתחברות — אנא רענן את הדף';
   if (msg.includes('413') || msg.toLowerCase().includes('too large') || msg.toLowerCase().includes('large'))
     return 'הקובץ גדול מדי — דחסו את התמונה או בחרו קובץ קטן יותר';
   if (msg.toLowerCase().includes('unsupported') || errCode === 'VALIDATION_ERROR')
-    return 'סוג קובץ לא נתמך — בחרו JPEG, PNG, WEBP, HEIC, MP4 או MOV';
+    return 'סוג קובץ לא נתמך — בחרו תמונה: JPEG, PNG, WEBP, GIF או HEIC';
   if (msg.toLowerCase().includes('failed to fetch') || msg.toLowerCase().includes('network'))
     return 'בעיית רשת — בדוק את החיבור לאינטרנט ונסה שוב';
   return msg || 'העלאה נכשלה — ודא שהקובץ תקין ונסה שוב';
@@ -67,14 +60,13 @@ async function submitFileUpload(
 async function submitUrlUpload(
   locationId: number,
   urlInput: string,
-  urlMediaType: 'image' | 'video',
   caption: string,
 ): Promise<ReturnType<typeof api.locations.uploadMediaUrl>> {
   const url = urlInput.trim();
   if (!url) throw Object.assign(new Error('הכניסו קישור'), { _earlyExit: true });
   if (!url.startsWith('http://') && !url.startsWith('https://'))
     throw Object.assign(new Error('הקישור חייב להתחיל ב-https://'), { _earlyExit: true });
-  return api.locations.uploadMediaUrl(locationId, url, urlMediaType, caption || undefined);
+  return api.locations.uploadMediaUrl(locationId, url, caption || undefined);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -86,11 +78,9 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
   const [showModal, setShowModal] = useState(false);
   const [mode, setMode] = useState<UploadMode>('file');
   const [urlInput, setUrlInput] = useState('');
-  const [urlMediaType, setUrlMediaType] = useState<'image' | 'video'>('image');
   const [caption, setCaption] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
-  const [isVideoPreview, setIsVideoPreview] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -103,7 +93,6 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
     setSelectedFile(null);
     setPreview(null);
     setCaption('');
-    setIsVideoPreview(false);
     // Use requestAnimationFrame so the dialog is in the DOM before calling showModal
     requestAnimationFrame(() => dialogRef.current?.showModal());
   };
@@ -120,23 +109,17 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
     const f = e.target.files?.[0];
     if (!f) return;
 
-    const isVideo = isVideoFile(f);
-    const isImage = isImageFile(f);
-
-    if (!isImage && !isVideo) {
-      setError('סוג קובץ לא נתמך. בחרו תמונה (JPEG, PNG, WEBP) או סרטון (MP4, MOV, WEBM).');
+    if (!isImageFile(f)) {
+      setError('סוג קובץ לא נתמך. בחרו תמונה (JPEG, PNG, WEBP).');
       return;
     }
-
-    const maxMB = isVideo ? MAX_VIDEO_MB : MAX_IMAGE_MB;
-    if (f.size > maxMB * 1024 * 1024) {
-      setError(`הקובץ גדול מדי — מקסימום ${maxMB} MB ${isVideo ? 'לסרטון' : 'לתמונה'}`);
+    if (f.size > MAX_IMAGE_MB * 1024 * 1024) {
+      setError(`התמונה גדולה מדי — מקסימום ${MAX_IMAGE_MB} MB`);
       return;
     }
 
     setSelectedFile(f);
     setError(null);
-    setIsVideoPreview(isVideo);
     const objectUrl = URL.createObjectURL(f);
     setPreview(objectUrl);
   };
@@ -147,7 +130,7 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
     try {
       const res = mode === 'file'
         ? await submitFileUpload(locationId, selectedFile, caption)
-        : await submitUrlUpload(locationId, urlInput, urlMediaType, caption);
+        : await submitUrlUpload(locationId, urlInput, caption);
       closeModal();
       onUploaded?.(res.media);
     } catch (err: unknown) {
@@ -175,7 +158,7 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
       <button
         onClick={openModal}
         style={{ width: '100%', padding: '16px', border: '2px dashed #0d9e6e', borderRadius: 18, background: '#f0fdf8', color: '#0d9e6e', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-        העלה תמונה / סרטון
+        העלאת תמונה
       </button>
 
       <dialog
@@ -190,7 +173,7 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
         <button type="button" aria-hidden="true" onClick={closeModal} tabIndex={-1}
           style={{ position: 'fixed', inset: 0, background: 'transparent', border: 'none', cursor: 'default' }} />
         <div style={{ background: '#fff', borderRadius: 16, padding: '28px 24px', width: '100%', maxWidth: 440, direction: 'rtl', boxShadow: '0 24px 64px rgba(0,0,0,0.18)', maxHeight: '90vh', overflowY: 'auto', position: 'relative', zIndex: 1 }}>
-          <div style={{ fontSize: 20, fontWeight: 800, color: '#1a2e2a', marginBottom: 6 }}>העלה תמונה / סרטון</div>
+          <div style={{ fontSize: 20, fontWeight: 800, color: '#1a2e2a', marginBottom: 6 }}>העלאת תמונה</div>
           <div style={{ fontSize: 13, color: '#64748b', marginBottom: 20 }}>
             עזרו למטיילים אחרים לראות איך נראה המקום
           </div>
@@ -207,40 +190,20 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
 
           {mode === 'file' ? (
             <>
-              {/*
-                MOBILE FIX:
-                - accept="image/*,video/*" — lets iOS/Android open the full picker
-                  (camera roll, files app, direct camera)
-                - NOT using capture="environment" so user can choose gallery OR camera
-                - Multiple=false intentional here for single upload
-              */}
+              {/* No capture attribute, so a phone offers both the gallery and the camera */}
               <input
                 type="file"
                 ref={fileRef}
-                accept="image/*,video/*"
+                accept="image/*"
                 style={{ display: 'none' }}
                 onChange={handleFileChange}
               />
               {preview ? (
                 <div style={{ position: 'relative', marginBottom: 12 }}>
-                  {isVideoPreview ? (
-                    <video
-                      src={preview}
-                      controls
-                      style={{ width: '100%', maxHeight: 200, borderRadius: 12, border: '2px solid #e2e8f0', background: '#000' }}
-                      playsInline
-                    >
-                      <track kind="captions" src="" label="" default />
-                    </video>
-                  ) : (
-                    <MediaPreview src={preview} file={selectedFile ?? undefined} alt="התמונה שנבחרה"
-                      style={{ height: 160, borderRadius: 12, border: '2px solid #e2e8f0', boxSizing: 'border-box' }}
-                    />
-                  )}
-                  <div style={{ position: 'absolute', top: 8, left: 8, background: 'rgba(0,0,0,0.55)', borderRadius: 6, padding: '2px 8px', fontSize: 11, color: '#fff', fontWeight: 700 }}>
-                    {isVideoPreview ? 'סרטון' : 'תמונה'}
-                  </div>
-                  <button onClick={() => { setSelectedFile(null); setPreview(null); setIsVideoPreview(false); if (fileRef.current) fileRef.current.value = ''; }}
+                  <MediaPreview src={preview} file={selectedFile ?? undefined} alt="התמונה שנבחרה"
+                    style={{ height: 160, borderRadius: 12, border: '2px solid #e2e8f0', boxSizing: 'border-box' }}
+                  />
+                  <button onClick={() => { setSelectedFile(null); setPreview(null); if (fileRef.current) fileRef.current.value = ''; }}
                     style={{ position: 'absolute', top: 8, right: 8, background: 'rgba(0,0,0,0.5)', border: 'none', borderRadius: '50%', width: 28, height: 28, cursor: 'pointer', color: '#fff', fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     ✕
                   </button>
@@ -249,25 +212,16 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
                 <button onClick={() => fileRef.current?.click()}
                   style={{ width: '100%', height: 120, border: '2px dashed #cbd5e1', borderRadius: 12, background: '#f8fafc', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, color: '#64748b', marginBottom: 12 }}>
                   <span style={{ fontSize: 32 }}><Glyph e="📷" /></span>
-                  <span style={{ fontSize: 13, fontWeight: 600, fontFamily: 'Heebo, sans-serif' }}>לחצו לבחירת תמונה או סרטון</span>
-                  <span style={{ fontSize: 11, color: '#64748b' }}>JPEG, PNG, WEBP, GIF · MP4, MOV, WEBM</span>
-                  <span style={{ fontSize: 11, color: '#64748b' }}>תמונה עד {MAX_IMAGE_MB} MB · סרטון עד {MAX_VIDEO_MB} MB</span>
+                  <span style={{ fontSize: 13, fontWeight: 600, fontFamily: 'Heebo, sans-serif' }}>לחצו לבחירת תמונה</span>
+                  <span style={{ fontSize: 11, color: '#64748b' }}>JPEG, PNG, WEBP, GIF, HEIC</span>
+                  <span style={{ fontSize: 11, color: '#64748b' }}>עד {MAX_IMAGE_MB} MB</span>
                 </button>
               )}
             </>
           ) : (
             <>
-              {/* Media type selector for URL mode */}
-              <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-                {(['image', 'video'] as const).map(t => (
-                  <button key={t} onClick={() => setUrlMediaType(t)}
-                    style={{ flex: 1, padding: '7px', borderRadius: 8, border: `2px solid ${urlMediaType === t ? '#0d9e6e' : '#e2e8f0'}`, background: urlMediaType === t ? '#f0fdf8' : '#fff', color: urlMediaType === t ? '#0d9e6e' : '#64748b', fontFamily: 'Heebo, sans-serif', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
-                    {t === 'image' ? 'תמונה' : 'סרטון'}
-                  </button>
-                ))}
-              </div>
               <label htmlFor={urlInputId} style={{ fontSize: 13, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 6 }}>
-                קישור ל{urlMediaType === 'video' ? 'סרטון' : 'תמונה'} (https://)
+                קישור לתמונה (https://)
               </label>
               <input
                 id={urlInputId}
@@ -275,12 +229,12 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
                 value={urlInput}
                 onChange={e => setUrlInput(e.target.value)}
                 onKeyDown={onKeyDown}
-                placeholder={urlMediaType === 'video' ? 'https://example.com/video.mp4' : 'https://i.imgur.com/example.jpg'}
+                placeholder="https://i.imgur.com/example.jpg"
                 autoFocus
                 style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1.5px solid #e2e8f0', fontSize: 14, direction: 'ltr', outline: 'none', boxSizing: 'border-box', marginBottom: 4 }}
               />
               <div style={{ fontSize: 11, color: '#64748b', marginBottom: 8 }}>
-                {urlMediaType === 'video' ? 'קישור ישיר לקובץ MP4/WEBM/MOV' : 'העלה ל-Imgur / Cloudinary ואז הדבק את הקישור הישיר'}
+                העלה ל-Imgur / Cloudinary ואז הדבק את הקישור הישיר
               </div>
             </>
           )}
@@ -295,7 +249,7 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
               type="text"
               value={caption}
               onChange={e => setCaption(e.target.value)}
-              placeholder="תיאור קצר של התמונה / הסרטון..."
+              placeholder="תיאור קצר של התמונה..."
               maxLength={200}
               style={{ width: '100%', padding: '9px 12px', borderRadius: 10, border: '1.5px solid #e2e8f0', fontSize: 13, fontFamily: 'Heebo, sans-serif', textAlign: 'right', outline: 'none', boxSizing: 'border-box', direction: 'rtl' }}
             />

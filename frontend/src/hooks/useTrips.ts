@@ -261,8 +261,8 @@ export function useTripCommunityMedia(tripId: number, enabled = true) {
 export function useAddTripCommunityMedia(tripId: number) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ url, media_type, caption }: { url: string; media_type: 'image' | 'video'; caption?: string }) =>
-      api.publicTrips.addCommunityMedia(tripId, url, media_type, caption),
+    mutationFn: ({ url, caption }: { url: string; caption?: string }) =>
+      api.publicTrips.addCommunityMedia(tripId, url, caption),
     onSuccess: (data) => {
       qc.setQueryData<CommunityMedia[]>(
         tripKeys.publicCommunityMedia(tripId),

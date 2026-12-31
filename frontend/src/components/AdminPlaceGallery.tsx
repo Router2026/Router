@@ -1,11 +1,11 @@
 // Admin editor: every photo the place page shows, in one place.
 //  • Place photos (locations.images): set as main, remove, upload, add by URL.
 //    Changes apply when the form is saved (the server then deletes files no longer used).
-//  • Community photos and videos (location_media): set a photo as main (on save), or delete
+//  • Community photos (location_media): set one as main (on save), or delete
 //    now (with confirm). Deleting also takes it off the place on the server.
 
 import { useRef, useState } from 'react';
-import { Play, Star, Trash2, Upload } from 'lucide-react';
+import { Star, Trash2, Upload } from 'lucide-react';
 import { api, toast, type LocationMedia } from '../api';
 import ConfirmDelete from './ConfirmDelete';
 import Spinner from './Spinner';
@@ -19,13 +19,11 @@ const chip: React.CSSProperties = {
   minHeight: 32,
 };
 
-function Thumb({ url, video }: Readonly<{ url: string; video?: boolean }>) {
+function Thumb({ url }: Readonly<{ url: string }>) {
   return (
     <div style={{ width: 56, height: 56, borderRadius: 10, overflow: 'hidden', flexShrink: 0, background: '#1e293b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      {video
-        ? <Play size={18} color="#fff" aria-hidden="true" />
-        : <img loading="lazy" decoding="async" src={url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-            onError={e => { (e.target as HTMLImageElement).src = RouterLogo; }} />}
+      <img loading="lazy" decoding="async" src={url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+        onError={e => { (e.target as HTMLImageElement).src = RouterLogo; }} />
     </div>
   );
 }
@@ -86,7 +84,7 @@ export default function AdminPlaceGallery({
   const deleteMedia = async (item: LocationMedia) => {
     try {
       await api.locations.deleteMedia(locationId, item.id);
-      toast.success(item.media_type === 'video' ? 'הסרטון נמחק' : 'התמונה נמחקה');
+      toast.success('התמונה נמחקה');
       onMediaDeleted(item);
     } catch {
       toast.error('המחיקה נכשלה. נסו שוב.');
@@ -144,33 +142,32 @@ export default function AdminPlaceGallery({
       </section>
 
       <section>
-        <div style={heading}>תמונות וסרטונים מהקהילה ({media.length})</div>
+        <div style={heading}>תמונות מהקהילה ({media.length})</div>
         <div style={note}>מחיקה כאן מיידית ומוחקת גם את הקובץ.</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {media.length === 0 && (
             <div style={{ color: '#64748b', fontSize: 13, textAlign: 'center', padding: '12px 0' }}>אין העלאות מהקהילה</div>
           )}
           {media.map(item => {
-            const isVideo = item.media_type === 'video';
-            const isMain = !isVideo && item.media_url === mainImage;
+            const isMain = item.media_url === mainImage;
             return (
               <div key={item.id} style={{ ...row, border: isMain ? '2px solid #0d9e6e' : '1px solid #e2e8f0', flexWrap: 'wrap' }}>
-                <Thumb url={item.media_url} video={isVideo} />
+                <Thumb url={item.media_url} />
                 <div style={{ flex: 1, minWidth: 120 }}>
                   <div style={{ fontSize: 13, color: '#1a2e2a', fontWeight: 700 }}>{item.username || 'משתמש'}</div>
                   <div style={{ fontSize: 11, color: '#64748b' }}>
-                    {isVideo ? 'סרטון · ' : ''}{new Date(item.created_at).toLocaleDateString('he-IL')}
+                    {new Date(item.created_at).toLocaleDateString('he-IL')}
                   </div>
                   {isMain && <MainBadge />}
                 </div>
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                  {!isVideo && !isMain && (
+                  {!isMain && (
                     <button type="button" onClick={() => setMain(item.media_url)} style={{ ...chip, border: '1px solid #bbf7d0', color: '#0d9e6e' }}>
                       <Star size={12} aria-hidden="true" /> ראשית
                     </button>
                   )}
-                  <ConfirmDelete label={isVideo ? 'מחק סרטון' : 'מחק תמונה'}
-                    question={isVideo ? 'למחוק את הסרטון?' : 'למחוק את התמונה?'}
+                  <ConfirmDelete label="מחק תמונה"
+                    question="למחוק את התמונה?"
                     triggerStyle={{ border: '1px solid #fecaca', fontSize: 12 }}
                     onConfirm={() => deleteMedia(item)} />
                 </div>

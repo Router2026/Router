@@ -4,7 +4,7 @@
 
 import { rawDb } from "@/lib/db/raw-client";
 import { sendPushToUser } from "@/lib/notifications/push-service";
-import { splitSubmittedMedia } from "@/lib/community-poi/owner-photos";
+import { submittedPhotos } from "@/lib/community-poi/owner-photos";
 import { cacheDeletePrefix } from "@/lib/cache/mem-cache";
 import { CommunityPoiRow, CommunityPoiStatus, CreateCommunityPoiInput } from "./types";
 
@@ -176,7 +176,7 @@ export async function approveCommunityPoi(
       submitterUsername = (userRows[0]?.username as string) ?? null;
     }
 
-    const { photos, videos } = splitSubmittedMedia(Array.isArray(poi.photos) ? poi.photos : []);
+    const photos = submittedPhotos(Array.isArray(poi.photos) ? poi.photos : []);
     const mainImage = photos.length > 0 ? photos[0] : null;
     // Use contributor-supplied photo_credit if provided; fall back to submitter username.
     // uploaded_by always records who submitted the community POI.
@@ -246,17 +246,6 @@ export async function approveCommunityPoi(
 
     // The submitted photos are the place's own photos (images / main_image above). They are not
     // copied into location_media as well: that showed each one twice, once as a community photo.
-    // Videos cannot be a main image: they go to the community gallery, credited to the submitter.
-    for (const videoUrl of videos) {
-      await client.query(
-        `INSERT INTO location_media (user_id, location_id, media_type, media_url, is_approved, approved_at)
-         SELECT $1, loc.id, 'video', $2, TRUE, NOW()
-         FROM   locations loc
-         WHERE  loc.source = 'community' AND loc.source_id = $3
-           AND  NOT EXISTS (SELECT 1 FROM location_media m WHERE m.location_id = loc.id AND m.media_url = $2)`,
-        [poi.user_id, videoUrl, String(poi.id)]
-      );
-    }
 
     await client.query("COMMIT");
     cacheDeletePrefix("locations:"); // a new (or moved) place on the map and in lists

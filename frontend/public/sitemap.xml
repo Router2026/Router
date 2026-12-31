@@ -7,7 +7,6 @@
   <url><loc>https://routeril.com/trips</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
   <url><loc>https://routeril.com/Reports</loc><changefreq>daily</changefreq><priority>0.7</priority></url>
   <url><loc>https://routeril.com/TripPlanner</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
-  <url><loc>https://routeril.com/CommunityVideos</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://routeril.com/Leaderboard</loc><changefreq>weekly</changefreq><priority>0.5</priority></url>
   <url><loc>https://routeril.com/pricing</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>
   <url><loc>https://routeril.com/about</loc><changefreq>yearly</changefreq><priority>0.4</priority></url>

@@ -10,7 +10,7 @@ describe('HEBREW translations', () => {
   })
 
   it('has required nav keys', () => {
-    const requiredKeys = ['home', 'map', 'planner', 'videos', 'reports', 'profile']
+    const requiredKeys = ['home', 'map', 'planner', 'reports', 'profile']
     for (const key of requiredKeys) {
       expect(HEBREW.nav[key as keyof typeof HEBREW.nav]).toBeTypeOf('string')
     }

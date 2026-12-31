@@ -30,7 +30,7 @@ export async function GET(
   }
 }
 
-const MEDIA_FIELDS = ["user_description", "image_url", "video_url", "points_of_interest", "recommended_stops"] as const;
+const MEDIA_FIELDS = ["user_description", "image_url", "points_of_interest", "recommended_stops"] as const;
 
 /** The media / description fields present in the body, or null when there are none. */
 function pickMedia(body: Record<string, unknown>): Partial<Record<(typeof MEDIA_FIELDS)[number], string>> | null {
@@ -38,7 +38,6 @@ function pickMedia(body: Record<string, unknown>): Partial<Record<(typeof MEDIA_
   return {
     user_description:   body.user_description as string | undefined,
     image_url:          body.image_url as string | undefined,
-    video_url:          body.video_url as string | undefined,
     points_of_interest: body.points_of_interest as string | undefined,
     recommended_stops:  body.recommended_stops as string | undefined,
   };

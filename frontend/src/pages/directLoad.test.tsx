@@ -13,7 +13,7 @@ vi.mock('../api', async orig => {
   // Every api.<group>.<call>() goes through one switch: fail, or never answer.
   const group = (g: string) => new Proxy({}, { get: (_t, name) => (...args: unknown[]) => calls.run(`${g}.${String(name)}`, args) });
   const api = new Proxy({}, { get: (_t, g) => group(String(g)) });
-  return { ...real, api, base44: { entities: { VideoPost: { list: () => calls.run('videos') } } } };
+  return { ...real, api };
 });
 const user = { id: '1', username: 'dana', full_name: 'דנה' };
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user, isGuest: false, isLoggedIn: true, isLoading: false, loginAsGuest: vi.fn() }) }));
@@ -26,7 +26,6 @@ import Landing from './Landing';
 import Reports from './Reports';
 import Favorites from './Favorites';
 import Leaderboard from './Leaderboard';
-import CommunityVideos from './CommunityVideos';
 import MyPlaces from './MyPlaces';
 import EditMyPlace from './EditMyPlace';
 import Plans from './Plans';
@@ -47,7 +46,6 @@ const PAGES: [name: string, page: ReactElement, path: string, at: string, messag
   ['Reports', <Reports />, '/', '/', 'הדיווחים לא נטענו', 'reports.list'],
   ['Favorites', <Favorites />, '/', '/', 'המועדפים לא נטענו', 'favorites.list'],
   ['Leaderboard', <Leaderboard />, '/', '/', 'הרשימה לא נטענה', 'users.leaderboard'],
-  ['CommunityVideos', <CommunityVideos />, '/', '/', 'הסרטונים לא נטענו', 'videos'],
   ['MyPlaces', <MyPlaces />, '/', '/', 'המיקומים שלך לא נטענו', 'communityPois.myPlaces'],
   ['EditMyPlace', <EditMyPlace />, '/p/:id', '/p/5', 'המיקום לא נטען', 'communityPois.get'],
   ['Plans', <Plans />, '/', '/', 'התוכניות לא נטענו', 'plans.list'],

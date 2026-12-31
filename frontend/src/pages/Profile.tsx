@@ -4,7 +4,7 @@
 import { useState, type CSSProperties } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  Bell, ChevronLeft, CirclePlus, Clapperboard, Compass, Download, Globe, Heart, Images, LogOut, MapPin, Pencil, Route, Shield, UserRound, Users, type LucideIcon,
+  Bell, ChevronLeft, CirclePlus, Compass, Download, Globe, Heart, Images, LogOut, MapPin, Pencil, Route, Shield, UserRound, Users, type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import CreditsCard from '../components/CreditsCard';
@@ -112,7 +112,7 @@ export default function Profile() {
   ];
   const community: [LucideIcon, string, string][] = [
     ...(profile ? [[Globe, 'הדף הציבורי שלי', profilePath(profile.username, profile.id)] as [LucideIcon, string, string]] : []),
-    [Images, 'מסלולי הקהילה', '/trips'], [Users, 'התורמים לקהילה', '/Leaderboard'], [Clapperboard, 'סרטונים מהקהילה', '/CommunityVideos'], [CirclePlus, 'הוספת מקום', '/ContributePOI'],
+    [Images, 'מסלולי הקהילה', '/trips'], [Users, 'התורמים לקהילה', '/Leaderboard'], [CirclePlus, 'הוספת מקום', '/ContributePOI'],
   ];
   const list = (rows: [LucideIcon, string, string, number?][]) => (
     <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>

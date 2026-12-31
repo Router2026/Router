@@ -40,11 +40,9 @@ const TripRecap       = lazy(() => import('./pages/TripRecap'));
 const Profile         = lazy(() => import('./pages/Profile'));
 const PublicUserProfile = lazy(() => import('./pages/PublicUserProfile'));
 const Reports         = lazy(() => import('./pages/Reports'));
-const CommunityVideos = lazy(() => import('./pages/CommunityVideos'));
 const Leaderboard     = lazy(() => import('./pages/Leaderboard'));
 const AddReport       = lazy(() => import('./pages/AddReport'));
 const AddReview       = lazy(() => import('./pages/AddReview'));
-const UploadVideo     = lazy(() => import('./pages/UploadVideo'));
 const MyTrips         = lazy(() => import('./pages/MyTrips'));
 const Register        = lazy(() => import('./pages/Register'));
 const VerifyEmail     = lazy(() => import('./pages/VerifyEmail'));
@@ -221,7 +219,6 @@ function AppRoutes() {
         <Route path="/POIDetail" element={<RequireAuth allowGuest><Wrap name="POIDetail"><POIDetail /></Wrap></RequireAuth>} />
         <Route path="/Reports" element={<RequireAuth allowGuest><Wrap name="Reports"><Reports /></Wrap></RequireAuth>} />
         <Route path="/Leaderboard" element={<RequireAuth allowGuest><Wrap name="Leaderboard"><Leaderboard /></Wrap></RequireAuth>} />
-        <Route path="/CommunityVideos" element={<RequireAuth allowGuest><Wrap name="CommunityVideos"><CommunityVideos /></Wrap></RequireAuth>} />
 
         {/* ── Registered users only ────────────────────────── */}
         {/* Public: anyone can explore the planner; the page asks for sign-in before generating. */}
@@ -231,7 +228,6 @@ function AppRoutes() {
         <Route path="/Profile" element={<RequireAuth><Wrap name="Profile"><Profile /></Wrap></RequireAuth>} />
         <Route path="/AddReport" element={<RequireAuth><Wrap name="AddReport"><AddReport /></Wrap></RequireAuth>} />
         <Route path="/AddReview" element={<RequireAuth><Wrap name="AddReview"><AddReview /></Wrap></RequireAuth>} />
-        <Route path="/UploadVideo" element={<RequireAuth><Wrap name="UploadVideo"><UploadVideo /></Wrap></RequireAuth>} />
         <Route path="/MyTrips" element={<RequireAuth><Wrap name="MyTrips"><MyTrips /></Wrap></RequireAuth>} />
         <Route path="/RouteGenerator" element={<RequireAuth><Wrap name="RouteGenerator"><RouteGenerator /></Wrap></RequireAuth>} />
         <Route path="/Admin" element={<RequireAuth><Wrap name="Admin"><AdminPanel /></Wrap></RequireAuth>} />

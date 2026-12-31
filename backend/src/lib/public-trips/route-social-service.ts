@@ -228,7 +228,7 @@ export async function getRouteRatingStatus(routeId: number, userId: number | nul
   };
 }
 
-// ── Route media (image / video) ───────────────────────────────────────────
+// ── Route media ───────────────────────────────────────────
 
 export async function updateRouteMedia(
   routeId: number,
@@ -236,7 +236,6 @@ export async function updateRouteMedia(
   data: {
     user_description?: string;
     image_url?: string;
-    video_url?: string;
     points_of_interest?: string;
     recommended_stops?: string;
   }
@@ -251,10 +250,6 @@ export async function updateRouteMedia(
   if (data.image_url !== undefined) {
     params.push(data.image_url);
     sets.push(`image_url = $${params.length}`);
-  }
-  if (data.video_url !== undefined) {
-    params.push(data.video_url);
-    sets.push(`video_url = $${params.length}`);
   }
   if (data.points_of_interest !== undefined) {
     params.push(data.points_of_interest);

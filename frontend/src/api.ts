@@ -1,4 +1,4 @@
-// src/api.ts — UPDATED: media upload (images+video), ratings, nearby locations
+// src/api.ts — UPDATED: image upload, ratings, nearby locations
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { toast } from 'sonner';
@@ -599,12 +599,6 @@ export interface CommunityReport {
   verified?: boolean;
 }
 
-export interface VideoPost {
-  id: string; title: string; description?: string; region?: string;
-  uploader_name: string; video_url?: string; thumbnail_url?: string;
-  likes_count: number; views_count: number;
-}
-
 export interface UserProfile {
   id: string; email?: string; full_name?: string; username: string;
   /** 'router' = an official account. */
@@ -743,12 +737,12 @@ export interface CommunityPoiSubmission {
   submitter_username?: string;
 }
 
-/** Unified media item — images and videos */
+/** A photo users added to a place */
 export interface LocationMedia {
   id: number;
   location_id: number;
   user_id: number;
-  media_type: 'image' | 'video';
+  media_type: 'image';
   media_url: string;
   thumbnail_url: string | null;
   caption: string | null;
@@ -795,7 +789,7 @@ export interface RouteComment {
 export interface CommunityMedia {
   id: number; route_id: number; user_id: number;
   username: string | null; author_name?: string; avatar_url: string | null; author_badge?: string | null;
-  media_type: 'image' | 'video'; url: string;
+  media_type: 'image'; url: string;
   caption: string | null; created_at: string;
 }
 
@@ -811,7 +805,7 @@ export interface PublicTrip extends RoutePractical {
   creator_badge?: string | null; location_count: number; locations: PublicTripLocation[];
   region?: string; difficulty?: string; style?: string; total_duration_hours?: number; total_distance_km?: number; group_type?: string;
   // user content
-  user_description?: string; image_url?: string; video_url?: string;
+  user_description?: string; image_url?: string;
   points_of_interest?: string; recommended_stops?: string;
   route_images?: RouteImage[];
   // social
@@ -959,9 +953,6 @@ function mapReport(r: any): CommunityReport {
   return { reporter_badge: r.reporter_badge ?? null, reporter_username: r.reporter_username ?? null, verified: r.verified === true, id: String(r.id), poi_name: r.poi_name, location_id: r.location_id, user_id: r.user_id ?? null, report_type: r.report_type, severity: r.severity, content: r.content, reporter_name: r.reporter_name, upvotes: r.upvotes || 0, created_date: r.created_at };
 }
 
-function mapVideo(r: any): VideoPost {
-  return { id: String(r.id), title: r.title, description: r.description, region: r.region, uploader_name: r.uploader_name, video_url: r.video_url, thumbnail_url: r.thumbnail_url, likes_count: r.likes_count || 0, views_count: r.views_count || 0 };
-}
 
 function mapUser(r: any): UserProfile {
   return {
@@ -1322,7 +1313,7 @@ export const api = {
     deleteRating: async (locationId: string | number): Promise<RatingSummary> =>
       (await apiFetch<{ data: RatingSummary }>(`/locations/${locationId}/rating`, { method: 'DELETE' })).data,
 
-    // ── Community media (images + videos), one table: location_media ──
+    // ── Community photos, one table: location_media ──
     getMedia: async (locationId: string | number, approvedOnly = false): Promise<LocationMedia[]> =>
       (await apiFetch<{ data: LocationMedia[] }>(
         `/locations/${locationId}/media${approvedOnly ? '?approved=true' : ''}`
@@ -1347,9 +1338,9 @@ export const api = {
       const res = await apiFetchForm<{ data: { url: string } }>('/media/upload', form);
       return res.data.url;
     },
-    uploadMediaUrl: async (locationId: string | number, url: string, mediaType: 'image' | 'video' = 'image', caption?: string): Promise<UploadMediaResponse> =>
+    uploadMediaUrl: async (locationId: string | number, url: string, caption?: string): Promise<UploadMediaResponse> =>
       (await apiFetch<{ data: UploadMediaResponse }>(`/locations/${locationId}/media`, {
-        method: 'POST', body: JSON.stringify({ media_url: url, media_type: mediaType, caption }),
+        method: 'POST', body: JSON.stringify({ media_url: url, caption }),
       })).data,
     deleteMedia: async (locationId: string | number, mediaId: number): Promise<void> => {
       await apiFetch(`/locations/${locationId}/media`, {
@@ -1527,9 +1518,9 @@ export const api = {
       (await apiFetch<{ data: any }>(`/trips/public/${id}/rating`, { method: 'DELETE' })).data,
     // NOTE: intentionally targets /trips/public/:id (not /trips/public/:id/media).
     // /trips/public/:id/media PATCH is a moderation-only endpoint that expects
-    // { media_id, action } — it does not handle description/image/video updates.
+    // { media_id, action } — it does not handle description/image updates.
     // The correct route is PATCH /trips/public/:id which dispatches on field presence.
-    updateMedia: async (id: number, data: { user_description?: string; image_url?: string; video_url?: string; points_of_interest?: string; recommended_stops?: string } & RoutePractical): Promise<void> => {
+    updateMedia: async (id: number, data: { user_description?: string; image_url?: string; points_of_interest?: string; recommended_stops?: string } & RoutePractical): Promise<void> => {
       await apiFetch(`/trips/public/${id}`, { method: 'PATCH', body: JSON.stringify(data) });
     },
     getImages: async (id: number): Promise<RouteImage[]> =>
@@ -1546,8 +1537,8 @@ export const api = {
       (await apiFetch<{ data: PublicTrip }>(`/trips/public/${id}`, { method: 'PATCH', body: JSON.stringify({ ...texts, is_public: true }) })).data,
     getCommunityMedia: async (id: number): Promise<CommunityMedia[]> =>
       (await apiFetch<{ data: CommunityMedia[] }>(`/trips/public/${id}/community-media`)).data,
-    addCommunityMedia: async (id: number, url: string, media_type: 'image' | 'video', caption?: string): Promise<CommunityMedia> =>
-      (await apiFetch<{ data: any }>(`/trips/public/${id}/community-media`, { method: 'POST', body: JSON.stringify({ url, media_type, caption }) })).data,
+    addCommunityMedia: async (id: number, url: string, caption?: string): Promise<CommunityMedia> =>
+      (await apiFetch<{ data: any }>(`/trips/public/${id}/community-media`, { method: 'POST', body: JSON.stringify({ url, caption }) })).data,
     deleteCommunityMedia: async (id: number, mediaId: number): Promise<void> => {
       await apiFetch(`/trips/public/${id}/community-media/${mediaId}`, { method: 'DELETE' });
     },
@@ -1682,15 +1673,6 @@ export const api = {
     remove: async (id: string): Promise<void> => {
       await apiFetch(`/reports/${id}`, { method: 'DELETE' });
     },
-  },
-
-  // ── Videos ───────────────────────────────────────────────────
-  videos: {
-    list: async (): Promise<VideoPost[]> => (await apiFetch<{ data: any[] }>('/videos')).data.map(mapVideo),
-    create: async (data: Partial<VideoPost>): Promise<VideoPost> =>
-      mapVideo((await apiFetch<{ data: any }>('/videos', { method: 'POST', body: JSON.stringify(data) })).data),
-    like: async (id: string): Promise<VideoPost> =>
-      mapVideo((await apiFetch<{ data: any }>(`/videos/${id}/like`, { method: 'PATCH' })).data),
   },
 
   // ── Users ────────────────────────────────────────────────────
@@ -1845,11 +1827,5 @@ export const base44 = {
     Review: { filter: () => api.reviews.list(), create: (data: any) => api.reviews.create(data) },
     CommunityReport: { filter: () => api.reports.list(), create: (data: any) => api.reports.create(data), update: (id: string, _data: any) => api.reports.upvote(id) },
     UserProfile: { filter: () => api.users.me().then(u => [u]), list: () => api.users.leaderboard(), create: (d: any) => Promise.resolve(d), update: (_id: string, d: any) => Promise.resolve(d) },
-    VideoPost: { list: () => api.videos.list(), filter: () => api.videos.list(), create: (data: any) => api.videos.create(data), update: (id: string, _data: any) => api.videos.like(id) },
-  },
-  integrations: {
-    Core: {
-      UploadFile: async (_a: { file: File }) => ({ file_url: 'https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?w=800' }),
-    },
   },
 };

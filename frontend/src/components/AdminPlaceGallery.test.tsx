@@ -10,8 +10,8 @@ vi.mock('../api', () => ({
 import { api } from '../api'
 import AdminPlaceGallery from './AdminPlaceGallery'
 
-const media = (id: number, url: string, type: 'image' | 'video' = 'image'): LocationMedia => ({
-  id, location_id: 7, user_id: 3, media_type: type, media_url: url, thumbnail_url: null, caption: null,
+const media = (id: number, url: string): LocationMedia => ({
+  id, location_id: 7, user_id: 3, media_type: 'image', media_url: url, thumbnail_url: null, caption: null,
   is_approved: true, created_at: '2026-01-01T00:00:00Z', username: 'dana',
 })
 
@@ -19,7 +19,7 @@ function setup(props: Partial<React.ComponentProps<typeof AdminPlaceGallery>> = 
   const onChange = vi.fn()
   const onMediaDeleted = vi.fn()
   render(<AdminPlaceGallery locationId={7} mainImage="https://p/a.jpg" images={['https://p/a.jpg', 'https://p/b.jpg']}
-    media={[media(1, 'https://c/x.jpg'), media(2, 'https://c/v.mp4', 'video')]}
+    media={[media(1, 'https://c/x.jpg'), media(2, 'https://p/a.jpg')]}
     onChange={onChange} onMediaDeleted={onMediaDeleted} {...props} />)
   return { onChange, onMediaDeleted }
 }
@@ -30,12 +30,12 @@ describe('AdminPlaceGallery', () => {
   it('lists place photos and community media together', () => {
     setup()
     expect(screen.getByText('תמונות המקום (2)')).toBeTruthy()
-    expect(screen.getByText('תמונות וסרטונים מהקהילה (2)')).toBeTruthy()
+    expect(screen.getByText('תמונות מהקהילה (2)')).toBeTruthy()
   })
 
-  it('makes a community photo the main image (videos cannot be)', () => {
+  it('makes a community photo the main image', () => {
     const { onChange } = setup()
-    // place photo b + community photo x; not the current main or the video
+    // place photo b + community photo x; not the current main (a, listed in both)
     const buttons = screen.getAllByRole('button', { name: /ראשית/ })
     expect(buttons).toHaveLength(2)
     fireEvent.click(buttons[1])
@@ -50,7 +50,7 @@ describe('AdminPlaceGallery', () => {
 
   it('deletes community media after confirm', async () => {
     const { onMediaDeleted } = setup()
-    fireEvent.click(screen.getByRole('button', { name: 'מחק סרטון' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'מחק תמונה' })[1])
     fireEvent.click(screen.getByRole('button', { name: /כן, מחק/ }))
     await waitFor(() => expect(onMediaDeleted).toHaveBeenCalledWith(expect.objectContaining({ id: 2 })))
     expect(api.locations.deleteMedia).toHaveBeenCalledWith(7, 2)

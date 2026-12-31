@@ -1,4 +1,4 @@
-// Full-screen photo / video viewer, shared by the place carousel and the community gallery.
+// Full-screen photo viewer, shared by the place carousel and the community gallery.
 // RTL: "next" is on the left (← key, swipe right); both ends wrap. Esc or the backdrop closes.
 // Rendered into <body> so floating buttons on the page never sit on top of it.
 
@@ -10,7 +10,6 @@ import IconText from './IconText';
 export interface LightboxItem {
   key: string | number;
   url: string;
-  type: 'image' | 'video';
   caption?: string | null;
   /** Who took it: shown as "צילום: …". */
   credit?: string;
@@ -79,14 +78,8 @@ export default function MediaLightbox({
         <X size={22} aria-hidden="true" />
       </button>
       <div style={{ position: 'relative', maxWidth: '94vw', maxHeight: '94vh', display: 'flex', flexDirection: 'column', alignItems: 'center', zIndex: 1 }}>
-        {item.type === 'video' ? (
-          <video key={item.key} src={item.url} controls autoPlay playsInline style={{ maxWidth: '92vw', maxHeight: '75vh', borderRadius: 12 }}>
-            <track kind="captions" />
-          </video>
-        ) : (
-          <img key={item.key} src={item.url} alt={item.caption || alt || ''}
-            style={{ maxWidth: '92vw', maxHeight: '75vh', borderRadius: 12, objectFit: 'contain' }} />
-        )}
+        <img key={item.key} src={item.url} alt={item.caption || alt || ''}
+          style={{ maxWidth: '92vw', maxHeight: '75vh', borderRadius: 12, objectFit: 'contain' }} />
         <div style={{ marginTop: 12, textAlign: 'center', color: '#fff', direction: 'rtl' }}>
           {item.caption && <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>{item.caption}</div>}
           {(item.credit || item.date) && (

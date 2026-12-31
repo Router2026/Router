@@ -70,7 +70,6 @@ export interface PublicTrip {
   total_distance_km?:    number;
   user_description?:  string;
   image_url?:         string;
-  video_url?:         string;
   points_of_interest?: string;
   recommended_stops?:  string;
   route_images?:       RouteImageRow[];
@@ -207,7 +206,6 @@ function rowToTrip(r: Record<string, unknown>): PublicTrip {
     total_distance_km:    Number.parseFloat(r.total_distance_km    as string) || undefined,
     user_description:     (r.user_description  as string) || undefined,
     image_url:            (r.image_url          as string) || undefined,
-    video_url:            (r.video_url          as string) || undefined,
     points_of_interest:   (r.points_of_interest as string) || undefined,
     recommended_stops:    (r.recommended_stops  as string) || undefined,
     likes_count:          Number.parseInt(r.likes_count    as string, 10) || 0,
@@ -273,7 +271,7 @@ const BASE_SELECT = `
   r.total_duration_hours, r.total_distance_km,
   r.difficulty, r.group_type, r.style,
   r.created_at,
-  r.user_description, r.image_url, r.video_url,
+  r.user_description, r.image_url,
   r.points_of_interest, r.recommended_stops,
   COALESCE(r.likes_count, 0)    AS likes_count,
   COALESCE(r.comments_count, 0) AS comments_count,

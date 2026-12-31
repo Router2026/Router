@@ -8,7 +8,7 @@ Router is an innovative "One-Stop-Shop" platform for the Israeli traveler, combi
 * **🤖 AI-Powered Trip Planner:** Building a full, customized itinerary (by region, participant composition, and style) integrated with a smart algorithm that optimally arranges the stops.
 * **ℹ️ Comprehensive Site Information:** Detailed information cards including difficulty level, stroller accessibility, shade index, and dog-friendly status.
 * **🏆 Community & Gamification:** An incentive model encouraging users to report from the field, write reviews, and upload photos in exchange for points (XP) and leveling up.
-* **🎥 Content Creators Social Network:** Uploading video clips, sharing routes, and following other travelers.
+* **🎥 Content Creators Social Network:** Sharing photos and routes, and following other travelers.
 
 ## 🛠️ Technologies
 

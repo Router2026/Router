@@ -73,7 +73,9 @@ export function useMultiImageUpload(): UseMultiImageUploadReturn {
       blobUrlsRef.current.forEach(url => URL.revokeObjectURL(url));
       blobUrlsRef.current.clear();
 
-      const newFiles: SelectedFile[] = Array.from(fileList).map(file => {
+      const picked = Array.from(fileList);
+      const images = picked.filter(file => !file.type.startsWith('video/'));
+      const newFiles: SelectedFile[] = images.map(file => {
         // KEY: createObjectURL is synchronous and returns a local blob: URL
         // that works immediately — no FileReader, no network, no delay.
         const previewUrl = URL.createObjectURL(file);
@@ -82,7 +84,7 @@ export function useMultiImageUpload(): UseMultiImageUploadReturn {
       });
 
       setSelectedFiles(newFiles);
-      setUploadError(null);
+      setUploadError(images.length < picked.length ? 'אפשר להעלות רק תמונות' : null);
     },
     [],
   );

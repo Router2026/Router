@@ -261,6 +261,7 @@ export default function ContributePOI() {
     const url = mediaUrlInput.trim();
     if (!url || pastedUrls.includes(url)) return;
     if (!url.startsWith('http')) { setError('הקישור חייב להתחיל ב-http'); return; }
+    if (/\.(mp4|webm|mov|avi|m4v)(\?|#|$)/i.test(url)) { setError('אפשר להוסיף רק תמונות'); return; }
     setPastedUrls(prev => [...prev, url]);
     setMediaUrlInput('');
   };
@@ -467,10 +468,10 @@ export default function ContributePOI() {
         </div>
 
         <div style={{ background: '#fff', borderRadius: 16, padding: '16px 18px', marginBottom: 20, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
-          <label htmlFor="cpoi-media-input" style={{ fontSize: 14, fontWeight: 800, color: '#1a2e2a', display: 'block', marginBottom: 4, textAlign: 'right' }}>6. תמונות וסרטונים (אופציונלי)</label>
-          <div style={{ fontSize: 12, color: '#64748b', marginBottom: 10, textAlign: 'right' }}>עד {MAX_MEDIA_FILES} קבצים</div>
+          <label htmlFor="cpoi-media-input" style={{ fontSize: 14, fontWeight: 800, color: '#1a2e2a', display: 'block', marginBottom: 4, textAlign: 'right' }}>6. תמונות (אופציונלי)</label>
+          <div style={{ fontSize: 12, color: '#64748b', marginBottom: 10, textAlign: 'right' }}>עד {MAX_MEDIA_FILES} תמונות</div>
 
-          <input type="file" accept="image/*,video/*" multiple style={{ display: 'none' }} ref={fileInputRef} onChange={handleFilesChange} />
+          <input type="file" accept="image/*" multiple style={{ display: 'none' }} ref={fileInputRef} onChange={handleFilesChange} />
           <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
             <button onClick={() => fileInputRef.current?.click()} disabled={(selectedFiles.length + pastedUrls.length) >= MAX_MEDIA_FILES} style={{ flex: 1, padding: '10px', border: '2px dashed #0d9e6e', borderRadius: 12, background: (selectedFiles.length + pastedUrls.length) >= MAX_MEDIA_FILES ? '#f8fafc' : '#f0fdf8', color: (selectedFiles.length + pastedUrls.length) >= MAX_MEDIA_FILES ? '#94a3b8' : '#0d9e6e', fontSize: 13, fontWeight: 700, cursor: (selectedFiles.length + pastedUrls.length) >= MAX_MEDIA_FILES ? 'not-allowed' : 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
               בחרו מהגלריה / מצלמה

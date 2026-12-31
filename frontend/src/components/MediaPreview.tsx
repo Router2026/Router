@@ -1,5 +1,5 @@
-// Preview of a picked file before upload. Videos play in <video>; an image the browser cannot
-// draw (HEIC from an iPhone outside Safari, for one) shows a file tile instead of a broken image.
+// Preview of a picked photo before upload. An image the browser cannot draw
+// (HEIC from an iPhone outside Safari, for one) shows a file tile instead of a broken image.
 // The upload itself does not depend on the preview.
 
 import { useState } from 'react';
@@ -9,16 +9,7 @@ export default function MediaPreview({
   src, file, alt, style,
 }: Readonly<{ src: string; file?: File; alt: string; style?: React.CSSProperties }>) {
   const [failed, setFailed] = useState(false);
-  const isVideo = file ? file.type.startsWith('video/') : /\.(mp4|mov|webm|m4v)(\?|$)/i.test(src);
   const box: React.CSSProperties = { width: '100%', height: '100%', objectFit: 'cover', display: 'block', ...style };
-
-  if (isVideo) {
-    return (
-      <video src={src} muted playsInline preload="metadata" aria-label={alt} style={{ ...box, background: '#000' }}>
-        <track kind="captions" />
-      </video>
-    );
-  }
 
   if (failed) {
     return (

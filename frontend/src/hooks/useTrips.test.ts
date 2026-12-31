@@ -451,7 +451,7 @@ describe('useAddTripCommunityMedia', () => {
 
     const { result } = renderHook(() => useAddTripCommunityMedia(1), { wrapper })
     await act(async () => {
-      await result.current.mutateAsync({ url: 'https://img/2', media_type: 'image' })
+      await result.current.mutateAsync({ url: 'https://img/2' })
     })
 
     await waitFor(() => expect(mediaResult.current.data).toHaveLength(2))

@@ -17,13 +17,15 @@ import {
   deleteMedia,
   getMediaType,
   validateMediaSizeBytes,
+  type MediaType,
 } from "@/lib/location-images/location-media-service";
+import { isVideoSubmission, VIDEO_NOT_SUPPORTED } from "@/lib/location-images/video-url";
 
 type RouteParams = { params: Promise<{ id: string }> };
 
 type ParsedMedia = {
   mediaUrl: string;
-  mediaType: "image" | "video";
+  mediaType: MediaType;
   thumbnailUrl?: string;
   caption?: string;
 };
@@ -58,7 +60,7 @@ async function parseFormDataUpload(
   }
 
   const mimeType = file.type;
-  let mediaType: "image" | "video";
+  let mediaType: MediaType;
   try {
     mediaType = getMediaType(mimeType);
   } catch (err: unknown) {
@@ -67,7 +69,7 @@ async function parseFormDataUpload(
 
   const fileBuffer = Buffer.from(await file.arrayBuffer());
   try {
-    validateMediaSizeBytes(fileBuffer.length, mimeType);
+    validateMediaSizeBytes(fileBuffer.length);
   } catch (err: unknown) {
     return NextResponse.json(errorResponse(asAppError(err).message, "VALIDATION_ERROR"), { status: 413 });
   }
@@ -95,13 +97,12 @@ function parseJsonPublicUrl(body: Record<string, unknown>): ParsedMedia | NextRe
       { status: 400 }
     );
   }
-  const mediaType: "image" | "video" =
-    body.media_type === "video" || /\.(mp4|webm|mov|avi)(\?|$)/i.test(mediaUrl)
-      ? "video"
-      : "image";
+  if (isVideoSubmission(mediaUrl, body.media_type)) {
+    return NextResponse.json(errorResponse(VIDEO_NOT_SUPPORTED, "VALIDATION_ERROR"), { status: 400 });
+  }
   return {
     mediaUrl,
-    mediaType,
+    mediaType: "image",
     thumbnailUrl: typeof body.thumbnail_url === 'string' ? body.thumbnail_url : undefined,
     caption: typeof body.caption === 'string' ? body.caption : undefined,
   };
@@ -112,7 +113,7 @@ async function parseJsonBase64Upload(
   body: Record<string, unknown>,
   locationId: number,
 ): Promise<ParsedMedia | NextResponse> {
-  let mediaType: "image" | "video";
+  let mediaType: MediaType;
   try {
     mediaType = getMediaType(String(body.mime_type));
   } catch (err: unknown) {
@@ -123,7 +124,7 @@ async function parseJsonBase64Upload(
   const fileBuffer = Buffer.from(base64Data, "base64");
 
   try {
-    validateMediaSizeBytes(fileBuffer.length, String(body.mime_type));
+    validateMediaSizeBytes(fileBuffer.length);
   } catch (err: unknown) {
     return NextResponse.json(errorResponse(asAppError(err).message, "VALIDATION_ERROR"), { status: 413 });
   }

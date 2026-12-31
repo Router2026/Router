@@ -87,7 +87,7 @@ export async function POST(req: NextRequest) {
 
         // Validate file size against raw bytes (accurate — no base64 estimation error)
         try {
-            validateMediaSizeBytes(fileBuffer.length, mimeType);
+            validateMediaSizeBytes(fileBuffer.length);
         } catch (err: unknown) {
             return NextResponse.json(errorResponse(asAppError(err).message, "VALIDATION_ERROR"), { status: 413 });
         }

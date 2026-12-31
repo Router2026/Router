@@ -23,7 +23,7 @@ import { api, toast, type PublicTrip, type PublicTripLocation, type RoutePractic
 import { useAuth } from '../context/AuthContext';
 import {
   Accessibility, Bookmark, CalendarDays, Camera, Car, ChevronDown, ChevronRight, ChevronUp, Circle, CircleCheck, CircleParking, Clock, Droplets, Eye,
-  Heart, Image as ImageIcon, Leaf, MapPin, MapPinOff, MessageCircle, Navigation, Pencil, Plus, RefreshCw, Share2, Sparkles, Ticket, Users, Video, type LucideIcon,
+  Heart, Leaf, MapPin, MapPinOff, MessageCircle, Navigation, Pencil, Plus, RefreshCw, Share2, Sparkles, Ticket, Users, type LucideIcon,
 } from 'lucide-react';
 import IconText from '../components/IconText';
 import Spinner from '../components/Spinner';
@@ -121,11 +121,8 @@ export default function PublicTripDetail() {
   const [editMode, setEditMode] = useState(false);
   const [savingMedia, setSavingMedia] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
-  const [uploadingVideo, setUploadingVideo] = useState(false);
   const [dragOverImage, setDragOverImage] = useState(false);
-  const [dragOverVideo, setDragOverVideo] = useState(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
-  const videoInputRef = useRef<HTMLInputElement>(null);
   const commentInputRef = useRef<HTMLTextAreaElement>(null);
 
   const [routeImages, setRouteImages] = useState<RouteImage[]>([]);
@@ -138,9 +135,7 @@ export default function PublicTripDetail() {
   // Community media (any logged-in user)
   const [communityMedia, setCommunityMedia] = useState<CommunityMedia[]>([]);
   const [addingMedia, setAddingMedia] = useState(false);
-  const [communityMediaTab, setCommunityMediaTab] = useState<'image' | 'video'>('image');
   const communityImageRef = useRef<HTMLInputElement>(null);
-  const communityVideoRef = useRef<HTMLInputElement>(null);
   const [showAddMedia, setShowAddMedia] = useState(false);
   const [mediaCaption, setMediaCaption] = useState('');
 
@@ -348,11 +343,11 @@ export default function PublicTripDetail() {
     } finally { setUploadingRouteImage(false); }
   };
 
-  const handleAddCommunityMedia = async (file: File, type: 'image' | 'video') => {
+  const handleAddCommunityMedia = async (file: File) => {
     setAddingMedia(true);
     try {
       const storageUrl = await api.locations.uploadPendingMedia(file);
-      const result = await addMediaMut.mutateAsync({ url: storageUrl, media_type: type, caption: mediaCaption || undefined });
+      const result = await addMediaMut.mutateAsync({ url: storageUrl, caption: mediaCaption || undefined });
       setCommunityMedia(prev => [result, ...prev]);
       setShowAddMedia(false);
       setMediaCaption('');
@@ -385,18 +380,6 @@ export default function PublicTripDetail() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'ההעלאה לא הצליחה');
     } finally { setUploadingImage(false); }
-  };
-
-  const handleVideoUpload = async (file: File) => {
-    setUploadingVideo(true);
-    try {
-      const storageUrl = await api.locations.uploadPendingMedia(file);
-      await api.publicTrips.updateMedia(tripId, { video_url: storageUrl });
-      setTrip(prev => prev ? { ...prev, video_url: storageUrl } : prev);
-      refreshEverywhere();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'ההעלאה לא הצליחה');
-    } finally { setUploadingVideo(false); }
   };
 
   useSeo(
@@ -566,12 +549,6 @@ export default function PublicTripDetail() {
         <RouteWeather tripId={trip.id} cardStyle={card} />
         <RouteReports tripId={trip.id} cardStyle={card} />
 
-        {trip.video_url && (
-          <section aria-label="סרטון" style={{ ...card, padding: 0, overflow: 'hidden', background: '#0f172a' }}>
-            <video controls style={{ width: '100%', maxHeight: 420, display: 'block' }} src={trip.video_url}><track kind="captions" /></video>
-          </section>
-        )}
-
         {/* ── Owner edit panel ──────────────────────────────────────────── */}
         {isOwner && (
           <div style={{ background: '#fff', borderRadius: 14, marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)', border: '2px solid #bbf7d0', overflow: 'hidden' }}>
@@ -597,7 +574,6 @@ export default function PublicTripDetail() {
                 {[
                   { ok: !!trip.user_description, label: 'תיאור' },
                   { ok: !!trip.image_url, label: 'תמונה' },
-                  { ok: !!trip.video_url, label: 'סרטון' },
                   { ok: !!trip.points_of_interest, label: 'נקודות עניין' },
                   { ok: trip.locations.length > 0, label: `${trip.locations.length} עצירות` },
                 ].map(b => (
@@ -678,30 +654,6 @@ export default function PublicTripDetail() {
                           style={{ border: `2px dashed ${dragOverImage ? '#0d9e6e' : '#d1d5db'}`, borderRadius: 13, padding: '22px 16px', textAlign: 'center', background: dragOverImage ? '#f0fdf4' : '#fafafa', cursor: 'pointer', transition: 'all 0.2s', width: '100%' }}>
                           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><Camera size={26} color="#94a3b8" strokeWidth={1.6} aria-hidden="true" /></div>
                           <div style={{ fontWeight: 700, color: '#374151', fontSize: 13 }}>{uploadingImage ? 'מעלה...' : 'גררו תמונה או לחצו'}</div>
-                        </button>
-                      )}
-
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#475569' }}>סרטון מסלול</div>
-                      <input ref={videoInputRef} type="file" accept="video/*" style={{ display: 'none' }}
-                        onChange={e => { const f = e.target.files?.[0]; if (f) handleVideoUpload(f); }} />
-                      {trip.video_url ? (
-                        <div style={{ borderRadius: 13, overflow: 'hidden', background: '#0f172a' }}>
-                          <video controls style={{ width: '100%', maxHeight: 180, display: 'block' }} src={trip.video_url}>
-                            <track kind="captions" />
-                          </video>
-                          <button onClick={() => videoInputRef.current?.click()}
-                            style={{ width: '100%', padding: '9px', border: 'none', background: '#1e293b', color: '#64748b', fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 13 }}>
-                            <IconText icon={RefreshCw} size={13}>החלף סרטון</IconText>
-                          </button>
-                        </div>
-                      ) : (
-                        <button type="button" onClick={() => videoInputRef.current?.click()}
-                          onDragOver={e => { e.preventDefault(); setDragOverVideo(true); }}
-                          onDragLeave={() => setDragOverVideo(false)}
-                          onDrop={e => { e.preventDefault(); setDragOverVideo(false); const f = e.dataTransfer.files[0]; if (f?.type.startsWith('video/')) handleVideoUpload(f); }}
-                          style={{ border: `2px dashed ${dragOverVideo ? '#7c3aed' : '#d1d5db'}`, borderRadius: 13, padding: '22px 16px', textAlign: 'center', background: dragOverVideo ? '#faf5ff' : '#fafafa', cursor: 'pointer', transition: 'all 0.2s', width: '100%' }}>
-                          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><Video size={26} color="#94a3b8" strokeWidth={1.6} aria-hidden="true" /></div>
-                          <div style={{ fontWeight: 700, color: '#374151', fontSize: 13 }}>{uploadingVideo ? 'מעלה...' : 'גררו סרטון או לחצו'}</div>
                         </button>
                       )}
                     </div>
@@ -865,7 +817,7 @@ export default function PublicTripDetail() {
         <div style={{ background: '#fff', borderRadius: 14, padding: '18px 20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
             <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a' }}>
-              תמונות וסרטונים מהקהילה
+              תמונות מהקהילה
               {communityMedia.length > 0 && <span style={{ fontSize: 12, color: '#64748b', fontWeight: 500, marginRight: 6 }}>({communityMedia.length})</span>}
             </div>
             {user && !isGuest && (
@@ -879,35 +831,15 @@ export default function PublicTripDetail() {
           {/* Add media panel */}
           {showAddMedia && user && !isGuest && (
             <div style={{ background: '#f8fafc', borderRadius: 14, padding: 16, marginBottom: 16, border: '1.5px solid #e2e8f0' }}>
-              <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-                {(['image', 'video'] as const).map(t => (
-                  <button key={t} onClick={() => setCommunityMediaTab(t)}
-                    style={{ flex: 1, padding: '8px', borderRadius: 10, border: 'none', background: communityMediaTab === t ? '#7c3aed' : '#e2e8f0', color: communityMediaTab === t ? '#fff' : '#64748b', fontWeight: 700, fontSize: 13, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
-                    {t === 'image' ? <IconText icon={ImageIcon}>תמונה</IconText> : <IconText icon={Video}>סרטון</IconText>}
-                  </button>
-                ))}
-              </div>
               <input value={mediaCaption} onChange={e => setMediaCaption(e.target.value)}
                 placeholder="כיתוב אופציונלי..."
                 style={{ width: '100%', padding: '9px 12px', borderRadius: 10, border: '1.5px solid #e2e8f0', fontSize: 13, fontFamily: 'Heebo, sans-serif', outline: 'none', boxSizing: 'border-box', marginBottom: 10 }} />
               <input ref={communityImageRef} type="file" accept="image/*" style={{ display: 'none' }}
-                onChange={e => { const f = e.target.files?.[0]; if (f) { handleAddCommunityMedia(f, 'image'); } e.target.value = ''; }} />
-              <input ref={communityVideoRef} type="file" accept="video/*" style={{ display: 'none' }}
-                onChange={e => { const f = e.target.files?.[0]; if (f) { handleAddCommunityMedia(f, 'video'); } e.target.value = ''; }} />
-              {(() => {
-                const uploadMediaType = communityMediaTab === 'image' ? 'תמונה' : 'סרטון';
-                const uploadLabel = addingMedia ? 'מעלה...' : `העלאת ${uploadMediaType}`;
-                const handleUploadClick = () => {
-                  if (communityMediaTab === 'image') { communityImageRef.current?.click(); }
-                  else { communityVideoRef.current?.click(); }
-                };
-                return (
-                  <button onClick={handleUploadClick} disabled={addingMedia}
-                    style={{ width: '100%', padding: '11px', borderRadius: 12, border: 'none', background: addingMedia ? '#94a3b8' : '#7c3aed', color: '#fff', fontWeight: 700, cursor: addingMedia ? 'default' : 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 14 }}>
-                    {uploadLabel}
-                  </button>
-                );
-              })()}
+                onChange={e => { const f = e.target.files?.[0]; if (f) { handleAddCommunityMedia(f); } e.target.value = ''; }} />
+              <button onClick={() => communityImageRef.current?.click()} disabled={addingMedia}
+                style={{ width: '100%', padding: '11px', borderRadius: 12, border: 'none', background: addingMedia ? '#94a3b8' : '#7c3aed', color: '#fff', fontWeight: 700, cursor: addingMedia ? 'default' : 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 14 }}>
+                {addingMedia ? 'מעלה...' : 'העלאת תמונה'}
+              </button>
             </div>
           )}
 
@@ -938,15 +870,10 @@ export default function PublicTripDetail() {
                       style={{ background: '#fee2e2', border: 'none', borderRadius: 8, width: 26, height: 26, color: '#ef4444', cursor: 'pointer', fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>×</button>
                   )}
                 </div>
-                {m.media_type === 'image'
-                  ? <button type="button" onClick={() => setSelectedGalleryImg(m.url)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', width: '100%', display: 'block' }}>
-                      <img loading="lazy" decoding="async" src={m.url} alt={m.caption || ''}
-                        style={{ width: '100%', maxHeight: 280, objectFit: 'cover', display: 'block' }} />
-                    </button>
-                  : <video src={m.url} controls style={{ width: '100%', maxHeight: 280, display: 'block', background: '#000' }}>
-                      <track kind="captions" />
-                    </video>
-                }
+                <button type="button" onClick={() => setSelectedGalleryImg(m.url)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', width: '100%', display: 'block' }}>
+                  <img loading="lazy" decoding="async" src={m.url} alt={m.caption || ''}
+                    style={{ width: '100%', maxHeight: 280, objectFit: 'cover', display: 'block' }} />
+                </button>
               </div>
             ))}
           </div>

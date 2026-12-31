@@ -1,5 +1,5 @@
-// GET  /trips/public/:id/community-media — list all community media for a route
-// POST /trips/public/:id/community-media — authenticated user adds image or video
+// GET  /trips/public/:id/community-media — list the community images for a route
+// POST /trips/public/:id/community-media — authenticated user adds an image
 
 import { NextRequest, NextResponse } from "next/server";
 import { userImageSql } from "@/lib/users/user-image";
@@ -8,6 +8,7 @@ import { successResponse, errorResponse } from "@/lib/api/response";
 import { rawDb } from "@/lib/db/raw-client";
 import { PUBLIC_NAME, PUBLIC_USERNAME } from "@/lib/users/public-name";
 import { isRouteVisible } from "@/lib/public-trips/route-social-service";
+import { isVideoSubmission, VIDEO_NOT_SUPPORTED } from "@/lib/location-images/video-url";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -20,7 +21,7 @@ function rowToMedia(r: Record<string, unknown>) {
     author_name:  (r.author_name as string) || (r.username as string),
     avatar_url:   (r.avatar_url as string) || null,
     author_badge: (r.author_badge as string) || null,
-    media_type:   r.media_type as "image" | "video",
+    media_type:   r.media_type as "image",
     url:          r.url        as string,
     caption:      (r.caption   as string) || null,
     created_at:   r.created_at as Date,
@@ -38,7 +39,7 @@ export async function GET(req: NextRequest, { params }: Params) {
       `SELECT m.*, ${PUBLIC_USERNAME} AS username, ${PUBLIC_NAME} AS author_name, u.badge_type AS author_badge, ${userImageSql("avatar")} AS avatar_url
        FROM route_community_media m
        JOIN users u ON u.id = m.user_id
-       WHERE m.route_id = $1
+       WHERE m.route_id = $1 AND m.media_type = 'image'
        ORDER BY m.created_at DESC`,
       [routeId]
     );
@@ -67,13 +68,13 @@ export async function POST(req: NextRequest, { params }: Params) {
 
     const body = await req.json();
     if (!body.url) return NextResponse.json(errorResponse("url is required", "VALIDATION_ERROR"), { status: 400 });
-    const mediaType = body.media_type === "video" ? "video" : "image";
+    if (isVideoSubmission(body.url, body.media_type)) return NextResponse.json(errorResponse(VIDEO_NOT_SUPPORTED, "VALIDATION_ERROR"), { status: 400 });
 
     const { rows } = await rawDb.query(
       `INSERT INTO route_community_media (route_id, user_id, media_type, url, caption)
-       VALUES ($1, $2, $3, $4, $5)
+       VALUES ($1, $2, 'image', $3, $4)
        RETURNING *`,
-      [routeId, auth.id, mediaType, body.url, body.caption || null]
+      [routeId, auth.id, body.url, body.caption || null]
     );
     const media = rows[0];
 

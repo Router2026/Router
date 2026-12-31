@@ -272,19 +272,6 @@ export const communityReports = pgTable("community_reports", {
   createdAt:    timestamp("created_at", { withTimezone: true }).defaultNow(),
 });
 
-export const videoPosts = pgTable("video_posts", {
-  id:           serial("id").primaryKey(),
-  title:        varchar("title", { length: 255 }).notNull(),
-  description:  text("description"),
-  region:       varchar("region", { length: 100 }),
-  uploaderName: varchar("uploader_name", { length: 255 }).notNull().default("אנונימי"),
-  videoUrl:     text("video_url"),
-  thumbnailUrl: text("thumbnail_url"),
-  likesCount:   integer("likes_count").notNull().default(0),
-  viewsCount:   integer("views_count").notNull().default(0),
-  createdAt:    timestamp("created_at", { withTimezone: true }).defaultNow(),
-});
-
 // Following, saves, views, notifications (migration 0036); AI costs and credits (migration 0037).
 // Read and written with raw SQL in lib/users, lib/public-trips, lib/notifications and lib/ai-credits.
 export const userFollows = pgTable("user_follows", {
@@ -332,5 +319,4 @@ export type RouterUser = typeof routerUsers.$inferSelect;
 export type SyncJob = typeof syncJobs.$inferSelect;
 export type Review = typeof reviews.$inferSelect;
 export type CommunityReport = typeof communityReports.$inferSelect;
-export type VideoPost = typeof videoPosts.$inferSelect;
 export type LocationEmbedding = typeof locationEmbeddings.$inferSelect;

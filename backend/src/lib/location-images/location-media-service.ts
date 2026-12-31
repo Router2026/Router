@@ -17,8 +17,7 @@ import { syncPhotoCredits } from "@/lib/ai-credits/contributions";
 import { cacheDeletePrefix } from "@/lib/cache/mem-cache";
 
 export const MAX_MEDIA_PER_USER_PER_LOCATION = 10;
-export const MAX_MEDIA_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB for video
-export const MAX_IMAGE_SIZE_BYTES = 8 * 1024 * 1024;  // 8 MB for images
+export const MAX_IMAGE_SIZE_BYTES = 8 * 1024 * 1024; // 8 MB
 
 /** Supabase Storage bucket name. Must be created in the Supabase dashboard. */
 const MEDIA_BUCKET = process.env.SUPABASE_MEDIA_BUCKET ?? "location-media";
@@ -34,7 +33,8 @@ export function getMediaStorageBackend(): MediaStorageBackend {
   return process.env.MEDIA_STORAGE?.trim().toLowerCase() === "r2" ? "r2" : "supabase";
 }
 
-export type MediaType = "image" | "video";
+/** Images only. Old rows of other types may exist in the table; they are not returned. */
+export type MediaType = "image";
 
 export interface LocationMedia {
   id: number;
@@ -60,19 +60,15 @@ const ALLOWED_IMAGE_TYPES = new Set([
   "image/heic", "image/heif", // iPhone default formats
 ]);
 
-const ALLOWED_VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime", "video/x-msvideo"]);
-
 const MIME_TO_EXT: Record<string, string> = {
   "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif",
   "image/heic": "heic", "image/heif": "heif",
-  "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov", "video/x-msvideo": "avi",
 };
 
 export function getMediaType(mimeType: string): MediaType {
   if (ALLOWED_IMAGE_TYPES.has(mimeType)) return "image";
-  if (ALLOWED_VIDEO_TYPES.has(mimeType)) return "video";
   throw Object.assign(
-    new Error(`Unsupported file type: ${mimeType}. Supported: JPEG, PNG, WEBP, GIF, HEIC, MP4, WEBM, MOV`),
+    new Error(`Unsupported file type: ${mimeType}. Supported: JPEG, PNG, WEBP, GIF, HEIC`),
     { code: "VALIDATION_ERROR" }
   );
 }
@@ -81,12 +77,9 @@ export function getMediaType(mimeType: string): MediaType {
  * Validate raw file size in bytes (accurate — no base64 estimation error).
  * Use this instead of validateMediaSize when you have the actual Buffer.
  */
-export function validateMediaSizeBytes(byteLength: number, mimeType: string) {
-  const limit = ALLOWED_VIDEO_TYPES.has(mimeType)
-    ? MAX_MEDIA_SIZE_BYTES
-    : MAX_IMAGE_SIZE_BYTES;
-  if (byteLength > limit) {
-    const mb = Math.round(limit / 1024 / 1024);
+export function validateMediaSizeBytes(byteLength: number) {
+  if (byteLength > MAX_IMAGE_SIZE_BYTES) {
+    const mb = Math.round(MAX_IMAGE_SIZE_BYTES / 1024 / 1024);
     throw Object.assign(
       new Error(`File too large (max ${mb} MB)`),
       { code: "VALIDATION_ERROR" }
@@ -95,10 +88,10 @@ export function validateMediaSizeBytes(byteLength: number, mimeType: string) {
 }
 
 /** @deprecated Use validateMediaSizeBytes — base64 length estimation is inaccurate */
-export function validateMediaSize(base64Data: string, mimeType: string) {
+export function validateMediaSize(base64Data: string) {
   // base64: every 4 chars = 3 bytes, minus up to 2 padding chars
   const byteLength = Math.floor((base64Data.length * 3) / 4);
-  validateMediaSizeBytes(byteLength, mimeType);
+  validateMediaSizeBytes(byteLength);
 }
 
 /**
@@ -245,7 +238,7 @@ export async function deleteStoredMediaFile(url: string | null | undefined): Pro
 }
 
 /**
- * Save a media item (image or video) for a location. It shows at once; `filled_gap` records that the place
+ * Save a photo for a location. It shows at once; `filled_gap` records that the place
  * had no picture until this one, which earns credits once an admin has looked at it (ai-credits/contributions.ts).
  * mediaUrl must already be a public storage URL (R2 or Supabase), not a data URI.
  */
@@ -298,7 +291,7 @@ export async function getLocationMedia(
        u.username
      FROM location_media m
      LEFT JOIN users u ON u.id = m.user_id
-     WHERE m.location_id = $1
+     WHERE m.location_id = $1 AND m.media_type = 'image'
        ${approvedOnly ? "AND m.is_approved = TRUE" : ""}
      ORDER BY m.created_at DESC`,
     [locationId]

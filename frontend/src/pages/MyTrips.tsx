@@ -473,7 +473,7 @@ export default function MyTrips() {
       {dialog && (
         <RouteDialog key={`${dialog.mode}-${dialog.trip.id}`} mode={dialog.mode} trip={dialog.trip} busy={saving} onClose={() => setDialog(null)} onSubmit={handleSubmit}
           footer={dialog.mode === 'edit' && dialog.trip.is_public
-            ? <Link to={`/trips/${dialog.trip.id}`} style={{ fontSize: 14, fontWeight: 700, color: '#047857' }}>עריכת העצירות, התמונות והסרטון</Link> : undefined} />
+            ? <Link to={`/trips/${dialog.trip.id}`} style={{ fontSize: 14, fontWeight: 700, color: '#047857' }}>עריכת העצירות והתמונות</Link> : undefined} />
       )}
     </>
   );

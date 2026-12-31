@@ -173,10 +173,6 @@
       "destination": "/index.html"
     },
     {
-      "source": "/CommunityVideos",
-      "destination": "/index.html"
-    },
-    {
       "source": "/TripPlanner",
       "destination": "/index.html"
     },
@@ -202,10 +198,6 @@
     },
     {
       "source": "/AddReview",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/UploadVideo",
       "destination": "/index.html"
     },
     {

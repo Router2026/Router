@@ -4,14 +4,14 @@
 import type { CSSProperties, ReactNode } from 'react';
 import {
   Accessibility, AlarmClock, ArrowDown, ArrowLeftRight, ArrowUp, Backpack, Baby, Building2, Cake,
-  Calendar, Camera, Car, ChartBar, CircleCheck, CircleHelp, CircleX, Clapperboard, ClipboardList,
+  Calendar, Camera, Car, ChartBar, CircleCheck, CircleHelp, CircleX, ClipboardList,
   Compass, DoorOpen, Droplet, Droplets, Eye, FileText, Flower2, Folder, Footprints, Frown, Gem, Globe,
   Hand, Handshake, Heart, HeartCrack, Hospital, Hourglass, Image, Inbox, KeyRound, Landmark, Leaf,
   Lightbulb, Link, Lock, LockKeyhole, LockOpen, Mail, Map, MapPin, Medal, MessageCircle, Mountain,
   PartyPopper, Pencil, PenLine, Pin, Play, Plus, Radar, RefreshCw, Rocket, Save, Scale, Search,
   Settings, Shield, ShoppingBasket, Siren, Smartphone, Sparkles, Star, Sun, Sunrise, Tag, Tent,
   ThumbsUp, Trash2, TreeDeciduous, TreePine, TriangleAlert, Trophy, Upload, User, Users, Utensils,
-  Video, Waves, Wheat, WifiOff, Zap, type LucideIcon,
+  Waves, Wheat, WifiOff, Zap, type LucideIcon,
 } from 'lucide-react';
 
 /** Keys are emoji without the U+FE0F variation selector (see `norm`). */
@@ -30,7 +30,7 @@ const GLYPHS: Record<string, LucideIcon> = {
   '💡': Lightbulb, '✨': Sparkles, '⭐': Star, '🌟': Star, '⚡': Zap, '🎉': PartyPopper, '🎂': Cake,
   '🗑': Trash2, '💾': Save, '📁': Folder, '🔗': Link, '🏷': Tag, '⚙': Settings, '⚖': Scale,
   '🔒': Lock, '🔐': LockKeyhole, '🔓': LockOpen, '🔑': KeyRound, '🛡': Shield, '🚪': DoorOpen,
-  '📸': Camera, '📷': Camera, '🖼': Image, '🎥': Video, '🎬': Clapperboard, '▶': Play,
+  '📸': Camera, '📷': Camera, '🖼': Image, '▶': Play,
   '🔍': Search, '🔎': Search, '👀': Eye, '👁': Eye, '📡': Radar,
   '➕': Plus, '🔄': RefreshCw, '📤': Upload, '⬆': ArrowUp, '👇': ArrowDown, '↔': ArrowLeftRight,
   '🎒': Backpack, '🧺': ShoppingBasket, '🚀': Rocket, '🚗': Car, '🍽': Utensils,

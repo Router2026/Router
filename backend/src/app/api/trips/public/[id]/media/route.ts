@@ -1,9 +1,9 @@
 // src/app/api/trips/public/[id]/media/route.ts
-// GET  /trips/public/:id/media    — list all media (images + videos)
-// POST /trips/public/:id/media    — upload image or video (authenticated)
+// GET  /trips/public/:id/media    — list all images
+// POST /trips/public/:id/media    — upload an image (authenticated)
 //
 // POST body options:
-//   { media_url: string, media_type?: "image"|"video" }
+//   { media_url: string }
 //   { media_data: string (base64), mime_type: string, caption?: string }
 
 import { NextRequest, NextResponse } from "next/server";
@@ -16,10 +16,12 @@ import {
   deleteMedia,
   getMediaType,
   validateMediaSizeBytes,
+  type MediaType,
 } from "@/lib/location-images/location-media-service";
+import { isVideoSubmission, VIDEO_NOT_SUPPORTED } from "@/lib/location-images/video-url";
 
 type RouteParams = { params: Promise<{ id: string }> };
-type ParsedMedia = { mediaUrl: string; mediaType: 'image' | 'video'; thumbnailUrl?: string; caption?: string };
+type ParsedMedia = { mediaUrl: string; mediaType: MediaType; thumbnailUrl?: string; caption?: string };
 
 // GET /trips/public/:id/media
 
@@ -44,7 +46,7 @@ async function handleMultipartPost(req: NextRequest): Promise<ParsedMedia | Next
     return NextResponse.json(errorResponse("file field is required for multipart upload", "VALIDATION_ERROR"), { status: 400 });
   }
 
-  let mediaType: "image" | "video";
+  let mediaType: MediaType;
   try {
     mediaType = getMediaType(file.type);
   } catch (err: unknown) {
@@ -56,7 +58,7 @@ async function handleMultipartPost(req: NextRequest): Promise<ParsedMedia | Next
   const base64Data = buffer.toString("base64");
 
   try {
-    validateMediaSizeBytes(buffer.byteLength, file.type);
+    validateMediaSizeBytes(buffer.byteLength);
   } catch (err: unknown) {
     return NextResponse.json(errorResponse(asAppError(err).message, "VALIDATION_ERROR"), { status: 413 });
   }
@@ -65,7 +67,7 @@ async function handleMultipartPost(req: NextRequest): Promise<ParsedMedia | Next
 }
 
 function handleBase64Json(body: Record<string, unknown>): ParsedMedia | NextResponse {
-  let mediaType: "image" | "video";
+  let mediaType: MediaType;
   try {
     mediaType = getMediaType(body.mime_type as string);
   } catch (err: unknown) {
@@ -75,7 +77,7 @@ function handleBase64Json(body: Record<string, unknown>): ParsedMedia | NextResp
   const base64Data: string = (body.media_data as string).replace(/^data:[^;]+;base64,/, "");
 
   try {
-    validateMediaSizeBytes(Math.floor(base64Data.length * 3 / 4), body.mime_type as string);
+    validateMediaSizeBytes(Math.floor(base64Data.length * 3 / 4));
   } catch (err: unknown) {
     return NextResponse.json(errorResponse(asAppError(err).message, "VALIDATION_ERROR"), { status: 413 });
   }
@@ -93,11 +95,12 @@ function handleUrlJson(body: Record<string, unknown>): ParsedMedia | NextRespons
   if (!mediaUrl.startsWith("http")) {
     return NextResponse.json(errorResponse("media_url must be a valid URL", "VALIDATION_ERROR"), { status: 400 });
   }
-  const mediaType: "image" | "video" =
-    body.media_type === "video" || /\.(mp4|webm|mov|avi)(\?|$)/i.test(mediaUrl) ? "video" : "image";
+  if (isVideoSubmission(mediaUrl, body.media_type)) {
+    return NextResponse.json(errorResponse(VIDEO_NOT_SUPPORTED, "VALIDATION_ERROR"), { status: 400 });
+  }
   return {
     mediaUrl,
-    mediaType,
+    mediaType: "image",
     thumbnailUrl: typeof body.thumbnail_url === 'string' ? body.thumbnail_url : undefined,
     caption: typeof body.caption === 'string' ? body.caption : undefined,
   };
@@ -137,7 +140,7 @@ export const config = {
   api: { bodyParser: false },
 };
 
-// POST /trips/public/:id/media — upload image or video (multipart/form-data OR JSON)
+// POST /trips/public/:id/media — upload an image (multipart/form-data OR JSON)
 export async function POST(req: NextRequest, { params }: RouteParams) {
   try {
     const auth = await getUserFromRequest(req);

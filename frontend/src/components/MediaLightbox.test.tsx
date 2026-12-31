@@ -3,9 +3,9 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import MediaLightbox, { type LightboxItem } from './MediaLightbox'
 
 const items: LightboxItem[] = [
-  { key: 'a', url: 'https://p/a.jpg', type: 'image', credit: 'ויקיפדיה' },
-  { key: 'b', url: 'https://p/b.jpg', type: 'image', credit: 'dana', date: '2026-11-02T10:00:00Z' },
-  { key: 'c', url: 'https://p/c.mp4', type: 'video' },
+  { key: 'a', url: 'https://p/a.jpg', credit: 'ויקיפדיה' },
+  { key: 'b', url: 'https://p/b.jpg', credit: 'dana', date: '2026-11-02T10:00:00Z' },
+  { key: 'c', url: 'https://p/c.jpg' },
 ]
 
 describe('MediaLightbox', () => {
@@ -29,9 +29,8 @@ describe('MediaLightbox', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
-  it('plays videos and locks page scroll while open', () => {
+  it('locks page scroll while open', () => {
     const { unmount } = render(<MediaLightbox items={items} index={2} onIndexChange={() => {}} onClose={() => {}} />)
-    expect(document.querySelector('video')?.getAttribute('src')).toBe('https://p/c.mp4')
     expect(document.body.style.overflow).toBe('hidden')
     unmount()
     expect(document.body.style.overflow).toBe('')

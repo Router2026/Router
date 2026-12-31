@@ -28,7 +28,7 @@ const TAB_PATHS: Record<string, string[]> = {
   Home: ['/', '/Home'],
   MapView: ['/MapView'],
   Explore: ['/Explore'],
-  trips: ['/trips', '/CommunityVideos', '/Leaderboard'],
+  trips: ['/trips', '/Leaderboard'],
   Reports: ['/Reports'],
   Profile: ['/Profile', '/profile/edit', '/MyTrips', '/favorites', '/my-places', '/plans', '/notifications'],
 };
@@ -41,7 +41,7 @@ function isTabActive(tab: string, pathname: string): boolean {
   });
 }
 
-const HIDE_NAV = new Set(['TripDetail', 'AddReport', 'AddReview', 'UploadVideo', 'Login', 'Register', 'Landing', 'Pricing']);
+const HIDE_NAV = new Set(['TripDetail', 'AddReport', 'AddReview', 'Login', 'Register', 'Landing', 'Pricing']);
 
 export default function Layout({ children, currentPageName }: Readonly<{ children: React.ReactNode; currentPageName: string }>) {
   const location = useLocation();

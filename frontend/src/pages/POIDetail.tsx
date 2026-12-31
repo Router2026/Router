@@ -29,7 +29,7 @@ import {
 } from '../api';
 import { useAuth } from '../context/AuthContext';
 import {
-  ArrowRight, Lock, LogIn, Map as MapIcon, MapPin, Mountain, Play, TriangleAlert,
+  ArrowRight, Lock, LogIn, Map as MapIcon, MapPin, Mountain, TriangleAlert,
   UserRound,
 } from 'lucide-react';
 import IconText from '../components/IconText';
@@ -429,7 +429,7 @@ function MediaGallery({
 }) {
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const items = useMemo<LightboxItem[]>(() => media.map(m => ({
-    key: m.id, url: m.media_url, type: m.media_type, caption: m.caption,
+    key: m.id, url: m.media_url, caption: m.caption,
     credit: m.username || 'משתמש מהקהילה', date: m.created_at,
   })), [media]);
 
@@ -438,30 +438,15 @@ function MediaGallery({
   return (
     <div style={{ background: '#fff', borderRadius: 16, boxShadow: '0 4px 20px rgba(0,0,0,0.08)', padding: '16px 18px', marginBottom: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, direction: 'rtl' }}>
-        <span style={{ fontSize: 13, color: '#64748b' }}>{media.length} פריטים</span>
+        <span style={{ fontSize: 13, color: '#64748b' }}>{media.length} תמונות</span>
         <div style={{ fontSize: 15, fontWeight: 800, color: '#1a2e2a' }}>גלריית קהילה</div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(100px, 1fr))', gap: 8 }}>
         {media.map((item, idx) => (
           <button type="button" key={item.id} style={{ position: 'relative', borderRadius: 12, overflow: 'hidden', border: '2px solid #0d9e6e', cursor: 'pointer', aspectRatio: '1', background: 'none', padding: 0, display: 'block', width: '100%' }} onClick={() => setLightboxIdx(idx)}>
-            {item.media_type === 'video' ? (
-              <div style={{ width: '100%', height: '100%', background: '#1e293b', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
-                {item.thumbnail_url && (
-                  <img src={item.thumbnail_url} alt="video thumbnail" loading="lazy" decoding="async"
-                    style={{ width: '100%', height: '100%', objectFit: 'cover', position: 'absolute', inset: 0 }} />
-                )}
-                <div style={{ position: 'relative', zIndex: 2, background: 'rgba(0,0,0,0.6)', borderRadius: '50%', width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Play size={16} color="#fff" fill="#fff" aria-hidden="true" />
-                </div>
-              </div>
-            ) : (
               <img src={item.media_url} alt={item.caption || 'gallery'} loading="lazy" decoding="async"
                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 onError={e => { (e.currentTarget as HTMLImageElement).style.opacity = '0.3'; (e.currentTarget as HTMLImageElement).onerror = null; }} />
-            )}
-            {item.media_type === 'video' && (
-              <div style={{ position: 'absolute', bottom: 4, left: 4, background: 'rgba(0,0,0,0.7)', borderRadius: 4, padding: '2px 5px', fontSize: 9, color: '#fff', fontWeight: 700 }}><IconText icon={Play} size={9} gap={3}>סרטון</IconText></div>
-            )}
             <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'linear-gradient(transparent, rgba(0,0,0,0.7))', padding: '12px 4px 4px', fontSize: 9, color: 'rgba(255,255,255,0.9)', textAlign: 'center', fontWeight: 600 }}>
               {item.username || 'משתמש'}
             </div>
@@ -474,9 +459,8 @@ function MediaGallery({
           renderActions={view => {
             const m = media.find(x => x.id === view.key);
             if (!m || !canDelete(m)) return null;
-            const what = m.media_type === 'video' ? 'סרטון' : 'תמונה';
             return (
-              <ConfirmDelete key={m.id} label={`מחק ${what}`} question={`למחוק את ה${what}?`} triggerText={`מחק ${what}`}
+              <ConfirmDelete key={m.id} label="מחק תמונה" question="למחוק את התמונה?" triggerText="מחק תמונה"
                 style={{ marginTop: 10, justifyContent: 'center' }}
                 triggerStyle={{ color: '#fecaca', border: '1px solid rgba(254,202,202,0.5)' }}
                 onConfirm={async () => { await onDelete(m.id); setLightboxIdx(null); }} />

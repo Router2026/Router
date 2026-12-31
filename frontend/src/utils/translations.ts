@@ -16,7 +16,6 @@ export const HEBREW = {
         home: "בית",
         map: "מפה",
         planner: "מסלול",
-        videos: "וידאו",
         reports: "דיווחים",
         profile: "פרופיל"
     },
@@ -127,7 +126,6 @@ export const HEBREW = {
         }
     },
     community: {
-        videosTitle: "וידאו קהילתי",
         upload: "העלאה",
         views: "צפיות",
         likes: "לייקים",
