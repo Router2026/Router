@@ -6,6 +6,7 @@ import { useFavorites } from '../context/FavoritesContext';
 import { useAuth } from '../context/AuthContext';
 import TripBucketFab from '../components/TripBucketFab';
 import RatingBadges from '../components/RatingBadges';
+import PlaceSearchBox from '../components/PlaceSearchBox';
 import TripBucketSheet from '../components/TripBucketSheet';
 import AssistantLauncher from '../components/assistant/AssistantLauncher';
 import { useGuestLock } from '../components/LockedFeature';
@@ -924,6 +925,13 @@ export default function Explore() {
     sessionStorage.setItem(EXPLORE_FROM_DETAIL, '1');
   }, [pois, totalCount, address]);
 
+  /** A name picked under the search box opens its place. Back returns to the last search that ran. */
+  const openSuggested = (p: POI) => {
+    // Keep the list for Back only when it is really the answer to what the address asks.
+    if (!loading && !failed && search.trim() === debouncedSearch) handleBeforePoiNavigate();
+    navigate(`/POIDetail?id=${p.id}`);
+  };
+
   const activeFilterCount =
     selRegions.length + selCats.length + selDiffs.length +
     (hasWater ? 1 : 0) + (hasShade ? 1 : 0) + (accessible ? 1 : 0);
@@ -963,18 +971,17 @@ export default function Explore() {
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
           </button>
 
-          <div style={{ flex: 1, background: '#f8fafc', borderRadius: 14, padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 8, border: '2px solid #e2e8f0' }}>
-            <input value={search} onChange={e => setSearch(e.target.value)}
-              placeholder='נסו: "מעיין מוצל לילדים ליד ירושלים"'
-              aria-label="חיפוש אתרים — אפשר לכתוב בחופשיות, בעברית או באנגלית"
-              style={{ flex: 1, border: 'none', background: 'transparent', outline: 'none', fontSize: 15, fontFamily: 'Heebo, sans-serif', textAlign: 'right', color: '#1a2e2a' }} />
-            {search
-              ? <button onClick={() => setSearch('')} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center' }}>
+          <PlaceSearchBox value={search} onChange={setSearch} onPick={openSuggested} region={selRegions[0]}
+            placeholder='נסו: "מעיין מוצל לילדים ליד ירושלים"'
+            label="חיפוש אתרים — אפשר לכתוב בחופשיות, בעברית או באנגלית"
+            boxStyle={{ flex: 1, minWidth: 0, background: '#f8fafc', borderRadius: 14, padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 8, border: '2px solid #e2e8f0' }}
+            inputStyle={{ flex: 1, minWidth: 0, border: 'none', background: 'transparent', outline: 'none', fontSize: 15, fontFamily: 'Heebo, sans-serif', textAlign: 'right', color: '#1a2e2a' }}
+            after={search
+              ? <button type="button" onClick={() => setSearch('')} aria-label="נקה חיפוש" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center' }}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
               </button>
               : <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
-            }
-          </div>
+            } />
         </div>
 
         {/* Status badges */}

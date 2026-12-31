@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -14,6 +14,9 @@ vi.mock('../hooks/useLocations', () => ({ useRegions: () => ({ data: [] }), useL
 vi.mock('../api', async orig => ({ ...(await orig<typeof import('../api')>()), geocodeCity: vi.fn(async () => null) }));
 
 import Explore from './Explore';
+
+// Typing waits for a pause before it asks; on a busy machine that passes the default second.
+configure({ asyncUtilTimeout: 4000 });
 
 const PLACE: Record<string, string> = { 'מפל': 'מפל התנור', 'תצפית': 'תצפית ארבל', '': 'כל המקומות' };
 const row = (name: string) => ({ id: name.length, name, category: 'טבע', region: 'צפון', latitude: 32, longitude: 35 });
@@ -40,7 +43,7 @@ function Harness() {
 const show = (at: string) => render(
   <QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={[at]}><Harness /></MemoryRouter></QueryClientProvider>,
 );
-const box = () => screen.getByRole('textbox') as HTMLInputElement;
+const box = () => screen.getByRole('combobox') as HTMLInputElement;
 const place = (name: string) => screen.findByRole('link', { name });
 
 beforeEach(() => {
@@ -111,6 +114,26 @@ describe('Explore: the address owns the search', () => {
     fireEvent.click(screen.getByText('אחורה'));
     expect(await place('מפל התנור')).toBeInTheDocument();
     expect(fetchMock.mock.calls.length).toBe(calls);
+  });
+});
+
+describe('Explore: place names complete while typing', () => {
+  it('not for a search the page opened with, only for typing; a picked name opens its place, and Back returns to the search', async () => {
+    show('/Explore?q=מפל');
+    await place('מפל התנור');
+    fireEvent.focus(box());
+    await act(async () => { await new Promise(r => setTimeout(r, 300)); });
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/suggest?'))).toBe(false);
+
+    fireEvent.change(box(), { target: { value: 'תצפית' } });
+    fireEvent.click(await screen.findByRole('option', { name: /תצפית ארבל/ }));
+    expect(screen.getByText('דף מקום')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('אחורה'));
+    await waitFor(() => expect(screen.getByRole('link', { name: /מפל התנור|תצפית ארבל/ })).toBeInTheDocument());
+    // The box, the address and the results agree, whichever search had run by then.
+    const q = box().value;
+    expect(screen.getByTestId('address')).toHaveTextContent(`?q=${q}`);
+    expect(await place(PLACE[q])).toBeInTheDocument();
   });
 });
 

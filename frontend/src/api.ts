@@ -1123,6 +1123,12 @@ export const api = {
       if (params?.user_lng !== undefined) qs.set('user_lng', String(params.user_lng));
       return (await apiFetch<{ data: any[] }>(`/locations?${qs}`)).data.map(mapLocation);
     },
+    /** Places whose name completes what is being typed; the region's places come first. */
+    suggest: async (q: string, region?: string): Promise<POI[]> => {
+      const qs = new URLSearchParams({ q });
+      if (region) qs.set('region', region);
+      return (await apiFetch<{ data: any[] }>(`/locations/suggest?${qs}`)).data.map(mapLocation);
+    },
     get: async (id: string): Promise<POI> => mapLocation((await apiFetch<{ data: any }>(`/locations/${id}`)).data),
     /** Full place plus the DB fields the admin editor shows (source, dates). */
     getForEdit: async (id: string): Promise<POI & { source?: string; source_id?: string; created_at?: string; updated_at?: string }> => {

@@ -10,6 +10,7 @@ import {
 import type { POI, Region } from '../../api';
 import PlacePickerMap from '../PlacePickerMap';
 import MapPreview from './MapPreview';
+import PlaceSearchBox from '../PlaceSearchBox';
 import RatingBadges from '../RatingBadges';
 import TimeField from '../TimeField';
 import { haversineKm } from '../../utils/routeSchedule';
@@ -103,6 +104,9 @@ export default function PlacesStep({
   const canBuild = picked.length >= 2;
   const smartDisabled = !canBuild || picked.length > SMART_BUILD_MAX;
 
+  /** A name picked in the search joins the route, also from another region; it never takes one out. */
+  const pickByName = (p: POI) => { if (!pickedIndex.has(p.id)) onToggle(p); setSearch(''); };
+
   const showOnMap = (p: POI) => { setFocus(p); setPreview(p); setView('map'); globalThis.scrollTo({ top: 0, behavior: 'smooth' }); };
 
   return (
@@ -119,16 +123,17 @@ export default function PlacesStep({
 
       {/* Search + list/map toggle */}
       <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-        <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8, background: '#fff', border: `1.5px solid ${C.line}`, borderRadius: 14, padding: '9px 12px', minWidth: 0 }}>
-          <Search size={16} color={C.faint} aria-hidden="true" />
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="חיפוש מקום..." aria-label="חיפוש מקום"
-            style={{ flex: 1, border: 'none', background: 'transparent', outline: 'none', fontSize: 14, fontFamily: 'Heebo, sans-serif', color: C.ink, minWidth: 0 }} />
-          {search && (
+        <PlaceSearchBox value={search} onChange={setSearch} onPick={pickByName} region={region?.name}
+          hint={p => (pickedIndex.has(p.id) ? 'כבר במסלול' : 'הוספה')}
+          label="חיפוש מקום" placeholder="חיפוש מקום..."
+          boxStyle={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8, background: '#fff', border: `1.5px solid ${C.line}`, borderRadius: 14, padding: '9px 12px', minWidth: 0 }}
+          inputStyle={{ flex: 1, border: 'none', background: 'transparent', outline: 'none', fontSize: 14, fontFamily: 'Heebo, sans-serif', color: C.ink, minWidth: 0 }}
+          before={<Search size={16} color={C.faint} aria-hidden="true" />}
+          after={search && (
             <button type="button" onClick={() => setSearch('')} aria-label="נקה חיפוש" style={{ border: 'none', background: 'none', cursor: 'pointer', padding: 0, display: 'flex' }}>
               <X size={16} color={C.faint} aria-hidden="true" />
             </button>
-          )}
-        </div>
+          )} />
         <div role="group" aria-label="תצוגה" style={{ display: 'flex', background: '#fff', border: `1.5px solid ${C.line}`, borderRadius: 14, padding: 3, flexShrink: 0 }}>
           {([['list', List, 'רשימה'], ['map', MapIcon, 'מפה']] as const).map(([v, Icon, label]) => (
             <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v}
