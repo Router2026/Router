@@ -6,7 +6,7 @@
 // (vite.config.ts → 'basemap-tiles-v2'), so Leaflet's normal tile requests hit them offline.
 
 import type { Trip } from '../api';
-import { BASEMAP_URL } from './basemap';
+import { BASEMAP_URL, tileRequestUrl } from './basemap';
 
 const STORE_KEY = 'router_offline_trips';
 export const TILE_CACHE = 'basemap-tiles-v2';
@@ -127,15 +127,20 @@ export function tileUrl(key: string): string {
   return BASEMAP_URL.replace('{z}', z).replace('{y}', y).replace('{x}', x);
 }
 
-async function cacheUrls(cacheName: string, urls: string[], onProgress?: (done: number) => void): Promise<number> {
+async function cacheUrls(
+  cacheName: string, urls: string[], onProgress?: (done: number) => void,
+  /** What to ask the server for; the answer is kept under the plain URL. */
+  requestUrl: (url: string) => string = u => u,
+): Promise<number> {
   const cache = await caches.open(cacheName);
   let done = 0, saved = 0;
   const queue = [...urls];
   const worker = async () => {
     for (let url = queue.shift(); url; url = queue.shift()) {
       try {
-        if (!(await cache.match(url))) {
-          const res = await fetch(url, { mode: 'cors' });
+        const kept = await cache.match(url);
+        if (!kept || kept.type === 'opaque') { // opaque: may be an error page, there is no telling
+          const res = await fetch(requestUrl(url), { mode: 'cors' });
           if (res.ok) await cache.put(url, res);
         }
         saved++;
@@ -163,7 +168,8 @@ export async function saveTripOffline(trip: Trip, onProgress?: (done: number, to
 
   let stored = 0;
   if (typeof caches !== 'undefined' && total > 0) {
-    stored = await cacheUrls(TILE_CACHE, tiles, d => onProgress?.(d, total));
+    stored = await cacheUrls(TILE_CACHE, tiles, d => onProgress?.(d, total),
+      url => tileRequestUrl(url, Number(/\/tile\/(\d+)\//.exec(url)?.[1])));
     await cacheUrls(IMAGE_CACHE, images, d => onProgress?.(tiles.length + d, total));
     if (tiles.length > 0 && stored === 0) throw new Error('no tiles stored');
   }

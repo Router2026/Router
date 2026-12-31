@@ -7,8 +7,7 @@
 //     Only new groups get new DOM nodes; gone groups are removed individually.
 //  3. Data fetching moved to useRegions + useLocationsByRegion (React Query).
 //     First visit loads from network; back-navigation reads from cache = 0ms.
-//  4. Tile layer switched from openstreetmap.org to CARTO Voyager CDN.
-//     Faster global CDN, correct subdomains (a/b/c/d), crossOrigin for caching.
+//  4. Markers are grouped only when they would cover each other (utils/mapClusters).
 //  5. useMemo for client-side filter + categories derivation.
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
@@ -22,6 +21,8 @@ import { useRegions, useLocationsByRegion, usePlacesAround, AROUND_ME_KM, AROUND
 import { distanceText, findMe, lastPosition, metresFrom, type MyPosition } from '../utils/nearMe';
 import { NearMeButton, NearMeLayer } from '../components/map/NearMe';
 import { BaseTileLayer } from '../utils/mapTiles';
+import { MARKER_SIZE, SPREAD_ZOOM, clusterPlaces, clusterSize, spreadOffsets } from '../utils/mapClusters';
+import { regionLabelShifts } from '../utils/mapLabels';
 import { useTripBucket } from '../context/TripBucketContext';
 import TripBucketFab from '../components/TripBucketFab';
 import RatingBadges from '../components/RatingBadges';
@@ -136,22 +137,12 @@ function makeClusterIcon(count: number, color: string, size = 48): L.DivIcon {
   return icon;
 }
 
-// ── Clustering ────────────────────────────────────────────────────────────────
-
-function clusterPOIs(pois: POI[], zoom: number) {
-  if (zoom >= 13) return pois.map(poi => ({ pois: [poi], lat: poi.latitude, lng: poi.longitude }));
-  const gridSizeDeg = zoom < 7 ? 1.5 : zoom < 9 ? 0.8 : zoom < 11 ? 0.3 : zoom < 13 ? 0.1 : 0.05;
-  const cells = new Map<string, POI[]>();
-  for (const poi of pois) {
-    const key = `${Math.floor(poi.latitude / gridSizeDeg)},${Math.floor(poi.longitude / gridSizeDeg)}`;
-    if (!cells.has(key)) cells.set(key, []);
-    cells.get(key)!.push(poi);
-  }
-  return Array.from(cells.values()).map(group => ({
-    pois: group,
-    lat: group.reduce((s, p) => s + p.latitude, 0) / group.length,
-    lng: group.reduce((s, p) => s + p.longitude, 0) / group.length,
-  }));
+/** The colour of the most common category in a group. */
+function groupColor(places: POI[]): string {
+  const counts = new Map<string, number>();
+  for (const p of places) counts.set(p.category, (counts.get(p.category) ?? 0) + 1);
+  const [top] = [...counts].sort((a, b) => b[1] - a[1])[0];
+  return CAT_COLOR[top] || '#0d9e6e';
 }
 
 // ── MarkersLayer — keyed diff, no full rebuild ────────────────────────────────
@@ -169,31 +160,37 @@ function MarkersLayer({ pois, onMarkerClick, onMapClick, zoom }: MarkersLayerPro
   const onClickRef = useRef(onMarkerClick);
   useEffect(() => { onClickRef.current = onMarkerClick; }, [onMarkerClick]);
 
-  const groups = useMemo(() => clusterPOIs(pois, zoom), [pois, zoom]);
+  const groups = useMemo(() => clusterPlaces(pois, zoom), [pois, zoom]);
 
   useEffect(() => {
     const nextKeys = new Set<string>();
-
-    for (const g of groups) {
-      const key = g.pois.map(p => p.id).sort((a, b) => a - b).join(',');
+    const add = (key: string, make: () => L.Marker) => {
       nextKeys.add(key);
-      if (markerMapRef.current.has(key)) continue;
+      if (!markerMapRef.current.has(key)) markerMapRef.current.set(key, make().addTo(map));
+    };
+    const addPlace = (key: string, poi: POI, at: L.LatLngExpression) => add(key, () =>
+      L.marker(at, { icon: makePhotoIcon(poi, MARKER_SIZE), title: poi.name, alt: poi.name })
+        .on('click', e => { L.DomEvent.stopPropagation(e); onClickRef.current(poi); }));
 
-      let marker: L.Marker;
-      if (g.pois.length === 1) {
-        marker = L.marker([g.lat, g.lng], { icon: makePhotoIcon(g.pois[0]) });
-        marker.on('click', e => { L.DomEvent.stopPropagation(e); onClickRef.current(g.pois[0]); });
-      } else {
-        const color = CAT_COLOR[g.pois[0].category] || '#0d9e6e';
-        const size = g.pois.length > 50 ? 60 : g.pois.length > 10 ? 52 : 44;
-        marker = L.marker([g.lat, g.lng], { icon: makeClusterIcon(g.pois.length, color, size) });
-        marker.on('click', e => {
-          L.DomEvent.stopPropagation(e);
-          map.setView([g.lat, g.lng], Math.min(zoom + 2, 14), { animate: true });
-        });
+    for (const { places, lat, lng } of groups) {
+      if (places.length === 1) { addPlace(String(places[0].id), places[0], [lat, lng]); continue; }
+      if (zoom >= SPREAD_ZOOM) {
+        const middle = map.project([lat, lng], zoom);
+        const offsets = spreadOffsets(places.length);
+        places.forEach((p, i) => addPlace(`${p.id}@${zoom}:${places.length}:${i}`, p, map.unproject(middle.add([offsets[i].x, offsets[i].y]), zoom)));
+        continue;
       }
-      marker.addTo(map);
-      markerMapRef.current.set(key, marker);
+      add(places.map(p => p.id).sort((a, b) => Number(a) - Number(b)).join(','), () => {
+        const name = `${places.length} אתרים, לחיצה מקרבת`;
+        return L.marker([lat, lng], { icon: makeClusterIcon(places.length, groupColor(places), clusterSize(places.length)), title: name, alt: name })
+          .on('click', e => {
+            L.DomEvent.stopPropagation(e);
+            // Close enough to see the group's places apart; always closer than now.
+            const bounds = L.latLngBounds(places.map(p => [p.latitude, p.longitude] as [number, number]));
+            const fits = map.getBoundsZoom(bounds, false, L.point(80, 220));
+            map.flyTo(bounds.getCenter(), Math.min(SPREAD_ZOOM, Math.max(fits, map.getZoom() + 1)), { duration: 0.6 });
+          });
+      });
     }
 
     for (const [key, marker] of markerMapRef.current) {
@@ -410,6 +407,17 @@ export default function MapView() {
     if (!me) writeUrl(lat, lng, zoom, selectedRegion?.name ?? '');
   }, [writeUrl, selectedRegion?.name, me]);
 
+  // Region names that don't cover each other at this zoom; the small regions choose first.
+  const labelShifts = useMemo(() => {
+    const labels = regions.filter(r => r.polygon_coords?.length).map(r => {
+      const box = L.latLngBounds(r.polygon_coords!);
+      const middle = L.PolyUtil.polygonCenter(r.polygon_coords!, L.CRS.EPSG3857); // where Leaflet centres the tooltip
+      return { id: r.id, label: r.name, lat: middle.lat, lng: middle.lng, area: (box.getNorth() - box.getSouth()) * (box.getEast() - box.getWest()) };
+    }).sort((a, b) => a.area - b.area);
+    const shifts = regionLabelShifts(labels, mapZoom);
+    return new Map(labels.map((l, i) => [l.id, shifts[i]]));
+  }, [regions, mapZoom]);
+
   const pois = useMemo(
     () => allPois.filter(p => poiMatchesFilter(p, { selCats, selDiffs, hasWater, hasShade, accessible })),
     [allPois, selCats, selDiffs, hasWater, hasShade, accessible],
@@ -529,22 +537,24 @@ export default function MapView() {
 
         {!selectedRegion && !me && regions.map(region => {
           if (!region.polygon_coords) return null;
+          const shift = labelShifts.get(region.id);
           return (
             <Polygon key={region.id}
               positions={region.polygon_coords}
               pathOptions={{ color: region.color, fillColor: region.color, fillOpacity: 0.15, weight: 2 }}
               eventHandlers={{ click: () => handleRegionClick(region) }}>
-              <Tooltip permanent direction="center" opacity={1} className="region-label">{region.name}</Tooltip>
+              {/* No room for the name at this zoom: it shows on hover, and is in the strip below. */}
+              <Tooltip key={shift ? `${shift.x},${shift.y}` : 'hover'} permanent={!!shift} offset={shift ? [shift.x, shift.y] : [0, 0]}
+                direction="center" opacity={1} className="region-label">{region.name}</Tooltip>
             </Polygon>
           );
         })}
 
+        {/* Its name is in the header; on the map it would lie over the places. */}
         {selectedRegion?.polygon_coords && (
           <Polygon
             positions={selectedRegion.polygon_coords}
-            pathOptions={{ color: selectedRegion.color, fillColor: selectedRegion.color, fillOpacity: 0.08, weight: 3, dashArray: '6,4' }}>
-            <Tooltip permanent direction="center" opacity={1} className="region-label">{selectedRegion.name}</Tooltip>
-          </Polygon>
+            pathOptions={{ color: selectedRegion.color, fillColor: selectedRegion.color, fillOpacity: 0.08, weight: 3, dashArray: '6,4' }} />
         )}
 
         <MarkersLayer

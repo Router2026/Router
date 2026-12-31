@@ -94,10 +94,12 @@ describe('the route builder', () => {
     const none = () => {};
     wrap(<PlacesStep region={{ name: 'גליל עליון' } as Region} places={[FALLS[0]]} loading={false} picked={[FALLS[0]]} start={null}
       dayStart="09:00" onDayStart={none} onToggle={onToggle} onClear={none} onChangeRegion={none} onOpenPlace={none} onBuildSmart={none} onBuildDistance={none} />);
-    const search = () => screen.getByRole('combobox', { name: 'חיפוש מקום' }) as HTMLInputElement;
-    const pick = async (name: RegExp) => {
+    // By label, not by role: roles over this whole page take jsdom seconds on a busy machine.
+    const search = () => screen.getByLabelText('חיפוש מקום') as HTMLInputElement;
+    const pick = async (row: RegExp) => {
       fireEvent.change(search(), { target: { value: 'מפל' } });
-      fireEvent.click(await screen.findByRole('option', { name }));
+      const options = [...(await screen.findByLabelText('מקומות באתר')).children];
+      fireEvent.click(options.find(o => row.test(o.textContent!))!);
     };
     await pick(/מפל התנור.*כבר במסלול/);
     expect(onToggle).not.toHaveBeenCalled();
