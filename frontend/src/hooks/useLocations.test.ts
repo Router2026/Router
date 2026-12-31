@@ -125,6 +125,22 @@ describe('useLocationsByRegion', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(mockApi.locations.list).toHaveBeenCalledWith({ region: 'north', limit: 100 })
   })
+
+  it('goes on until every place is in, and keeps the first page when the rest fails', async () => {
+    const places = Array.from({ length: 250 }, (_, i) => ({ id: String(i), name: `p${i}` }))
+    mockApi.locations.list.mockImplementation(async ({ offset = 0 }: { offset?: number }) => places.slice(offset, offset + 100))
+    const all = renderHook(() => useLocationsByRegion('negev'), { wrapper: makeWrapper() })
+    await waitFor(() => expect(all.result.current.rest).toBe('none'))
+    await waitFor(() => expect(all.result.current.data).toHaveLength(250))
+
+    mockApi.locations.list.mockImplementation(async ({ offset = 0 }: { offset?: number }) => {
+      if (offset) throw new Error('down')
+      return places.slice(0, 100)
+    })
+    const part = renderHook(() => useLocationsByRegion('negev'), { wrapper: makeWrapper() })
+    await waitFor(() => expect(part.result.current.rest).toBe('missing'), { timeout: 8000 })
+    expect(part.result.current.data).toHaveLength(100)
+  })
 })
 
 // ── useLocation ───────────────────────────────────────────────────────────────

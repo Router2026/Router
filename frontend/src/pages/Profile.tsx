@@ -17,6 +17,7 @@ import { api, type CommunityReport, type Review } from '../api';
 import { useAuth } from '../context/AuthContext';
 import Spinner from '../components/Spinner';
 import { useMe } from '../hooks/useUserProfile';
+import { profilePath } from '../utils/profileLinks';
 import { useInstallPrompt } from '../hooks/useInstallPrompt';
 import Glyph from '../components/Glyph';
 
@@ -239,6 +240,7 @@ export default function Profile() {
             { label: '🌍 מסלולים ציבוריים', path: '/trips' },
             { label: '🎥 צפייה בוידאו קהילתי', path: '/CommunityVideos' },
             { label: '✏️ עריכת פרופיל', path: '/profile/edit' },
+            ...(profile ? [{ label: '👤 הדף הציבורי שלי', path: profilePath(profile.username, profile.id) }] : []),
           ].map(item => (
             <button key={item.path} onClick={() => navigate(item.path)} style={{ width: '100%', padding: '14px 18px', border: 'none', borderRadius: 14, background: '#fff', color: '#1a2e2a', fontFamily: 'Heebo, sans-serif', fontWeight: 700, fontSize: 15, cursor: 'pointer', textAlign: 'right', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               {item.label} <span style={{ color: '#64748b', fontSize: 18 }}>›</span>

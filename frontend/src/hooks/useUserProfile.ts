@@ -5,7 +5,7 @@
 //
 // Cache design:
 //   userKeys.me()              — /users/me (Profile + ProfileEdit pages)
-//   userKeys.public(id)        — /users/:id (PublicUserProfile page)
+//   userKeys.public(id | name) — /users/:id, /users/by-name/:name (PublicUserProfile page)
 //   userKeys.myPlaces()        — /community-pois/my (MyPlaces page)
 //   userKeys.leaderboard()     — /users/leaderboard (Leaderboard page)
 //   userKeys.stats()           — /users/stats (Register page counter)
@@ -14,14 +14,14 @@
 // After POI create/delete, myPlaces is invalidated (small list, cheap).
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api, type UserProfile, type CommunityPoiSubmission } from '../api';
+import { api, type UserProfile, type PublicUserPage, type CommunityPoiSubmission } from '../api';
 
 // ── Query key factory ─────────────────────────────────────────────────────────
 
 export const userKeys = {
   all: () => ['users'] as const,
   me: () => ['users', 'me'] as const,
-  public: (id: number) => ['users', 'public', id] as const,
+  public: (id: number | string) => ['users', 'public', id] as const,
   myPlaces: () => ['users', 'myPlaces'] as const,
   leaderboard: () => ['users', 'leaderboard'] as const,
   stats: () => ['users', 'stats'] as const,
@@ -54,11 +54,12 @@ export function useUpdateMe() {
 
 // ── Public user profile (PublicUserProfile page) ──────────────────────────────
 
-export function usePublicUserProfile(userId: number | null) {
-  return useQuery<{ profile: UserProfile; trips: unknown[]; community_pois: CommunityPoiSubmission[] }>({
-    queryKey: userKeys.public(userId ?? 0),
-    queryFn: () => api.userProfiles.get(userId!),
-    enabled: !!userId && userId > 0,
+/** `ref`: a user's id, or their username. */
+export function usePublicUserProfile(ref: number | string | null) {
+  return useQuery<PublicUserPage>({
+    queryKey: userKeys.public(ref ?? 0),
+    queryFn: () => api.userProfiles.get(ref!),
+    enabled: typeof ref === 'number' ? ref > 0 : !!ref,
     staleTime: 5 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
   });

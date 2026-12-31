@@ -1,11 +1,11 @@
 /**
- * GET /api/og?page=poi|trip&id=..[&s=..]: index.html with the place's or trip's title,
+ * GET /api/og?page=poi|trip&id=..[&s=..], ?page=user&u=<username>: index.html with the place's or trip's title,
  * description and photo in its meta tags. Only link-preview bots reach it (vercel.json); see
  * api/_lib/og.ts. A trip shows only when the link's key opens it (the backend checks the key),
  * so a preview never shows more than the link itself would.
  * Anything that fails falls back to the generic page, never an error.
  */
-import { injectOg, minimalHtml, placeOg, tripOg, type OgInfo } from './_lib/og.js';
+import { injectOg, minimalHtml, placeOg, tripOg, userOg, type OgInfo } from './_lib/og.js';
 
 // Generous: a backend cold start can take a few seconds, and preview bots wait longer than that.
 const API_TIMEOUT_MS = 5000;
@@ -24,6 +24,11 @@ async function getJson(url: string): Promise<unknown> {
 
 async function findOg(params: URLSearchParams, origin: string, fallbackImage: string): Promise<OgInfo | null> {
   const page = params.get('page');
+  if (page === 'user') {
+    const name = params.get('u') ?? '';
+    if (!name || name.length > 100) return null;
+    return userOg(await getJson(`${apiBase(origin)}/users/by-name/${encodeURIComponent(name)}`), origin, fallbackImage);
+  }
   const id = params.get('id') ?? '';
   if (!/^\d{1,12}$/.test(id)) return null;
   const base = apiBase(origin);

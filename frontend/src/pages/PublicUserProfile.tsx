@@ -1,12 +1,17 @@
-// src/pages/PublicUserProfile.tsx — UPDATED (caching)
-// Replaced bare useEffect + setState with usePublicUserProfile() from the
-// central hooks layer. Profile data is cached per userId for 5 minutes —
-// navigating back to the same profile is instant with no extra API call.
+// src/pages/PublicUserProfile.tsx — a user's public page: /u/<username>. The old /profile/<id>
+// links still open, and the address turns into the readable one.
 
+import { useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Share2 } from 'lucide-react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { type PublicTrip } from '../api';
 import { useAuth } from '../context/AuthContext';
-import { usePublicUserProfile } from '../hooks/useUserProfile';
+import { usePublicUserProfile, userKeys } from '../hooks/useUserProfile';
+import { formatReportAge } from '../utils/reportAge';
+import { instagramHandle, profilePath, webUrl } from '../utils/profileLinks';
+import { shareLink } from '../utils/share';
+import { useSeo } from '../seo';
 import Glyph from '../components/Glyph';
 import LoadError from '../components/LoadError';
 import { isMissing } from '../utils/loadError';
@@ -86,19 +91,31 @@ function TripMiniCard({ trip, onClick }: Readonly<{ trip: PublicTrip; onClick: (
 }
 
 export default function PublicUserProfile() {
-  const { id } = useParams<{ id: string }>();
+  const { id, username } = useParams<{ id: string; username: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
 
   const userId = Number.parseInt(id || '', 10);
-  const isOwnProfile = user && Number(user.id) === userId;
-
-  // ── Cached fetch ────────────────────────────────────────────────────────
-  // usePublicUserProfile keeps this data in memory for 15 min.
-  // Navigating back from a trip detail to this profile page is instant.
   const { data, isLoading, isError, error, isFetching, refetch } = usePublicUserProfile(
-    Number.isNaN(userId) ? null : userId,
+    username ?? (Number.isNaN(userId) ? null : userId),
   );
+  const isOwnProfile = !!user && !!data && Number(user.id) === Number(data.profile.id);
+  const reports = data?.reports ?? [];
+
+  // Opened by id: same page, readable address, nothing loaded twice.
+  const qc = useQueryClient();
+  const nameInUrl = data?.profile?.username ?? null;
+  useEffect(() => {
+    if (username || !data || !nameInUrl) return;
+    qc.setQueryData(userKeys.public(nameInUrl), data);
+    navigate(profilePath(nameInUrl, data.profile.id), { replace: true });
+  }, [username, nameInUrl, data, qc, navigate]);
+
+  useSeo(data?.profile ? {
+    title: data.profile.name,
+    description: data.profile.bio || `המסלולים והדיווחים של ${data.profile.name} בקהילת Router.`,
+    image: /^https?:/.test(data.profile.avatar_url ?? '') ? data.profile.avatar_url : undefined,
+  } : null);
 
   if (isLoading) return (
     <div style={{ minHeight: '100vh', background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', direction: 'rtl' }}>
@@ -126,6 +143,9 @@ export default function PublicUserProfile() {
   const trips = data.trips;
   const communityPois = data.community_pois ?? [];
   const xp = profile.xp_points || 0;
+  const site = webUrl(profile.website);
+  const instagram = instagramHandle(profile.instagram);
+  const share = () => void shareLink({ title: `${profile.name} ב־Router`, url: `${globalThis.location.origin}${profilePath(profile.username, profile.id)}` });
 
   return (
     <div style={{ background: '#f1f5f9', minHeight: '100vh', direction: 'rtl', fontFamily: 'Heebo, sans-serif', paddingBottom: 80 }}>
@@ -153,19 +173,23 @@ export default function PublicUserProfile() {
             <div style={{ width: 72, height: 72, borderRadius: '50%', border: '3px solid #fff', boxShadow: '0 2px 12px rgba(0,0,0,0.15)', overflow: 'hidden', flexShrink: 0, background: '#0d9e6e', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               {profile.avatar_url
                 ? <img src={profile.avatar_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                : <span style={{ fontSize: 28, color: '#fff', fontWeight: 800 }}>{(profile.username || profile.full_name || '?')[0].toUpperCase()}</span>
+                : <span style={{ fontSize: 28, color: '#fff', fontWeight: 800 }}>{profile.name[0].toUpperCase()}</span>
               }
             </div>
 
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 800, fontSize: 20, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {profile.full_name || profile.username}
-              </div>
-              <div style={{ fontSize: 13, color: '#64748b', marginBottom: 4 }}>@{profile.username}</div>
+              <h1 style={{ margin: 0, fontWeight: 800, fontSize: 20, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {profile.name}
+              </h1>
+              {profile.username && <div style={{ fontSize: 13, color: '#64748b', marginBottom: 4 }}><bdi dir="ltr">@{profile.username}</bdi></div>}
               <span style={{ fontSize: 12, fontWeight: 700, color: '#0d9e6e', background: '#f0fdf4', borderRadius: 16, padding: '3px 10px', border: '1px solid #bbf7d0' }}>
                 {levelLabel(xp)}
               </span>
             </div>
+            <button type="button" onClick={share}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 40, padding: '0 14px', borderRadius: 12, border: '1.5px solid #0d9e6e', background: '#fff', color: '#0d9e6e', fontWeight: 800, fontSize: 13, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', flexShrink: 0 }}>
+              <Share2 size={15} aria-hidden="true" /> שיתוף
+            </button>
           </div>
 
           <LevelBar xp={xp} />
@@ -179,7 +203,7 @@ export default function PublicUserProfile() {
           <div style={{ display: 'flex', gap: 0, marginTop: 16, borderTop: '1px solid #f1f5f9', paddingTop: 14 }}>
             {[
               { label: 'מסלולים', value: trips.length },
-              { label: 'דוחות', value: profile.reports_count || 0 },
+              { label: 'דיווחים', value: profile.reports_count || 0 },
               { label: 'ביקורות', value: profile.reviews_count || 0 },
               { label: 'XP', value: xp },
             ].map((s, i) => (
@@ -190,16 +214,16 @@ export default function PublicUserProfile() {
             ))}
           </div>
 
-          {(profile.instagram || profile.website) && (
+          {(instagram || site) && (
             <div style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
-              {profile.instagram && (
-                <a href={`https://instagram.com/${profile.instagram}`} target="_blank" rel="noopener noreferrer"
+              {instagram && (
+                <a href={`https://instagram.com/${instagram}`} target="_blank" rel="noopener noreferrer"
                   style={{ fontSize: 12, color: '#e1306c', fontWeight: 700, textDecoration: 'none', background: '#fdf2f8', borderRadius: 16, padding: '4px 12px', border: '1px solid #f9a8d4' }}>
-                  @{profile.instagram}
+                  @{instagram}
                 </a>
               )}
-              {profile.website && (
-                <a href={profile.website} target="_blank" rel="noopener noreferrer"
+              {site && (
+                <a href={site} target="_blank" rel="noopener noreferrer"
                   style={{ fontSize: 12, color: '#0284c7', fontWeight: 700, textDecoration: 'none', background: '#f0f9ff', borderRadius: 16, padding: '4px 12px', border: '1px solid #bae6fd' }}>
                   אתר אישי
                 </a>
@@ -228,6 +252,33 @@ export default function PublicUserProfile() {
             ))}
           </div>
         </div>
+
+        {/* ── Reports ── */}
+        {reports.length > 0 && (
+          <section style={{ marginBottom: 16 }}>
+            <h2 style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', margin: '0 0 14px', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span>דיווחים מהשטח</span>
+              <span style={{ fontSize: 13, color: '#64748b', fontWeight: 500 }}>
+                ({(profile.reports_count ?? 0) > reports.length ? `${reports.length} האחרונים מתוך ${profile.reports_count}` : reports.length})
+              </span>
+            </h2>
+            <div className="cards-2col" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {reports.map(r => (
+                <div key={r.id} style={{ background: '#fff', borderRadius: 16, padding: '12px 14px', boxShadow: '0 2px 12px rgba(0,0,0,0.07)', border: '1px solid #f1f5f9' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline', marginBottom: 4 }}>
+                    {r.location_id ? (
+                      <button type="button" onClick={() => navigate(`/POIDetail?id=${r.location_id}`)}
+                        style={{ background: 'none', border: 'none', padding: 0, fontWeight: 800, fontSize: 14, color: '#0f172a', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', textAlign: 'right' }}>{r.poi_name || 'מקום באתר'}</button>
+                    ) : <span style={{ fontWeight: 800, fontSize: 14, color: '#0f172a' }}>{r.poi_name || 'דיווח כללי'}</span>}
+                    <time dateTime={r.created_at} style={{ fontSize: 11, color: '#64748b', flexShrink: 0 }}>{formatReportAge(r.created_at)}</time>
+                  </div>
+                  <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.6, overflowWrap: 'anywhere' }}>{r.content}</div>
+                  <span style={{ display: 'inline-block', marginTop: 6, fontSize: 11, color: '#64748b', background: '#f8fafc', borderRadius: 8, padding: '2px 8px', border: '1px solid #e2e8f0' }}>{r.report_type}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* ── Community Places ── */}
         {communityPois.length > 0 && (

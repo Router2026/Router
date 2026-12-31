@@ -576,6 +576,15 @@ export interface UserProfile {
   reports_count?: number; reviews_count?: number; trips_count?: number; places_count?: number;
 }
 
+/** What anyone sees at /u/<username> (backend lib/users/public-profile.ts). */
+export interface PublicUserPage {
+  /** `username` is null when it is an email address; `name` is always there to show. */
+  profile: Omit<UserProfile, 'username' | 'email'> & { username: string | null; name: string };
+  trips: PublicTrip[];
+  community_pois: Pick<CommunityPoiSubmission, 'id' | 'name' | 'category' | 'region' | 'photos' | 'status' | 'created_at'>[];
+  reports: { id: number; location_id: number | null; poi_name: string | null; report_type: string; severity: string; content: string; upvotes: number; created_at: string }[];
+}
+
 export interface AppStats {
   total_locations: number; total_regions: number;
 }
@@ -1406,8 +1415,9 @@ export const api = {
   },
 
   userProfiles: {
-    get: async (userId: number): Promise<{ profile: any; trips: PublicTrip[]; community_pois: CommunityPoiSubmission[] }> =>
-      (await apiFetch<{ data: any }>(`/users/${userId}`)).data,
+    /** By id, or by username (/u/<username>). */
+    get: async (ref: number | string): Promise<PublicUserPage> =>
+      (await apiFetch<{ data: PublicUserPage }>(typeof ref === 'number' ? `/users/${ref}` : `/users/by-name/${encodeURIComponent(ref)}`)).data,
   },
 
   // ── Community POIs (user-submitted places) ────────────────────

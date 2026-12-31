@@ -126,10 +126,13 @@ export default function ProfileEdit() {
       // Write the updated profile directly into the cache.
       // Profile.tsx will read the cached value and show changes instantly.
       qc.setQueryData(userKeys.me(), updated);
+      void qc.invalidateQueries({ queryKey: ['users', 'public'] });
       setSaved(true);
       setTimeout(() => { setSaved(false); navigate('/Profile'); }, 1500);
     } catch (err: any) {
-      setError(err?.code === 'USERNAME_TAKEN' ? 'שם המשתמש כבר תפוס' : 'שמירה נכשלה, נסו שנית');
+      setError(err?.code === 'USERNAME_TAKEN' ? 'שם המשתמש כבר תפוס'
+        : err?.code === 'USERNAME_INVALID' ? 'שם משתמש: 3 עד 20 תווים, אותיות באנגלית, מספרים וקו תחתון'
+        : 'שמירה נכשלה, נסו שנית');
     } finally {
       setSaving(false);
     }
@@ -188,7 +191,8 @@ export default function ProfileEdit() {
           </div>
           <div style={{ marginBottom: 14 }}>
             <label htmlFor="pe-username" style={labelStyle}>שם משתמש</label>
-            <input id="pe-username" value={form.username} onChange={e => set('username', e.target.value)} style={{ ...inputStyle, direction: 'ltr' }} placeholder="username" />
+            <input id="pe-username" value={form.username} onChange={e => set('username', e.target.value)} style={{ ...inputStyle, direction: 'ltr' }} placeholder="username" aria-describedby="pe-username-hint" />
+            <div id="pe-username-hint" style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>זו גם כתובת הדף הציבורי שלך: <bdi dir="ltr">/u/{form.username || 'username'}</bdi>. אם משנים אותו, קישורים קודמים יפסיקו לעבוד.</div>
           </div>
           <div>
             <label htmlFor="pe-bio" style={labelStyle}>ביוגרפיה קצרה</label>

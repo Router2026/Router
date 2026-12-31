@@ -32,16 +32,46 @@ export function useRegions() {
 
 // ── Flat POI list scoped to one region (MapView) ──────────────────────────────
 
-/** The map shows at most this many places per region (the API's page cap), the top rated first. */
-export const REGION_MAP_LIMIT = 100;
+/** Places per request (the API's page cap), the top rated first. */
+export const REGION_PAGE = 100;
+const REGION_MAX_PAGES = 10; // the largest region (Negev) has ~480 places
 
+/**
+ * Every place in a region. The first page shows at once; the others are added when they are all in.
+ * `rest`: 'loading' while they come, 'missing' when they failed (the first page still shows).
+ */
 export function useLocationsByRegion(regionName: string | null) {
-    return useQuery<POI[]>({
+    const first = useQuery<POI[]>({
         queryKey: locationKeys.list({ region: regionName }),
-        queryFn: () => api.locations.list({ region: regionName!, limit: REGION_MAP_LIMIT }),
+        queryFn: () => api.locations.list({ region: regionName!, limit: REGION_PAGE }),
         enabled: !!regionName,
         staleTime: 5 * 60 * 1000,
     });
+    const more = (first.data?.length ?? 0) >= REGION_PAGE;
+    const others = useQuery<POI[]>({
+        queryKey: locationKeys.list({ region: regionName, after: REGION_PAGE }),
+        queryFn: async () => {
+            const all: POI[] = [];
+            for (let page = 1; page < REGION_MAX_PAGES; page++) {
+                const batch = await api.locations.list({ region: regionName!, limit: REGION_PAGE, offset: page * REGION_PAGE });
+                all.push(...batch);
+                if (batch.length < REGION_PAGE) break;
+            }
+            return all;
+        },
+        enabled: !!regionName && more,
+        staleTime: 5 * 60 * 1000,
+    });
+    const data = React.useMemo(() => {
+        if (!first.data || !more || !others.data) return first.data;
+        const seen = new Set(first.data.map(p => p.id));
+        return [...first.data, ...others.data.filter(p => !seen.has(p.id) && seen.add(p.id))];
+    }, [first.data, more, others.data]);
+    const rest: 'none' | 'loading' | 'missing' = !more || others.data ? 'none' : others.isError ? 'missing' : 'loading';
+    return {
+        data, rest, isLoading: first.isLoading, isError: first.isError, isSuccess: first.isSuccess, fetchStatus: first.fetchStatus,
+        refetch: first.refetch, refetchRest: others.refetch,
+    };
 }
 
 // ── Places around a point (MapView, "around me") ──────────────────────────────

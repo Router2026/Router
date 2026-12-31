@@ -17,7 +17,7 @@ import 'leaflet/dist/leaflet.css';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { type POI, type Region } from '../api';
 import { escapeHtml } from '../utils/helper';
-import { useRegions, useLocationsByRegion, usePlacesAround, AROUND_ME_KM, AROUND_ME_LIMIT, REGION_MAP_LIMIT } from '../hooks/useLocations';
+import { useRegions, useLocationsByRegion, usePlacesAround, AROUND_ME_KM, AROUND_ME_LIMIT } from '../hooks/useLocations';
 import { distanceText, findMe, lastPosition, metresFrom, type MyPosition } from '../utils/nearMe';
 import { NearMeButton, NearMeLayer } from '../components/map/NearMe';
 import { BaseTileLayer } from '../utils/mapTiles';
@@ -428,8 +428,7 @@ export default function MapView() {
     [allPois],
   );
 
-  // The region list stops at REGION_MAP_LIMIT, so a full page means there are more places than shown.
-  const capped = !me && allPois.length >= REGION_MAP_LIMIT;
+  const missing = !me && regionPlaces.rest === 'missing';
   const activeFilterCount = calcActiveFilterCount(selCats, selDiffs, hasWater, hasShade, accessible);
 
   // פונקציה מסודרת לאיפוס התצוגה במפה
@@ -477,8 +476,8 @@ export default function MapView() {
     else countText = `${pois.length} אתרים עד ${AROUND_ME_KM} ק״מ ממך`;
   } else if (regionPlaces.isError) {
     countText = 'האתרים לא נטענו.';
-  } else if (capped) {
-    countText = activeFilterCount ? `${pois.length} מתוך ${REGION_MAP_LIMIT} המדורגים ביותר` : `${REGION_MAP_LIMIT} האתרים המדורגים ביותר`;
+  } else if (regionPlaces.rest === 'loading') {
+    countText = `${pois.length} אתרים, טוען עוד…`;
   }
 
   return (
@@ -499,9 +498,10 @@ export default function MapView() {
                 )}
                 {activeFilterCount > 0 ? ` (${activeFilterCount} פילטרים)` : ''}
               </div>
-              {capped && !isLoading && (
+              {missing && (
                 <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
-                  המפה מציגה עד {REGION_MAP_LIMIT} אתרים לאזור. לכל האתרים: <a href="/Explore" onClick={e => { e.preventDefault(); navigate('/Explore'); }} style={{ color: '#0d9e6e', fontWeight: 700 }}>חיפוש</a>
+                  חלק מהאתרים באזור לא נטענו. <button type="button" onClick={() => { void regionPlaces.refetchRest(); }}
+                    style={{ background: 'none', border: 'none', padding: 0, color: '#0d9e6e', fontSize: 11, fontWeight: 800, cursor: 'pointer', textDecoration: 'underline', fontFamily: 'inherit' }}>נסה שוב</button>
                 </div>
               )}
             </div>

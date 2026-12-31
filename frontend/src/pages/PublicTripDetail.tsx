@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // src/pages/PublicTripDetail.tsx — Enhanced detail page with full social features + React Query Cache
+import { profilePath } from '../utils/profileLinks';
 import { splitStyles } from '../utils/tripStyles';
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -519,20 +520,20 @@ export default function PublicTripDetail() {
           {/* Creator row */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, paddingTop: 14, borderTop: '1px solid #f1f5f9' }}>
             <button type="button"
-              onClick={() => navigate(`/profile/${trip.user_id}`)}
+              onClick={() => navigate(profilePath(trip.creator_username, trip.user_id))}
               style={{ width: 44, height: 44, borderRadius: '50%', flexShrink: 0, background: 'linear-gradient(135deg,#0d9e6e,#34d399)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 16, fontWeight: 800, cursor: 'pointer', border: '2px solid #e2e8f0' }}>
               {trip.creator_avatar ? <img src={trip.creator_avatar} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" /> : creatorName(trip).charAt(0).toUpperCase()}
             </button>
             <div style={{ flex: 1 }}>
               <button type="button"
-                onClick={() => navigate(`/profile/${trip.user_id}`)}
+                onClick={() => navigate(profilePath(trip.creator_username, trip.user_id))}
                 style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', cursor: 'pointer', background: 'none', border: 'none', padding: 0 }}>
                 {creatorName(trip)}
               </button>
               <div style={{ fontSize: 12, color: '#64748b' }}>{trip.creator_xp} XP · {new Date(trip.created_at).toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
             </div>
             <button
-              onClick={() => navigate(`/profile/${trip.user_id}`)}
+              onClick={() => navigate(profilePath(trip.creator_username, trip.user_id))}
               style={{ padding: '7px 16px', border: '1.5px solid #e2e8f0', borderRadius: 12, background: '#fff', color: '#374151', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
               פרופיל
             </button>
@@ -1098,7 +1099,7 @@ export default function PublicTripDetail() {
             {comments.map(c => (
               <div key={c.id} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
                 <button type="button" aria-label={`הפרופיל של ${nameOf(c)}`}
-                  onClick={() => navigate(`/profile/${c.user_id}`)}
+                  onClick={() => navigate(profilePath(c.username, c.user_id))}
                   style={{ width: 36, height: 36, borderRadius: '50%', flexShrink: 0, background: 'linear-gradient(135deg,#0d9e6e,#34d399)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, color: '#fff', fontWeight: 800, cursor: 'pointer', border: 'none', padding: 0 }}>
                   {c.avatar_url ? <img loading="lazy" decoding="async" src={c.avatar_url} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" /> : nameOf(c).charAt(0).toUpperCase()}
                 </button>
@@ -1106,7 +1107,7 @@ export default function PublicTripDetail() {
                   <div style={{ background: '#f8fafc', borderRadius: '4px 14px 14px 14px', padding: '10px 14px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 5, flexWrap: 'wrap' }}>
                       <button type="button"
-                        onClick={() => navigate(`/profile/${c.user_id}`)}
+                        onClick={() => navigate(profilePath(c.username, c.user_id))}
                         style={{ fontSize: 13, fontWeight: 800, color: '#0f172a', cursor: 'pointer', background: 'none', border: 'none', padding: 0 }}>
                         {nameOf(c)}
                       </button>

@@ -76,6 +76,18 @@ export function tripOg(t: any, origin: string, fallbackImage: string, key: strin
     image,
   };
 }
+export function userOg(u: any, origin: string, fallbackImage: string): OgInfo | null {
+  const p = u?.profile;
+  if (!p || typeof p.name !== 'string' || !p.name.trim() || typeof p.username !== 'string') return null;
+  const trips = Array.isArray(u.trips) ? u.trips.length : 0;
+  const bio = typeof p.bio === 'string' && p.bio.trim();
+  return {
+    title: `${p.name.trim()} | ראוטר`,
+    description: shorten(bio || (trips ? `${trips} מסלולי טיול ודיווחים מהשטח בקהילת ראוטר` : 'מטייל בקהילת ראוטר')),
+    url: `${origin}/u/${encodeURIComponent(p.username)}`,
+    image: absoluteImage(p.avatar_url, origin) ?? fallbackImage,
+  };
+}
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 const TAGS: Array<[attr: 'property' | 'name', key: string, field: keyof OgInfo]> = [
