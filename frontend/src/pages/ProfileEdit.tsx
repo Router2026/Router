@@ -7,6 +7,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, fileToBase64 } from '../api';
 import { useAuth } from '../context/AuthContext';
+import { shrinkImage } from '../utils/imageUtils';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMe, userKeys } from '../hooks/useUserProfile';
 import Glyph from '../components/Glyph';
@@ -97,7 +98,8 @@ export default function ProfileEdit() {
     setUploading(true);
     setError(null);
     try {
-      const b64 = await fileToBase64(file);
+      const small = await shrinkImage(file, field === 'avatar_url' ? 400 : 1400);
+      const b64 = await fileToBase64(small);
       set(field, b64);
     } catch {
       setError('שגיאה בטעינת הקובץ');

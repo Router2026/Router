@@ -7,6 +7,7 @@
 // Only a SHA-256 of the invite token is stored. Creating a new link replaces the old one.
 
 import { createHash, randomBytes } from "node:crypto";
+import { userImageSql } from "@/lib/users/user-image";
 import { rawDb } from "@/lib/db/raw-client";
 
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -96,10 +97,10 @@ export interface CollabState { is_owner: boolean; has_invite: boolean; members: 
 export async function getCollabState(routeId: number, userId: number, isOwner: boolean): Promise<CollabState> {
   const [members, suggestions, invite] = await Promise.all([
     rawDb.query<Member>(
-      `SELECT u.id, ${DISPLAY_NAME} AS name, u.avatar_url, true AS is_owner
+      `SELECT u.id, ${DISPLAY_NAME} AS name, ${userImageSql("avatar")} AS avatar_url, true AS is_owner
          FROM routes r JOIN users u ON u.id = r.user_id WHERE r.id = $1
        UNION ALL
-       SELECT u.id, ${DISPLAY_NAME} AS name, u.avatar_url, false AS is_owner
+       SELECT u.id, ${DISPLAY_NAME} AS name, ${userImageSql("avatar")} AS avatar_url, false AS is_owner
          FROM route_collaborators c JOIN users u ON u.id = c.user_id WHERE c.route_id = $1
        ORDER BY is_owner DESC, name`,
       [routeId],

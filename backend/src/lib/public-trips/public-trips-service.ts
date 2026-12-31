@@ -11,6 +11,7 @@
 //     `has_more` without a separate COUNT(*) query.
 
 import { rawDb } from "@/lib/db/raw-client";
+import { userImageSql } from "@/lib/users/user-image";
 import { PUBLIC_NAME } from "@/lib/users/public-name";
 import { awardXp, XP_REWARDS } from "@/lib/xp/xp-service";
 import { createRoute, type RouteStop } from "@/lib/routes/route-service";
@@ -206,7 +207,7 @@ const BASE_SELECT = `
   reg.name AS region,
   u.username   AS creator_username,
   ${PUBLIC_NAME} AS creator_name,
-  u.avatar_url AS creator_avatar,
+  ${userImageSql("avatar")} AS creator_avatar,
   COALESCE(u.xp_points, 0) AS creator_xp,
   ${STOPS_SUBQUERY}
 `;

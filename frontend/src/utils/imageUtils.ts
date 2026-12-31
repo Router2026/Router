@@ -161,3 +161,21 @@ export function fallbackToCategory(category?: string | null) {
     e.currentTarget.src = categoryPlaceholder(category);
   };
 }
+
+/**
+ * A picked photo, no longer than `maxEdge` px, as WebP. A profile picture is shown at 72px; a phone
+ * photo is megabytes. Returns the file itself when the browser can't do it, or when it isn't smaller.
+ */
+export async function shrinkImage(file: File, maxEdge: number): Promise<Blob> {
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>(done => canvas.toBlob(done, 'image/webp', 0.82));
+    return blob && blob.size < file.size ? blob : file;
+  } catch { return file; }
+}

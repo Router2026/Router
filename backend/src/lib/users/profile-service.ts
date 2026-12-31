@@ -1,6 +1,7 @@
 // src/lib/users/profile-service.ts
 
 import { rawDb } from "@/lib/db/raw-client";
+import { isUserImageLink, userImageSql } from "./user-image";
 import { computeLevel, levelLabel } from "@/lib/xp/xp-service";
 
 export interface PublicProfile {
@@ -76,7 +77,8 @@ function rowToProfile(row: Record<string, unknown>): PublicProfile {
 
 export async function getProfile(userId: number): Promise<PublicProfile | null> {
   const { rows } = await rawDb.query(
-    `SELECT u.id, u.username, u.full_name, u.bio, u.avatar_url, u.cover_image,
+    `SELECT u.id, u.username, u.full_name, u.bio, ${userImageSql("avatar")} AS avatar_url,
+            ${userImageSql("cover")} AS cover_image,
             u.favorite_regions, u.instagram, u.website,
             ${XP_EXPR} AS xp, u.xp_points,
             u.level, u.is_admin, ${LIVE_COUNTS}, u.created_at
@@ -112,7 +114,7 @@ export async function updateProfile(
   ];
 
   for (const key of allowed) {
-    if (input[key] !== undefined) {
+    if (input[key] !== undefined && !isUserImageLink(input[key])) {
       params.push(input[key]);
       fields.push(`${key} = $${params.length}`);
     }

@@ -1647,7 +1647,7 @@ export function haversineDistance(lat1: number, lng1: number, lat2: number, lng2
 }
 
 // ── Helper: convert File to base64 ────────────────────────────────────────
-export function fileToBase64(file: File): Promise<string> {
+export function fileToBase64(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);

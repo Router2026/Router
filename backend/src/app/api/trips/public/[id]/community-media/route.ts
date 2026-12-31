@@ -2,6 +2,7 @@
 // POST /trips/public/:id/community-media — authenticated user adds image or video
 
 import { NextRequest, NextResponse } from "next/server";
+import { userImageSql } from "@/lib/users/user-image";
 import { getUserFromRequest } from "@/lib/auth/tokens";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { rawDb } from "@/lib/db/raw-client";
@@ -32,7 +33,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
     if (Number.isNaN(routeId)) return NextResponse.json(errorResponse("Invalid id", "VALIDATION_ERROR"), { status: 400 });
 
     const { rows } = await rawDb.query(
-      `SELECT m.*, u.username, ${PUBLIC_NAME} AS author_name, u.avatar_url
+      `SELECT m.*, u.username, ${PUBLIC_NAME} AS author_name, ${userImageSql("avatar")} AS avatar_url
        FROM route_community_media m
        JOIN users u ON u.id = m.user_id
        WHERE m.route_id = $1
@@ -75,7 +76,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     const media = rows[0];
 
     // The author, for the response
-    const { rows: userRows } = await rawDb.query(`SELECT u.username, ${PUBLIC_NAME} AS author_name, u.avatar_url FROM users u WHERE u.id = $1`, [auth.id]);
+    const { rows: userRows } = await rawDb.query(`SELECT u.username, ${PUBLIC_NAME} AS author_name, ${userImageSql("avatar")} AS avatar_url FROM users u WHERE u.id = $1`, [auth.id]);
     const xp = await awardXp(auth.id, XP_REWARDS.PHOTO_UPLOAD).catch(() => undefined);
 
     return NextResponse.json(successResponse({ ...rowToMedia({ ...media, ...userRows[0] }), xp_awarded: xp }), { status: 201 });
