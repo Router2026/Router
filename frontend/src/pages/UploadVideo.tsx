@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { base44 } from '../api';
+import { base44, toast } from '../api';
 import Glyph from '../components/Glyph';
 
 const REGIONS = ['גולן', 'גליל עליון', 'גליל תחתון', 'כרמל', 'מרכז', 'ירושלים', 'דרום', 'אילת'];
@@ -25,9 +25,14 @@ export default function UploadVideo() {
   const handleSubmit = async () => {
     if (!formData.title || !formData.region) return;
     setLoading(true);
-    const fileUrl = file ? (await base44.integrations.Core.UploadFile({ file })).file_url : '';
-    await base44.entities.VideoPost.create({ ...formData, video_url: fileUrl });
-    navigate('/CommunityVideos');
+    try {
+      const fileUrl = file ? (await base44.integrations.Core.UploadFile({ file })).file_url : '';
+      await base44.entities.VideoPost.create({ ...formData, video_url: fileUrl });
+      navigate('/CommunityVideos');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'הסרטון לא הועלה');
+      setLoading(false);
+    }
   };
 
   return (

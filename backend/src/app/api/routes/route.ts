@@ -8,10 +8,10 @@ import { successResponse, errorResponse } from "@/lib/api/response";
 export async function GET(req: NextRequest) {
   try {
     const user = await getUserFromRequest(req);
-    // Admin sees all routes; regular users see their own and the ones they joined;
+    // Everyone sees their own routes and the ones they joined. The admin panel asks for all (?all=1);
     // signed out sees nothing (getRoutes() with no user id means *every* route).
     if (!user) return NextResponse.json(successResponse([]));
-    const data = await getRoutes(user.is_admin ? undefined : user.id, user.id);
+    const data = await getRoutes(user.is_admin && req.nextUrl.searchParams.get("all") === "1" ? undefined : user.id, user.id);
     return NextResponse.json(successResponse(data));
   } catch (err) {
     console.error("[GET /api/routes]", err);

@@ -356,7 +356,7 @@ export default function AgentPlanView({
             </button>
           ))}
         </div>
-        <div style={{ fontSize: 12, color: C.muted }}>כל כיוונון בונה את היום מחדש ונספר כאחד מהתכנונים היומיים שלך.</div>
+        <div style={{ fontSize: 12, color: C.muted }}>כל כיוונון בונה את היום מחדש ונספר כאחד מתכנוני ה־AI של החודש.</div>
       </div>
 
       <div style={{ ...card, fontSize: 13, color: C.muted, lineHeight: 1.6 }}>{plan.safetyFooter}</div>

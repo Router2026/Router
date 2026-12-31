@@ -1746,7 +1746,7 @@ export const api = {
     reviewPhoto: async (media_id: number, action: 'approve' | 'reject'): Promise<void> => {
       await apiFetch('/admin/photo-reviews', { method: 'PATCH', body: JSON.stringify({ media_id, action }) });
     },
-    listRoutes: async (): Promise<Trip[]> => (await apiFetch<{ data: any[] }>('/routes')).data.map(mapTrip),
+    listRoutes: async (): Promise<Trip[]> => (await apiFetch<{ data: any[] }>('/routes?all=1')).data.map(mapTrip),
     deleteRoute: async (id: string): Promise<void> => { await apiFetch(`/routes/${id}`, { method: 'DELETE' }); },
     googleSyncStats: async (): Promise<GoogleSyncStatus> =>
       (await apiFetch<{ data: GoogleSyncStatus }>('/admin/locations/enrich')).data,

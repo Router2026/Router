@@ -6,10 +6,10 @@ vi.mock("@/lib/routes/route-service", () => ({ getRoutes: vi.fn(), createRoute: 
 
 vi.mock("@/lib/db/raw-client", () => ({ rawDb: { query: vi.fn() } }));
 
-import { POST } from "./route";
+import { GET, POST } from "./route";
 import { rawDb } from "@/lib/db/raw-client";
 import { getUserFromRequest } from "@/lib/auth/tokens";
-import { createRoute } from "@/lib/routes/route-service";
+import { createRoute, getRoutes } from "@/lib/routes/route-service";
 
 const mockUser = getUserFromRequest as ReturnType<typeof vi.fn>;
 const mockCreate = createRoute as ReturnType<typeof vi.fn>;
@@ -17,6 +17,23 @@ const post = (body: unknown) =>
   new NextRequest("http://localhost/api/routes", { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } });
 
 beforeEach(() => vi.clearAllMocks());
+
+describe("GET /api/routes", () => {
+  const list = async (admin: boolean, query: string) => {
+    mockUser.mockResolvedValue({ id: 7, email: "a@b.c", is_admin: admin });
+    vi.mocked(getRoutes).mockResolvedValue([]);
+    await GET(new NextRequest(`http://localhost/api/routes${query}`));
+    return vi.mocked(getRoutes).mock.calls[0];
+  };
+  it("gives an admin their own routes too, and everyone's only when the panel asks", async () => {
+    expect(await list(true, "")).toEqual([7, 7]);
+    vi.clearAllMocks();
+    expect(await list(true, "?all=1")).toEqual([undefined, 7]);
+  });
+  it("never gives everyone's routes to a regular user", async () => {
+    expect(await list(false, "?all=1")).toEqual([7, 7]);
+  });
+});
 
 describe("POST /api/routes", () => {
   it("rejects anonymous saves", async () => {
