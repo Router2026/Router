@@ -13,7 +13,7 @@ const sampleRow = {
   id: 1, username: 'alice', full_name: 'Alice Smith', bio: 'Hiker',
   avatar_url: null, cover_image: null, favorite_regions: ['north'],
   instagram: null, website: null,
-  xp: '150', xp_points: 150, level: 'חוקר', is_admin: false,
+  badge_type: null, is_admin: false, published_count: 2, likes_received: 12, verified_reports: 0,
   reports_count: 2, reviews_count: 5, trips_count: 3, created_at: new Date('2024-01-01'),
 }
 
@@ -34,7 +34,6 @@ describe('getProfile', () => {
     expect(profile).not.toBeNull()
     expect(profile!.id).toBe(1)
     expect(profile!.username).toBe('alice')
-    expect(profile!.xp).toBe(150)
     expect(profile!.is_admin).toBe(false)
     expect(profile!.reports_count).toBe(2)
   })
@@ -48,28 +47,12 @@ describe('getProfile', () => {
     expect(sql).toContain('FROM community_reports cr WHERE cr.user_id = u.id')
   })
 
-  it('falls back to xp_points when xp column is not parseable', async () => {
-    mockDb.query.mockResolvedValueOnce({ rows: [{ ...sampleRow, xp: null, xp_points: 200 }] })
+  it('shows contributions and badges, never XP or a level', async () => {
+    mockDb.query.mockResolvedValueOnce({ rows: [{ ...sampleRow, xp_points: 800, level: 'שועל שטח' }] })
     const profile = await getProfile(1)
-    expect(profile!.xp).toBe(200)
-  })
-
-  it('computes level_number from xp', async () => {
-    mockDb.query.mockResolvedValueOnce({ rows: [{ ...sampleRow, xp: '50', xp_points: 50 }] })
-    const profile = await getProfile(1)
-    expect(profile!.level_number).toBe(1) // floor(sqrt(50/50)) = 1
-  })
-
-  it('uses row level when present, falls back to computed level label', async () => {
-    mockDb.query.mockResolvedValueOnce({ rows: [{ ...sampleRow, level: 'custom-level' }] })
-    const profile = await getProfile(1)
-    expect(profile!.level).toBe('custom-level')
-  })
-
-  it('computes level label when row level is empty', async () => {
-    mockDb.query.mockResolvedValueOnce({ rows: [{ ...sampleRow, level: null, xp: '0', xp_points: 0 }] })
-    const profile = await getProfile(1)
-    expect(profile!.level).toBe('מטייל מתחיל')
+    expect(profile).toMatchObject({ published_count: 2, likes_received: 12, verified_reports: 0, badges: ['route_maker', 'field_eye', 'community_loved'] })
+    expect(Object.keys(profile!).filter((k) => /xp|level/.test(k))).toEqual([])
+    expect(mockDb.query.mock.calls[0][0]).not.toMatch(/xp_points|u\.level/)
   })
 })
 

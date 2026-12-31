@@ -31,8 +31,9 @@ export function describeRouteError(err: unknown): RouteErrorInfo {
     if (err.status === 401) {
       return { kind: 'auth', message: 'פג תוקף ההתחברות. יש להתחבר מחדש כדי לתכנן מסלול', canRetry: false };
     }
-    if (err.code === 'DAILY_QUOTA') {
-      return { kind: 'rate_limit', message: err.message || 'ניצלת את התכנונים של היום. אפשר לתכנן שוב מחר', canRetry: false };
+    // The month's quota, the day's AI budget or an unverified account: the server's message says what to do.
+    if (err.code === 'AI_QUOTA' || err.code === 'AI_PAUSED' || err.code === 'UNVERIFIED') {
+      return { kind: 'rate_limit', message: err.message, canRetry: false };
     }
     if (err.status === 429) {
       const wait = err.retryAfterSec ? ` בעוד ${minutesText(err.retryAfterSec)}` : ' מאוחר יותר';

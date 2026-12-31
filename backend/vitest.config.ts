@@ -7,6 +7,8 @@ export default defineConfig({
     environment: 'node',
     env: {
       JWT_SECRET: 'vitest-test-secret-not-for-production',
+      // Nothing listens on port 1: a test that forgets to mock the DB fails instead of reaching a real one.
+      DATABASE_URL: 'postgres://test:test@127.0.0.1:1/none',
     },
     coverage: {
       provider: 'v8',

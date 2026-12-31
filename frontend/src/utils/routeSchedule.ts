@@ -25,6 +25,8 @@ export interface PlanMeta {
   why?: string;
   sunset?: string;
   total_drive_minutes?: number;
+  /** Only from the AI planner: the server's record of the plan, sent back when saving. */
+  ai_run_id?: string;
   stops: PlannedStopMeta[];
 }
 

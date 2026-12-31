@@ -8,8 +8,6 @@ import { splitSubmittedMedia } from "@/lib/community-poi/owner-photos";
 import { cacheDeletePrefix } from "@/lib/cache/mem-cache";
 import { CommunityPoiRow, CommunityPoiStatus, CreateCommunityPoiInput } from "./types";
 
-/** XP reward awarded when a community POI is approved */
-const APPROVAL_XP_REWARD = 50;
 
 // ── Region classification ──────────────────────────────────────────────────────
 
@@ -263,20 +261,14 @@ export async function approveCommunityPoi(
     await client.query("COMMIT");
     cacheDeletePrefix("locations:"); // a new (or moved) place on the map and in lists
 
-    // 4. XP + push notification (outside transaction — non-critical)
+    // 4. Push notification (outside transaction — non-critical)
     if (poi.user_id) {
-      await rawDb.query(
-        `UPDATE users SET xp_points = xp_points + $1 WHERE id = $2`,
-        [APPROVAL_XP_REWARD, poi.user_id]
-      );
-
       await sendPushToUser(poi.user_id, {
         title: "📍 המיקום שלך אושר!",
-        body: `"${poi.name}" פורסם למפה הציבורית. קיבלת ${APPROVAL_XP_REWARD} XP!`,
+        body: `"${poi.name}" פורסם למפה הציבורית. תודה!`,
         data: {
           type: "community_poi_approved",
           community_poi_id: String(poi.id),
-          xp_awarded: String(APPROVAL_XP_REWARD),
         },
       });
     }

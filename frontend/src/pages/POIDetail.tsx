@@ -33,6 +33,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import IconText from '../components/IconText';
+import RouterBadge from '../components/community/RouterBadge';
 import { useGuestLock } from '../components/LockedFeature';
 import { useTripBucket } from '../context/TripBucketContext';
 import TripBucketSheet from '../components/TripBucketSheet';
@@ -41,7 +42,6 @@ import RatingBadges, { GooglePlaceInfo, GoogleRatingBlock } from '../components/
 import PracticalInfo from '../components/PracticalInfo';
 import FavoriteButton from '../components/FavoriteButton';
 import UploadPhotoButton from '../components/UploadPhotoButton';
-import XpToast from '../components/XpToast';
 import Spinner from '../components/Spinner';
 import ConfirmDelete from '../components/ConfirmDelete';
 import { formatReportAge, isRecentReport } from '../utils/reportAge';
@@ -621,7 +621,6 @@ export default function POIDetail() {
   const [tab, setTab] = useState<'reports' | 'reviews'>('reports');
   const [showAdminEdit, setShowAdminEdit] = useState(false);
   const [showOwnerEdit, setShowOwnerEdit] = useState(false);
-  const [shareXp, setShareXp] = useState<unknown>(null);
   const [ownerEditNotice, setOwnerEditNotice] = useState<string | null>(null);
 
   const isAdmin = user?.is_admin ?? false;
@@ -753,7 +752,6 @@ export default function POIDetail() {
 
   return (
     <>
-      {shareXp && <XpToast xp={shareXp} onDone={() => setShareXp(null)} />}
       {showAdminEdit && (
         <POIDetailsEditAdmin poi={poi} regions={regions} onClose={() => setShowAdminEdit(false)}
           onSaved={updated => {
@@ -940,7 +938,7 @@ export default function POIDetail() {
                 <div key={r.id} style={{ background: '#fff', borderRadius: 18, padding: '16px', marginBottom: 12, boxShadow: '0 2px 12px rgba(0,0,0,0.04)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
                     <span style={{ fontSize: 12, color: '#64748b' }}>
-                      {r.reporter_name}
+                      {r.reporter_name}<RouterBadge badge={r.reporter_badge} size={10} />
                       {r.created_date && <> · <time dateTime={r.created_date}>{formatReportAge(r.created_date)}</time></>}
                       {r.created_date && !isRecentReport(r.created_date) && <span style={{ color: '#b45309' }}> · ייתכן שהמצב השתנה</span>}
                     </span>

@@ -8,6 +8,7 @@ import {
 import { REGION_ICONS } from '../utils/regionIcons';
 import { type POI, type NearbyPOI } from '../api';
 import { useFeaturedLocations, useRegions, useNearbyUserLocations } from '../hooks/useLocations';
+import NotificationBell from '../components/NotificationBell';
 import { useAuth } from '../context/AuthContext';
 import Disclaimer from '../components/Disclaimer';
 import RatingBadges from '../components/RatingBadges';
@@ -316,6 +317,7 @@ export default function Home() {
             <img src="/icons/icon-192.png" alt="" width={44} height={44}
               style={{ width: 44, height: 44, borderRadius: '50%', flexShrink: 0, border: '2px solid rgba(255,255,255,0.85)', boxShadow: '0 4px 14px rgba(0,0,0,0.2)' }} />
             <h1 style={{ margin: 0, fontSize: 28, fontWeight: 800, color: '#fff', lineHeight: 1.2, letterSpacing: '-0.01em' }}>Router</h1>
+            <NotificationBell color="#fff" style={{ marginInlineStart: 'auto' }} />
           </div>
           <div style={{ fontSize: 16, color: 'rgba(255,255,255,0.9)', marginBottom: 28 }}>גלו מסלולים ייחודיים בטבע ישראל</div>
           <div style={{ background: '#fff', borderRadius: R_CARD, padding: '10px 10px 10px 16px', display: 'flex', alignItems: 'center', gap: 10, boxShadow: '0 8px 32px rgba(0,0,0,0.15)' }}>

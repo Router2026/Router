@@ -4,10 +4,12 @@
 
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api } from '../api';
+import { api, toast } from '../api';
 import { useAuth } from '../context/AuthContext';
 import type { CommunityPoiAdmin, EditModalProps, PoiStatus, Tab } from '../utils/types';
 import Glyph from '../components/Glyph';
+import AdminAi from '../components/admin/AdminAi';
+import { AdminPhotoReviews, AdminRouteReviews } from '../components/admin/AdminReviews';
 
 // Mask email so it's identifiable but not fully readable in screenshots.
 // e.g. "omrihalifa0106@gmail.com" → "om***@gm***.com"
@@ -522,6 +524,17 @@ export default function AdminPanel() {
     setBusy(null);
   };
 
+  /** The official "Router" badge next to the name, everywhere. */
+  const handleToggleBadge = async (id: string, official: boolean) => {
+    setBusy(id);
+    try {
+      const updated = await api.admin.setBadge(id, official ? null : 'router');
+      setUsers(prev => prev.map(u => (String((u as Record<string, unknown>).id) === id ? { ...(u as Record<string, unknown>), badge_type: updated.badge_type } : u)));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'התג לא עודכן');
+    } finally { setBusy(null); }
+  };
+
   const handleDeleteRoute = async (id: string) => {
     if (confirmDelete !== id) { setConfirmDelete(id); return; }
     setBusy(id); setConfirmDelete(null);
@@ -601,14 +614,21 @@ export default function AdminPanel() {
         {/* Tabs */}
         <div style={{
           background: '#fff', borderRadius: 16, padding: 6,
-          display: 'flex', gap: 4, marginBottom: 20,
+          display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 20,
           boxShadow: '0 4px 16px rgba(0,0,0,0.06)',
         }}>
           <TabBtn t="community_pois" label="מיקומי קהילה" urgent tab={tab} stats={stats} navigate={navigate} setTab={setTab} />
           <TabBtn t="places" label="כל המקומות" tab={tab} stats={stats} navigate={navigate} setTab={setTab} />
           <TabBtn t="users" label={`משתמשים (${users.length})`} tab={tab} stats={stats} navigate={navigate} setTab={setTab} />
           <TabBtn t="routes" label={`מסלולים (${routes.length})`} tab={tab} stats={stats} navigate={navigate} setTab={setTab} />
+          <TabBtn t="route_reviews" label="אישור מסלולים" tab={tab} stats={stats} navigate={navigate} setTab={setTab} />
+          <TabBtn t="photos" label="אישור תמונות" tab={tab} stats={stats} navigate={navigate} setTab={setTab} />
+          <TabBtn t="ai" label="AI וקרדיטים" tab={tab} stats={stats} navigate={navigate} setTab={setTab} />
         </div>
+
+        {tab === 'route_reviews' && <AdminRouteReviews />}
+        {tab === 'photos' && <AdminPhotoReviews />}
+        {tab === 'ai' && <AdminAi />}
 
         {/* Community POIs tab */}
         {tab === 'community_pois' && <CommunityPoisTab />}
@@ -653,11 +673,15 @@ export default function AdminPanel() {
                     )}
                   </div>
                   <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>{maskEmail(u.email)}</div>
-                  <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 1 }}>
-                    {u.xp_points} XP · {u.level}
+                  <div style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}>
+                    {u.badge_type === 'router' ? 'חשבון רשמי' : 'משתמש'}
                   </div>
                 </div>
-                <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 }}>
+                  <button type="button" disabled={busy === String(u.id)} aria-pressed={u.badge_type === 'router'} onClick={() => handleToggleBadge(String(u.id), u.badge_type === 'router')}
+                    style={{ padding: '6px 12px', border: '1.5px solid #0d9e6e', borderRadius: 8, background: u.badge_type === 'router' ? '#0d9e6e' : 'transparent', color: u.badge_type === 'router' ? '#fff' : '#047857', cursor: 'pointer', fontSize: 12, fontWeight: 700, fontFamily: 'Heebo, sans-serif' }}>
+                    {u.badge_type === 'router' ? 'הסרת תג Router' : 'תג Router'}
+                  </button>
                   <button disabled={busy === String(u.id)} onClick={() => handleToggleAdmin(String(u.id), u.is_admin)}
                     style={{
                       padding: '6px 12px', border: '1.5px solid #e2e8f0', borderRadius: 8,

@@ -20,6 +20,10 @@ import { formatReportAge, isRecentReport, RECENT_REPORT_DAYS } from '../utils/re
 import { useAuth } from '../context/AuthContext';
 import { useGuestLock } from '../components/LockedFeature';
 import Glyph from '../components/Glyph';
+import RouterBadge from '../components/community/RouterBadge';
+import { toast } from 'sonner';
+import { BadgeCheck } from 'lucide-react';
+import IconText from '../components/IconText';
 import LoadError from '../components/LoadError';
 
 const TYPES: Record<string, { label: string; color: string; bg: string }> = {
@@ -64,17 +68,18 @@ const ReportCard = memo(function ReportCard({ report, voted, onUpvote }: Readonl
         </div>
         <div style={{ fontSize: 16, fontWeight: 800, color: '#1a2e2a', marginBottom: 6, textAlign: 'right' }}>{report.poi_name}</div>
         <div style={{ fontSize: 14, color: '#64748b', textAlign: 'right', lineHeight: 1.5 }}>{report.content}</div>
+        {report.verified && <div style={{ marginTop: 8, fontSize: 13, fontWeight: 700, color: '#047857', textAlign: 'right' }}><IconText icon={BadgeCheck} size={14}>אומת על ידי מטייל נוסף</IconText></div>}
       </div>
       <div style={{ padding: '10px 16px', borderTop: '1px solid #f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <button type="button" onClick={() => onUpvote(report.id)}
           aria-pressed={voted} aria-label={`${voted ? 'בטל אישור' : 'אשר שהדיווח עדיין נכון'} (${report.upvotes})`}
-          style={{ background: voted ? '#f0fdf8' : 'none', border: 'none', cursor: 'pointer', padding: '6px 12px', borderRadius: 10, display: 'flex', alignItems: 'center', gap: 6, color: voted ? '#0d9e6e' : '#94a3b8', fontSize: 13, fontWeight: 700, fontFamily: 'Heebo, sans-serif', transition: 'all 0.2s ease' }}>
+          style={{ background: voted ? '#f0fdf8' : 'none', border: 'none', cursor: 'pointer', padding: '6px 12px', borderRadius: 10, display: 'flex', alignItems: 'center', gap: 6, color: voted ? '#047857' : '#475569', fontSize: 13, fontWeight: 700, fontFamily: 'Heebo, sans-serif', transition: 'all 0.2s ease' }}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill={voted ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3" />
           </svg>
-          {report.upvotes}
+          {voted ? 'אישרת' : 'עדיין נכון'} ({report.upvotes})
         </button>
-        <span style={{ fontSize: 12, color: '#64748b' }}>מאת {report.reporter_name}</span>
+        <span style={{ fontSize: 13, color: '#64748b' }}>מאת {report.reporter_name}<RouterBadge badge={report.reporter_badge} size={10} /></span>
       </div>
     </div>
   );
@@ -82,17 +87,15 @@ const ReportCard = memo(function ReportCard({ report, voted, onUpvote }: Readonl
 
 export default function Reports() {
   const navigate = useNavigate();
-  const { isGuest } = useAuth();
+  const { user, isGuest } = useAuth();
   const reportLock = useGuestLock('דיווח');
   const [selectedType, setSelectedType] = useState('הכל');
-  const [votedIds, setVotedIds] = useState<Set<string>>(() => {
-    try {
-      const stored = localStorage.getItem('report_votes');
-      return stored ? new Set(JSON.parse(stored)) : new Set();
-    } catch { return new Set(); }
-  });
-
   const queryClient = useQueryClient();
+  // A confirmation is a signed-in traveller's word (it is what verifies a report), so the server keeps it, not the browser.
+  const signedIn = !!user && !isGuest;
+  const confirmedKey = ['reports', 'confirmed', user?.id];
+  const { data: confirmed = [] } = useQuery({ queryKey: confirmedKey, queryFn: api.reports.confirmed, enabled: signedIn, staleTime: 5 * 60 * 1000 });
+  const votedIds = useMemo(() => new Set(confirmed), [confirmed]);
   const pendingRef = useRef(new Set<string>());
   const queryKey = ['reports', 'list', selectedType] as const;
 
@@ -104,33 +107,17 @@ export default function Reports() {
   });
 
   const handleUpvote = async (id: string) => {
+    if (!signedIn) { navigate('/Login', { state: { from: { pathname: '/Reports' } } }); return; }
     if (pendingRef.current.has(id)) return;
     pendingRef.current.add(id);
-    const alreadyVoted = votedIds.has(id);
-    const delta = alreadyVoted ? -1 : 1;
-
-    queryClient.setQueryData<CommunityReport[]>(queryKey, prev =>
-      prev?.map(r => r.id === id ? { ...r, upvotes: Math.max(0, r.upvotes + delta) } : r) ?? [],
-    );
-    setVotedIds(prev => {
-      const next = new Set(prev);
-      if (alreadyVoted) { next.delete(id); } else { next.add(id); }
-      localStorage.setItem('report_votes', JSON.stringify([...next]));
-      return next;
-    });
-
+    const had = votedIds.has(id);
     try {
-      await api.reports.upvote(id, alreadyVoted ? 'remove' : 'add');
-    } catch {
-      queryClient.setQueryData<CommunityReport[]>(queryKey, prev =>
-        prev?.map(r => r.id === id ? { ...r, upvotes: Math.max(0, r.upvotes - delta) } : r) ?? [],
-      );
-      setVotedIds(prev => {
-        const next = new Set(prev);
-        if (alreadyVoted) { next.add(id); } else { next.delete(id); }
-        localStorage.setItem('report_votes', JSON.stringify([...next]));
-        return next;
-      });
+      const updated = await api.reports.upvote(id, had ? 'remove' : 'add');
+      queryClient.setQueryData<string[]>(confirmedKey, prev => (had ? (prev ?? []).filter(x => x !== id) : [...(prev ?? []), id]));
+      queryClient.setQueryData<CommunityReport[]>(queryKey, prev => prev?.map(r => (r.id === id ? { ...r, upvotes: updated.upvotes, verified: r.verified || !had } : r)) ?? []);
+      if (had) void queryClient.invalidateQueries({ queryKey }); // someone else may still confirm it
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'האישור לא נשמר');
     } finally {
       pendingRef.current.delete(id);
     }

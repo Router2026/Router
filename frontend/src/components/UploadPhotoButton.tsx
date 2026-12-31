@@ -7,8 +7,7 @@
 
 import { useState, useRef } from 'react';
 import MediaPreview from './MediaPreview';
-import { api, type XpResult, type LocationMedia } from '../api';
-import XpToast from './XpToast';
+import { api, type LocationMedia } from '../api';
 import { useAuth } from '../context/AuthContext';
 import Glyph from './Glyph';
 
@@ -84,7 +83,6 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
   const { user, isGuest } = useAuth();
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [xpResult, setXpResult] = useState<XpResult | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [mode, setMode] = useState<UploadMode>('file');
   const [urlInput, setUrlInput] = useState('');
@@ -150,7 +148,6 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
       const res = mode === 'file'
         ? await submitFileUpload(locationId, selectedFile, caption)
         : await submitUrlUpload(locationId, urlInput, urlMediaType, caption);
-      setXpResult(res.xp);
       closeModal();
       onUploaded?.(res.media);
     } catch (err: unknown) {
@@ -174,12 +171,11 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
 
   return (
     <>
-      {xpResult && <XpToast xp={xpResult} onDone={() => setXpResult(null)} />}
 
       <button
         onClick={openModal}
         style={{ width: '100%', padding: '16px', border: '2px dashed #0d9e6e', borderRadius: 18, background: '#f0fdf8', color: '#0d9e6e', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-        העלה תמונה / סרטון <span style={{ fontSize: 11, opacity: 0.85 }}>+10 XP</span>
+        העלה תמונה / סרטון
       </button>
 
       <dialog
@@ -196,7 +192,7 @@ export default function UploadPhotoButton({ locationId, onUploaded }: Props) {
         <div style={{ background: '#fff', borderRadius: 16, padding: '28px 24px', width: '100%', maxWidth: 440, direction: 'rtl', boxShadow: '0 24px 64px rgba(0,0,0,0.18)', maxHeight: '90vh', overflowY: 'auto', position: 'relative', zIndex: 1 }}>
           <div style={{ fontSize: 20, fontWeight: 800, color: '#1a2e2a', marginBottom: 6 }}>העלה תמונה / סרטון</div>
           <div style={{ fontSize: 13, color: '#64748b', marginBottom: 20 }}>
-            שתפו את המיקום עם הקהילה וקבלו <strong>+10 XP</strong>
+            עזרו למטיילים אחרים לראות איך נראה המקום
           </div>
 
           {/* Mode toggle */}

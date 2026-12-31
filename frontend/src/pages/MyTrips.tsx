@@ -1,43 +1,33 @@
-// src/pages/MyTrips.tsx — the user's saved routes.
-// Data comes from useMyRoutes() (React Query); delete / share / publish update that cache.
-// Each card: a photo cover from its stops, when it was saved, the stops, whether the trip
-// agents planned it, and actions (open, navigate, share, publish, delete).
+// src/pages/MyTrips.tsx — the user's saved routes, drafts and published.
+// Data comes from useMyRoutes() (React Query); every action updates or refreshes that cache.
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { api, toast, type Trip, type XpResult } from '../api';
+import { api, toast, type Trip } from '../api';
 import { shareLink, tripShareUrl } from '../utils/share';
-import XpToast from '../components/XpToast';
 import Spinner from '../components/Spinner';
 import { useMyRoutes, useDeleteRoute, tripKeys } from '../hooks/useTrips';
 import { googleMapsRouteUrl } from '../utils/routeSchedule';
 import { listSavedTrips } from '../utils/offlineTrips';
 import RecapReminder from '../components/RecapReminder';
+import RouteDialog, { type RouteForm } from '../components/community/RouteDialog';
+import TripCover from '../components/community/TripCover';
+import { groupLabel, hoursText, kmText } from '../components/community/routeFacts';
+import { isAiPlanned, visibleTrips, type TripSort, type TripSource, type TripTab } from '../utils/myTrips';
 import {
-  Car, Clock, Download, Globe, Hand, Map as MapIcon, MapPin, Navigation, PenLine, Trash2,
+  Bookmark, Car, Clock, Copy, Download, Eye, Globe, Hand, Heart, Map as MapIcon, MapPin, Navigation, Pencil, PenLine, Trash2,
   TriangleAlert, Users,
 } from 'lucide-react';
 import IconText from '../components/IconText';
 
-const GROUP_LABELS: Record<string, string> = {
-  'משפחה עם ילדים': 'משפחה', 'משפחה': 'משפחה',
-  'חברים': 'חברים', 'יחיד': 'יחיד', 'זוג': 'זוג',
-  'solo': 'יחיד', 'couple': 'זוג', 'family': 'משפחה', 'friends': 'חברים',
-};
-
 const C = { ink: '#1a2e2a', muted: '#64748b', faint: '#94a3b8', line: '#e2e8f0', accent: '#0d9e6e', soft: '#f0fdf8', deep: '#065f46', purple: '#7c3aed' };
-
-type Source = 'all' | 'agents' | 'manual';
 
 const CREATE_OPTIONS = [
   { path: '/TripPlanner', icon: '🤖', title: 'תכנון עם הסוכנים', desc: 'בוחרים אזור וסגנון, והסוכנים בונים יום שלם' },
   { path: '/AgentPlanner', icon: <PenLine size={24} />, title: 'לכתוב במילים שלכם', desc: '"טיול קל עם ילדים בגליל עם מים, מחר מ-9"' },
   { path: '/RouteGenerator', icon: <MapIcon size={24} />, title: 'לבנות בעצמי', desc: 'בוחרים מקומות על המפה ומסדרים מסלול' },
 ] as const;
-
-/** Agent-planned routes carry a "why" or per-stop reasons (migration 0013). */
-const isAgentPlanned = (t: Trip) => !!t.why || (t.stops ?? []).some(s => !!s.reason);
 
 function savedLabel(iso?: string): string {
   if (!iso) return '';
@@ -60,50 +50,44 @@ function ShareIcon() {
 }
 
 const actionBtn: React.CSSProperties = {
-  display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, minHeight: 34, padding: '0 12px',
-  borderRadius: 10, border: `1.5px solid ${C.line}`, background: '#fff', color: C.muted, fontSize: 12, fontWeight: 700,
+  display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, minHeight: 40, padding: '0 12px',
+  borderRadius: 10, border: `1.5px solid ${C.line}`, background: '#fff', color: '#475569', fontSize: 13, fontWeight: 700,
   cursor: 'pointer', fontFamily: 'Heebo, sans-serif', textDecoration: 'none', whiteSpace: 'nowrap',
 };
+const iconBtn: React.CSSProperties = { ...actionBtn, width: 44, padding: 0, justifyContent: 'center' };
 
 // ── Card ─────────────────────────────────────────────────────────────────────
 
 function TripCard({
-  trip, confirming, deleting, sharing, shared, published,
-  onOpen, onAskDelete, onDelete, onCancelDelete, onShare, onPublish, onOpenPublic,
+  trip, confirming, deleting, sharing, shared, copying,
+  onOpen, onAskDelete, onDelete, onCancelDelete, onShare, onPublish, onEdit, onCopy,
 }: Readonly<{
   trip: Trip;
-  confirming: boolean; deleting: boolean; sharing: boolean; shared: boolean; published: boolean;
+  confirming: boolean; deleting: boolean; sharing: boolean; shared: boolean; copying: boolean;
   onOpen: () => void; onAskDelete: () => void; onDelete: () => void; onCancelDelete: () => void;
-  onShare: () => void; onPublish: () => void; onOpenPublic: () => void;
+  onShare: () => void; onPublish: () => void; onEdit: () => void; onCopy: () => void;
 }>) {
   const stops = trip.stops ?? [];
-  const images = [...new Set(stops.map(s => s.main_image).filter((x): x is string => !!x))].slice(0, 3);
+  const cover = useMemo(() => (trip.stops ?? []).map((s, i) => ({ id: i, latitude: Number(s.latitude), longitude: Number(s.longitude), main_image: s.main_image })), [trip.stops]);
+  const published = !!trip.is_public;
   const withCoords = stops.filter(s => s.latitude != null && s.longitude != null);
   const mapsUrl = googleMapsRouteUrl(withCoords.map(s => ({ lat: s.latitude as number, lng: s.longitude as number })));
   const names = stops.map(s => s.poi_name).filter(Boolean);
-  const agents = isAgentPlanned(trip);
-  const km = Number(trip.total_distance_km);
+  const ai = isAiPlanned(trip);
+  const km = kmText(trip.total_distance_km), hours = hoursText(trip.total_duration_hours), group = groupLabel(trip.group_type);
 
   return (
     <article style={{ background: '#fff', borderRadius: 14, overflow: 'hidden', boxShadow: '0 4px 16px rgba(0,0,0,0.06)', border: `1px solid ${confirming ? '#fecaca' : '#eef2f1'}`, display: 'flex', flexDirection: 'column' }}>
       {/* Cover — the whole top opens the trip */}
       <button type="button" onClick={onOpen} aria-label={`פתח את ${trip.name}`}
         style={{ position: 'relative', height: 140, flexShrink: 0, overflow: 'hidden', padding: 0, border: 'none', cursor: 'pointer', background: 'linear-gradient(160deg, #0d9e6e 0%, #34d399 100%)', display: 'block', width: '100%' }}>
-        {images.length > 0 && (
-          // minmax(0, …) so a tall photo can't stretch its track past the 140px cover
-          <div aria-hidden="true" style={{ position: 'absolute', inset: 0, display: 'grid', gridTemplateColumns: images.length === 1 ? 'minmax(0, 1fr)' : 'minmax(0, 2fr) minmax(0, 1fr)', gridTemplateRows: images.length === 3 ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)', gap: 2 }}>
-            {images.map((src, i) => (
-              <img key={src} src={src} alt="" loading="lazy" decoding="async"
-                onError={e => { e.currentTarget.style.visibility = 'hidden'; }}
-                style={{ width: '100%', height: '100%', minWidth: 0, minHeight: 0, display: 'block', objectFit: 'cover', gridRow: i === 0 && images.length === 3 ? '1 / span 2' : undefined }} />
-            ))}
-          </div>
-        )}
-        {images.length === 0 && <span aria-hidden="true" style={{ position: 'absolute', top: 18, left: 18, opacity: 0.35, display: 'flex' }}><MapIcon size={40} color="#fff" strokeWidth={1.5} /></span>}
+        <TripCover stops={cover} />
         <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(transparent 30%, rgba(0,0,0,0.65))' }} />
-        <span style={{ position: 'absolute', top: 10, right: 10, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: '3px 9px', background: agents ? 'rgba(255,255,255,0.92)' : 'rgba(15,23,42,0.55)', color: agents ? C.deep : '#fff' }}>
-          {agents ? '🤖 תוכנן ע״י הסוכנים' : <IconText icon={Hand} size={11} gap={4}>נבנה ידנית</IconText>}
-        </span>
+        {(ai || trip.planned_by === 'manual') && (
+          <span style={{ position: 'absolute', top: 10, right: 10, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: '3px 9px', background: ai ? 'rgba(255,255,255,0.94)' : 'rgba(15,23,42,0.65)', color: ai ? C.deep : '#fff' }}>
+            {ai ? '🤖 תוכנן ע״י הסוכנים' : <IconText icon={Hand} size={11} gap={4}>נבנה ידנית</IconText>}
+          </span>
+        )}
         {trip.is_shared && (
           <span style={{ position: 'absolute', top: 10, left: 10, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: '3px 9px', background: 'rgba(124,58,237,0.92)', color: '#fff' }}>
             <IconText icon={Users} size={11} gap={4}>משותף איתי</IconText>
@@ -112,17 +96,17 @@ function TripCard({
         <div style={{ position: 'absolute', bottom: 10, right: 12, left: 12, textAlign: 'right', direction: 'rtl' }}>
           <div style={{ fontSize: 16, fontWeight: 800, color: '#fff', lineHeight: 1.25, textShadow: '0 1px 4px rgba(0,0,0,0.4)' }}>{trip.name}</div>
           <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.92)', marginTop: 3 }}>
-            {[trip.region, savedLabel(trip.created_at)].filter(Boolean).join(' · ')}
+            {[!trip.is_shared && (published ? 'מפורסם' : 'טיוטה'), trip.region, savedLabel(trip.created_at)].filter(Boolean).join(' · ')}
           </div>
         </div>
       </button>
 
       <div style={{ padding: '12px 14px 14px', direction: 'rtl', display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, fontSize: 12, color: C.muted, fontWeight: 600 }}>
-          <IconText icon={MapPin} size={13} gap={4}>{stops.length} עצירות</IconText>
-          {trip.total_duration_hours > 0 && <IconText icon={Clock} size={13} gap={4}>{trip.total_duration_hours} שעות</IconText>}
-          {Number.isFinite(km) && km > 0 && <IconText icon={Car} size={13} gap={4}>{km.toFixed(km < 10 ? 1 : 0)} ק"מ</IconText>}
-          {GROUP_LABELS[trip.group_type ?? ''] && <IconText icon={Users} size={13} gap={4} style={{ marginInlineStart: 'auto' }}>{GROUP_LABELS[trip.group_type ?? '']}</IconText>}
+          <IconText icon={MapPin} size={13} gap={4}>{stops.length === 1 ? 'עצירה אחת' : `${stops.length} עצירות`}</IconText>
+          {hours && <IconText icon={Clock} size={13} gap={4}>{hours}</IconText>}
+          {km && <IconText icon={Car} size={13} gap={4}>{km}</IconText>}
+          {group && <IconText icon={Users} size={13} gap={4}>{group}</IconText>}
         </div>
 
         {names.length > 0 && (
@@ -130,6 +114,17 @@ function TripCard({
             {names.slice(0, 3).join(' ← ')}{names.length > 3 ? ` ← ועוד ${names.length - 3}` : ''}
           </div>
         )}
+
+        {published && !trip.is_shared && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px', fontSize: 13, fontWeight: 700, color: C.ink, background: '#f8fafc', borderRadius: 10, padding: '8px 12px' }}>
+            <IconText icon={Eye} size={14} color={C.muted}>{trip.views_count ?? 0} צפיות</IconText>
+            <IconText icon={Heart} size={14} color={C.muted}>{trip.likes_count ?? 0} לייקים</IconText>
+            <IconText icon={Bookmark} size={14} color={C.muted}>{trip.saves_count ?? 0} שמירות</IconText>
+            {trip.review_status === 'pending' && <span style={{ flexBasis: '100%', fontSize: 12, fontWeight: 600, color: C.muted }}>ממתין לאישור הצוות</span>}
+          </div>
+        )}
+
+        {!published && trip.review_status === 'rejected' && <div style={{ fontSize: 13, lineHeight: 1.5, color: '#92400e' }}>הצוות הוריד את המסלול מהקהילה. הסיבה נמצאת בהתראות, ואפשר לתקן ולפרסם שוב.</div>}
 
         {confirming ? (
           <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#fef2f2', borderRadius: 12, padding: '8px 10px', marginTop: 'auto' }}>
@@ -142,24 +137,24 @@ function TripCard({
           </div>
         ) : (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 'auto' }}>
-            <button type="button" onClick={onOpen} style={{ ...actionBtn, background: C.accent, borderColor: C.accent, color: '#fff' }}>פתח</button>
-            {mapsUrl && (
-              <a href={mapsUrl} target="_blank" rel="noopener noreferrer" style={actionBtn}><Navigation size={13} aria-hidden="true" /> נווט</a>
-            )}
-            <button type="button" onClick={onShare} disabled={sharing} title="שתפו וקבלו +15 XP"
-              style={{ ...actionBtn, ...(shared ? { borderColor: C.accent, color: C.accent, background: C.soft } : {}) }}>
-              {sharing ? '…' : shared ? '✓' : <ShareIcon />} {shared ? 'שותף' : 'שתפו'}
-            </button>
-            {/* Publishing and deleting belong to the owner; a joined member only plans along. */}
+            <button type="button" onClick={onOpen} style={{ ...actionBtn, background: '#047857', borderColor: '#047857', color: '#fff' }}>פתיחה</button>
+            {/* Editing, copying, publishing and deleting belong to the owner; a joined member only plans along. */}
+            {!trip.is_shared && <button type="button" onClick={onEdit} style={actionBtn}><Pencil size={13} aria-hidden="true" /> עריכה</button>}
             {!trip.is_shared && (published ? (
-              <a href={`/trips/${trip.id}`} onClick={e => { e.preventDefault(); onOpenPublic(); }} title="לעמוד המסלול בקהילה"
-                style={{ ...actionBtn, borderColor: C.purple, color: C.purple, background: '#faf5ff' }}>✓ ציבורי</a>
+              <Link to={`/trips/${trip.id}`} style={{ ...actionBtn, borderColor: C.accent, color: '#047857', background: C.soft }}><Globe size={13} aria-hidden="true" /> בקהילה</Link>
             ) : (
-              <button type="button" onClick={onPublish} title="פרסמו לכולם וקבלו +25 XP" style={{ ...actionBtn, borderColor: '#ddd6fe', color: C.purple }}><Globe size={13} aria-hidden="true" /> פרסם</button>
+              <button type="button" onClick={onPublish} style={{ ...actionBtn, borderColor: C.accent, color: '#047857' }}><Globe size={13} aria-hidden="true" /> פרסום</button>
             ))}
+            {mapsUrl && (
+              <a href={mapsUrl} target="_blank" rel="noopener noreferrer" aria-label={`ניווט אל ${trip.name}`} title="ניווט" style={iconBtn}><Navigation size={15} aria-hidden="true" /></a>
+            )}
+            <button type="button" onClick={onShare} disabled={sharing} aria-label={shared ? 'שותף' : `שיתוף ${trip.name}`} title="שיתוף" style={{ ...iconBtn, ...(shared ? { borderColor: C.accent, color: '#047857', background: C.soft } : {}) }}>
+              <ShareIcon />
+            </button>
+            {!trip.is_shared && <button type="button" onClick={onCopy} disabled={copying} aria-busy={copying} aria-label={`שכפול ${trip.name}`} title="שכפול" style={{ ...iconBtn, opacity: copying ? 0.5 : 1 }}><Copy size={15} aria-hidden="true" /></button>}
             {!trip.is_shared && (
               <button type="button" onClick={onAskDelete} aria-label={`מחק את ${trip.name}`} title="מחיקה"
-                style={{ ...actionBtn, marginInlineStart: 'auto', padding: '0 10px' }}><Trash2 size={15} aria-hidden="true" /></button>
+                style={{ ...iconBtn, marginInlineStart: 'auto' }}><Trash2 size={15} aria-hidden="true" /></button>
             )}
           </div>
         )}
@@ -190,21 +185,18 @@ export default function MyTrips() {
   const deleteRoute = useDeleteRoute();
 
   const [query, setQuery] = useState('');
-  const [source, setSource] = useState<Source>('all');
+  const [tab, setTab] = useState<TripTab>('all');
+  const [sort, setSort] = useState<TripSort>('date');
+  const [source, setSource] = useState<TripSource>('all');
   const [region, setRegion] = useState<string>('');
   const [showCreate, setShowCreate] = useState(false);
 
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [sharingId, setSharingId] = useState<string | null>(null);
   const [sharedIds, setSharedIds] = useState<Set<string>>(new Set());
-  const [shareXp, setShareXp] = useState<XpResult | null>(null);
-  const [publishingId, setPublishingId] = useState<string | null>(null);
-  const [publishedIds, setPublishedIds] = useState<Set<string>>(new Set());
-  const [showPublishModal, setShowPublishModal] = useState<string | null>(null);
-  const [publishTitle, setPublishTitle] = useState('');
-  const [publishDesc, setPublishDesc] = useState('');
-  const [publishPOI, setPublishPOI] = useState('');
-  const [publishStops, setPublishStops] = useState('');
+  const [copyingId, setCopyingId] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<{ mode: 'publish' | 'edit'; trip: Trip } | null>(null);
+  const [saving, setSaving] = useState(false);
 
   // A pending delete confirmation goes away by itself.
   useEffect(() => {
@@ -217,18 +209,9 @@ export default function MyTrips() {
     () => [...new Set(trips.map(t => t.region).filter((r): r is string => !!r))].sort((a, b) => a.localeCompare(b, 'he')),
     [trips],
   );
-  const agentCount = useMemo(() => trips.filter(isAgentPlanned).length, [trips]);
-
-  const visible = useMemo(() => {
-    const q = query.trim();
-    return trips.filter(t => {
-      if (source === 'agents' && !isAgentPlanned(t)) return false;
-      if (source === 'manual' && isAgentPlanned(t)) return false;
-      if (region && t.region !== region) return false;
-      if (!q) return true;
-      return t.name.includes(q) || (t.region ?? '').includes(q) || (t.stops ?? []).some(s => s.poi_name.includes(q));
-    });
-  }, [trips, query, source, region]);
+  const publishedCount = trips.filter(t => t.is_public).length;
+  const hasSources = trips.some(t => t.planned_by === 'ai') && trips.some(t => t.planned_by !== 'ai');
+  const visible = useMemo(() => visibleTrips(trips, { tab, source, region, query, sort }), [trips, tab, source, region, query, sort]);
 
   // ── Handlers ──────────────────────────────────────────────────────────────
 
@@ -250,7 +233,6 @@ export default function MyTrips() {
     api.trips.share(id)
       .then(result => {
         if (!trip?.share_key) void shareLink({ title, url: tripShareUrl(id, result.share_key) });
-        if (result.xp_awarded && result.xp) setShareXp(result.xp);
         setSharedIds(prev => new Set(prev).add(id));
       })
       .catch(err => {
@@ -261,37 +243,53 @@ export default function MyTrips() {
       .finally(() => setSharingId(null));
   };
 
-  const handlePublish = async (id: string) => {
-    setPublishingId(id);
-    try {
-      const trip = trips.find(t => String(t.id) === id);
-      if (!trip) return;
-      // Publish the route itself (not a copy), so it shows as public here after a reload too.
-      const desc = publishDesc.trim();
-      const title = publishTitle.trim();
-      // The dialog opens with the route's text: emptied there, it must not be published.
-      if (!desc && trip.description) await api.trips.update(id, { description: '' });
-      const result = await api.publicTrips.publish(Number(id), {
-        title: title && title !== trip.name ? title : undefined,
-        user_description: desc && desc !== trip.description ? desc : undefined,
-        points_of_interest: publishPOI.trim() || undefined,
-        recommended_stops: publishStops.trim() || undefined,
-      });
-      // The publish endpoint returns the XP result in xp_awarded when XP was given.
-      if (result.xp_awarded && typeof result.xp_awarded === 'object') setShareXp(result.xp_awarded as XpResult);
-      setPublishedIds(prev => new Set(prev).add(id));
-      setShowPublishModal(null);
-      setPublishTitle(''); setPublishDesc(''); setPublishPOI(''); setPublishStops('');
-      toast.success('המסלול פורסם לכולם');
-      qc.invalidateQueries({ queryKey: ['publicTrips'] });
-      qc.invalidateQueries({ queryKey: tripKeys.routes() });
-    } catch (err) {
-      console.error('Publish failed:', err);
-      toast.error('הפרסום נכשל. נסו שוב.');
-    } finally { setPublishingId(null); }
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['publicTrips'] });
+    qc.invalidateQueries({ queryKey: tripKeys.routes() });
+    qc.invalidateQueries({ queryKey: ['users', 'me'] });
   };
 
-  const filtersActive = !!query.trim() || source !== 'all' || !!region;
+  const handleSubmit = async (form: RouteForm) => {
+    if (!dialog) return;
+    const { trip, mode } = dialog;
+    setSaving(true);
+    try {
+      const name = form.name.trim(), description = form.description.trim();
+      // The route itself carries the text, so an emptied description is really gone.
+      await api.trips.update(trip.id, {
+        ...(name !== trip.name ? { name } : {}),
+        ...(description !== (trip.description ?? '') ? { description } : {}),
+        ...(form.difficulty ? { difficulty: form.difficulty } : {}), ...(form.group_type ? { group_type: form.group_type } : {}),
+        ...form.practical,
+      });
+      if (mode === 'publish') {
+        // The route itself is published, not a copy.
+        await api.publicTrips.publish(Number(trip.id), {
+          points_of_interest: form.points_of_interest.trim() || undefined,
+          recommended_stops: form.recommended_stops.trim() || undefined,
+        });
+      }
+      setDialog(null);
+      toast.success(mode === 'publish' ? 'המסלול פורסם לקהילה' : 'השינויים נשמרו');
+      refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : mode === 'publish' ? 'הפרסום לא הצליח' : 'השמירה לא הצליחה');
+    } finally { setSaving(false); }
+  };
+
+  const handleCopy = async (trip: Trip) => {
+    setCopyingId(trip.id);
+    try {
+      await api.trips.duplicate(trip.id);
+      setTab(t => (t === 'published' ? 'drafts' : t));
+      toast.success('נוצר עותק בטיוטות');
+      refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'השכפול לא הצליח');
+    } finally { setCopyingId(null); }
+  };
+
+  const filtersActive = !!query.trim() || source !== 'all' || !!region || tab !== 'all';
 
   const chip = (active: boolean): React.CSSProperties => ({
     padding: '6px 12px', borderRadius: 999, border: `1.5px solid ${active ? C.accent : C.line}`,
@@ -301,7 +299,6 @@ export default function MyTrips() {
 
   return (
     <>
-      {shareXp && <XpToast xp={shareXp} onDone={() => setShareXp(null)} />}
       <style>{`
         @keyframes mytripsShimmer { 0% { background-position: -400px 0 } 100% { background-position: 400px 0 } }
         .mytrips-shimmer { background: linear-gradient(90deg, #eef2f1 25%, #f8fafc 50%, #eef2f1 75%); background-size: 800px 100%; animation: mytripsShimmer 1.4s infinite linear; }
@@ -315,7 +312,7 @@ export default function MyTrips() {
             <div>
               <h1 style={{ color: '#fff', fontSize: 24, fontWeight: 800, margin: 0 }}>המסלולים שלי</h1>
               <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13, margin: '4px 0 0' }}>
-                {trips.length > 0 ? `${trips.length} מסלולים שמורים${agentCount ? ` · ${agentCount} תוכננו ע״י הסוכנים` : ''}` : 'כל המסלולים שיצרת במקום אחד'}
+                {trips.length > 0 ? `${trips.length === 1 ? 'מסלול שמור אחד' : `${trips.length} מסלולים שמורים`}${publishedCount ? `, ${publishedCount} מפורסמים` : ''}` : 'כל המסלולים שיצרת במקום אחד'}
               </p>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
@@ -337,21 +334,36 @@ export default function MyTrips() {
 
           {trips.length > 0 && (
             <div style={{ background: '#fff', borderRadius: 18, padding: 12, boxShadow: '0 4px 16px rgba(0,0,0,0.06)', marginBottom: 16, display: 'grid', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <div role="tablist" aria-label="מצב המסלול" style={{ display: 'flex', flex: '1 1 260px', background: '#e8efec', borderRadius: 12, padding: 4 }}>
+                  {([['all', 'הכל', trips.length], ['drafts', 'טיוטות', trips.length - publishedCount], ['published', 'פורסמו', publishedCount]] as const).map(([key, text, n]) => (
+                    <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+                      style={{ flex: 1, minHeight: 40, border: 'none', borderRadius: 9, fontSize: 14, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', background: tab === key ? '#fff' : 'transparent', color: tab === key ? C.deep : '#475569' }}>
+                      {text} ({n})
+                    </button>
+                  ))}
+                </div>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: C.muted }}>
+                  מיון
+                  <select value={sort} onChange={e => setSort(e.target.value as TripSort)}
+                    style={{ minHeight: 40, padding: '0 10px', borderRadius: 10, border: `1.5px solid ${C.line}`, background: '#fff', color: C.ink, fontWeight: 700, fontSize: 14, fontFamily: 'Heebo, sans-serif' }}>
+                    <option value="date">תאריך</option><option value="views">צפיות</option><option value="likes">לייקים</option>
+                  </select>
+                </label>
+              </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#f8fafc', border: `1.5px solid ${C.line}`, borderRadius: 12, padding: '8px 12px' }}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={C.faint} strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
                 <input value={query} onChange={e => setQuery(e.target.value)} placeholder="חיפוש לפי שם, אזור או מקום..." aria-label="חיפוש מסלולים"
                   style={{ flex: 1, border: 'none', outline: 'none', background: 'transparent', fontSize: 14, fontFamily: 'Heebo, sans-serif', color: C.ink, minWidth: 0 }} />
                 {query && <button type="button" onClick={() => setQuery('')} aria-label="נקה חיפוש" style={{ border: 'none', background: 'none', color: C.faint, cursor: 'pointer', fontSize: 16 }}>×</button>}
               </div>
-              <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
-                <button type="button" style={chip(source === 'all')} onClick={() => setSource('all')}>הכל</button>
-                <button type="button" style={chip(source === 'agents')} onClick={() => setSource('agents')}>🤖 של הסוכנים</button>
-                <button type="button" style={chip(source === 'manual')} onClick={() => setSource('manual')}><IconText icon={Hand} size={12} gap={4}>שבניתי</IconText></button>
-                {regions.length > 1 && <span aria-hidden="true" style={{ width: 1, background: C.line, margin: '0 4px', flexShrink: 0 }} />}
+              {(hasSources || regions.length > 1) && <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
+                {hasSources && <button type="button" aria-pressed={source === 'ai'} style={chip(source === 'ai')} onClick={() => setSource(source === 'ai' ? 'all' : 'ai')}>🤖 של הסוכנים</button>}
+                {hasSources && <button type="button" aria-pressed={source === 'manual'} style={chip(source === 'manual')} onClick={() => setSource(source === 'manual' ? 'all' : 'manual')}><IconText icon={Hand} size={12} gap={4}>נבנו ידנית</IconText></button>}
                 {regions.length > 1 && regions.map(r => (
-                  <button key={r} type="button" style={chip(region === r)} onClick={() => setRegion(region === r ? '' : r)}>{r}</button>
+                  <button key={r} type="button" aria-pressed={region === r} style={chip(region === r)} onClick={() => setRegion(region === r ? '' : r)}>{r}</button>
                 ))}
-              </div>
+              </div>}
             </div>
           )}
 
@@ -388,23 +400,24 @@ export default function MyTrips() {
                       deleting={deleteRoute.isPending && deleteRoute.variables === id}
                       sharing={sharingId === id}
                       shared={sharedIds.has(id)}
-                      published={!!trip.is_public || publishedIds.has(id)}
+                      copying={copyingId === id}
                       onOpen={() => navigate(`/TripDetail?id=${id}`)}
                       onAskDelete={() => setConfirmId(id)}
                       onCancelDelete={() => setConfirmId(null)}
                       onDelete={() => handleDelete(id)}
                       onShare={() => handleShare(id)}
-                      onPublish={() => { setPublishTitle(trip.name ?? ''); setPublishDesc(trip.description ?? ''); setPublishPOI(''); setPublishStops(''); setShowPublishModal(id); }}
-                      onOpenPublic={() => navigate(`/trips/${id}`)}
+                      onPublish={() => setDialog({ mode: 'publish', trip })}
+                      onEdit={() => setDialog({ mode: 'edit', trip })}
+                      onCopy={() => handleCopy(trip)}
                     />
                   );
                 })}
               </div>
             ) : (
               <div style={{ textAlign: 'center', padding: '40px 20px', color: C.muted }}>
-                <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>אין מסלולים שמתאימים לחיפוש</div>
+                <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>{tab === 'published' && !publishedCount ? 'עוד לא פרסמת מסלול' : tab === 'drafts' && publishedCount === trips.length ? 'אין טיוטות. כל המסלולים שלך מפורסמים' : 'אין מסלולים שמתאימים לחיפוש'}</div>
                 {filtersActive && (
-                  <button type="button" onClick={() => { setQuery(''); setSource('all'); setRegion(''); }} style={actionBtn}>נקה סינון</button>
+                  <button type="button" onClick={() => { setQuery(''); setSource('all'); setRegion(''); setTab('all'); }} style={actionBtn}>נקה סינון</button>
                 )}
               </div>
             )
@@ -457,55 +470,10 @@ export default function MyTrips() {
         </div>
       )}
 
-      {/* ── Publish Modal ─────────────────────────────────────────────── */}
-      {showPublishModal && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', direction: 'rtl', padding: 16 }}>
-          <button type="button" aria-label="סגור" onClick={() => setShowPublishModal(null)} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.6)', border: 'none', cursor: 'default', padding: 0 }} />
-          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 500, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 24px 64px rgba(0,0,0,0.25)', position: 'relative', zIndex: 1 }}>
-            <div style={{ padding: '20px 22px 16px', borderBottom: '1px solid #f1f5f9', position: 'sticky', top: 0, background: '#fff', zIndex: 10, borderRadius: '24px 24px 0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <div style={{ fontWeight: 800, fontSize: 18, color: '#0f172a' }}>פרסם מסלול ציבורי</div>
-                <div style={{ fontSize: 12, color: C.faint, marginTop: 3 }}>יוצג בעמוד המסלולים + תקבלו +25 XP</div>
-              </div>
-              <button type="button" onClick={() => setShowPublishModal(null)} aria-label="סגור" style={{ border: 'none', background: '#f1f5f9', borderRadius: '50%', width: 34, height: 34, cursor: 'pointer', fontSize: 18, color: C.muted, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>×</button>
-            </div>
-            <div style={{ padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div>
-                <label htmlFor="mytrips-pub-title" style={{ fontWeight: 700, fontSize: 13, color: '#374151', display: 'block', marginBottom: 6 }}>כותרת ציבורית</label>
-                <input id="mytrips-pub-title" value={publishTitle} onChange={e => setPublishTitle(e.target.value)} maxLength={100}
-                  placeholder="למשל: מעיינות וגבינות ברמת הגולן"
-                  style={{ width: '100%', padding: '11px 13px', border: `1.5px solid ${C.line}`, borderRadius: 13, fontSize: 14, fontFamily: 'Heebo, sans-serif', outline: 'none', boxSizing: 'border-box' }}
-                  onFocus={e => { e.currentTarget.style.borderColor = C.purple; }}
-                  onBlur={e => { e.currentTarget.style.borderColor = C.line; }} />
-                <div style={{ fontSize: 11, color: C.faint, marginTop: 4 }}>
-                  {publishTitle.trim().length < 2 ? 'כותרת של 2 תווים לפחות' : 'כך יופיע המסלול לכולם'}
-                </div>
-              </div>
-              {([
-                ['mytrips-pub-desc', 'תיאור המסלול', publishDesc, setPublishDesc, 3, 'מה מיוחד במסלול? למי הוא מתאים? מה הייתם ממליצים?'],
-                ['mytrips-pub-poi', 'נקודות עניין', publishPOI, setPublishPOI, 2, 'מפל, תצפית, עץ עתיק — מה כדאי לשים לב?'],
-                ['mytrips-pub-stops', 'עצירות מומלצות', publishStops, setPublishStops, 2, 'היכן מומלץ לעצור ולהתעכב?'],
-              ] as const).map(([htmlId, label, value, setValue, rows, placeholder]) => (
-                <div key={htmlId}>
-                  <label htmlFor={htmlId} style={{ fontWeight: 700, fontSize: 13, color: '#374151', display: 'block', marginBottom: 6 }}>{label}</label>
-                  <textarea id={htmlId} value={value} onChange={e => setValue(e.target.value)} rows={rows} placeholder={placeholder}
-                    style={{ width: '100%', padding: '11px 13px', border: `1.5px solid ${C.line}`, borderRadius: 13, fontSize: 13, fontFamily: 'Heebo, sans-serif', resize: 'none', outline: 'none', boxSizing: 'border-box', lineHeight: 1.65 }}
-                    onFocus={e => { e.currentTarget.style.borderColor = C.purple; }}
-                    onBlur={e => { e.currentTarget.style.borderColor = C.line; }} />
-                </div>
-              ))}
-              <div style={{ display: 'flex', gap: 10 }}>
-                <button type="button" onClick={() => setShowPublishModal(null)}
-                  style={{ flex: 1, padding: '12px', borderRadius: 13, border: `1.5px solid ${C.line}`, background: '#fff', color: C.muted, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 14 }}>ביטול</button>
-                <button type="button" onClick={() => handlePublish(showPublishModal)} disabled={!!publishingId || publishTitle.trim().length < 2}
-                  aria-busy={!!publishingId}
-                  style={{ flex: 2, padding: '12px', borderRadius: 13, border: 'none', background: publishingId || publishTitle.trim().length < 2 ? C.faint : 'linear-gradient(135deg,#7c3aed,#6d28d9)', color: '#fff', fontWeight: 800, cursor: publishingId ? 'default' : 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-                  {publishingId ? <><Spinner /> מפרסם...</> : 'פרסם + קבל 25 XP'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+      {dialog && (
+        <RouteDialog key={`${dialog.mode}-${dialog.trip.id}`} mode={dialog.mode} trip={dialog.trip} busy={saving} onClose={() => setDialog(null)} onSubmit={handleSubmit}
+          footer={dialog.mode === 'edit' && dialog.trip.is_public
+            ? <Link to={`/trips/${dialog.trip.id}`} style={{ fontSize: 14, fontWeight: 700, color: '#047857' }}>עריכת העצירות, התמונות והסרטון</Link> : undefined} />
       )}
     </>
   );

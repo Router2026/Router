@@ -21,8 +21,8 @@ const poi = (id: string) => ({ id, name: `p${id}`, category: 'נחל', region: '
 const stop = (id: string, at: string) => ({ location_id: id, poi_name: `p${id}`, arrival_time: at, departure_time: '12:00', duration_minutes: 60 });
 const smart_plan = { route_title: 'יום בגולן', overview: 'טקסט של הסוכנים', stops: [stop('1', '10:00'), stop('2', '11:30')] };
 
-function open(agents: boolean) {
-  const state = { bucketPois: [poi('1'), poi('2')], alreadyOrdered: true, userLocation: { lat: 33, lng: 35.5 }, routeMeta: agents ? { smart_plan } : undefined };
+function open(agents: boolean, runId?: string) {
+  const state = { bucketPois: [poi('1'), poi('2')], alreadyOrdered: true, userLocation: { lat: 33, lng: 35.5 }, routeMeta: agents ? { smart_plan: { ...smart_plan, ai_run_id: runId } } : undefined };
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter initialEntries={[{ pathname: '/RouteGenerator', state }]}><RouteGenerator /></MemoryRouter>
@@ -66,6 +66,19 @@ describe('publishing from the route builder', { timeout: 20_000 }, () => {
     describeAs('  ');
     const sent = await publish();
     expect([sent.description, sent.user_description]).toEqual([undefined, undefined]);
+  });
+
+  it('sends the AI run only for a route the AI planner made', async () => {
+    open(true, 'run-1');
+    expect((await publish()).ai_run_id).toBe('run-1');
+  });
+
+  it('a hand-built route, or a bucket the AI only ordered, carries no AI run', async () => {
+    open(false);
+    expect((await publish()).ai_run_id).toBeUndefined();
+    cleanup(); sessionStorage.clear(); api.publicTrips.create.mockClear();
+    open(true);
+    expect((await publish()).ai_run_id).toBeUndefined();
   });
 
   it('saves the text of a hand-built route', async () => {

@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest, NextResponse } from "next/server";
 
 vi.mock("@/lib/db/raw-client", () => ({ rawDb: { query: vi.fn() } }));
-vi.mock("@/lib/xp/xp-service", () => ({ awardXp: vi.fn(), XP_REWARDS: { TRIP_SHARED: 10 } }));
 vi.mock("@/lib/trip-collab/authorize", () => ({ authorizeRoute: vi.fn() }));
 
 import { DELETE, POST } from "./route";

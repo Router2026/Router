@@ -184,7 +184,7 @@ export default function TripLive() {
             <div style={{ fontSize: 13, color: C.muted, marginBottom: 16 }}>{progress.done.length} עצירות בוקרו{progress.skipped.length ? `, ${progress.skipped.length} דולגו` : ''}.</div>
             {progress.done.length > 0 && (
               <button type="button" onClick={() => navigate(`/TripRecap?id=${tripId}`)} style={{ ...btn, width: '100%', background: C.accent, color: '#fff', marginBottom: 8 }}>
-                איך היה? דרגו את העצירות (+XP)
+                איך היה? דרגו את העצירות
               </button>
             )}
             <button type="button" onClick={() => navigate(`/TripDetail?id=${tripId}`)} style={{ ...btn, width: '100%', background: C.soft, color: C.deep }}>חזרה למסלול</button>

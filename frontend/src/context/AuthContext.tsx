@@ -11,8 +11,6 @@ export interface GuestUser {
   isGuest: true;
   username: string;
   id: 'guest';
-  xp_points: 0;
-  level: string;
 }
 
 interface AuthState {
@@ -44,7 +42,7 @@ const REFRESH_KEY = 'router_refresh_token';
 const GUEST_KEY = 'router_guest_mode';
 /** Last profile the server returned, so a signed-in user stays signed in with no connection. */
 const CACHED_USER_KEY = 'router_cached_user';
-const GUEST_USER: GuestUser = { isGuest: true, username: 'אורח', id: 'guest', xp_points: 0, level: 'אורח' };
+const GUEST_USER: GuestUser = { isGuest: true, username: 'אורח', id: 'guest' };
 
 function readCachedUser(): UserProfile | null {
   try {

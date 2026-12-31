@@ -1,3 +1,4 @@
+import { withinBudget } from "@/lib/ai-credits/spend";
 import { rawDb } from "@/lib/db/raw-client";
 import { cacheGet, cacheSet } from "@/lib/cache/mem-cache";
 import {
@@ -75,8 +76,13 @@ export interface SearchDeps {
   cache: { get<T>(key: string): T | null; set<T>(key: string, value: T, ttlS: number): void };
 }
 
+/** Upper estimates for the daily cap: text-embedding-3-small, and a ~700-token translation with 400 out. */
+const EMBED_USD_PER_MTOK = 0.02;
+const TRANSLATE_MAX_USD = 0.0005;
+
 let defaultDeps: SearchDeps | null = null;
 function getDefaultDeps(): SearchDeps {
+  const translator = new GroqQueryTranslator();
   defaultDeps ??= {
     db: rawDb,
     // Lazy: the provider constructor throws without OPENAI_API_KEY. Deferring it into
@@ -84,9 +90,10 @@ function getDefaultDeps(): SearchDeps {
     embedder: {
       model: EMBEDDING_MODEL,
       dimensions: EMBEDDING_DIMENSIONS,
-      embed: (texts, opts) => getEmbeddingProvider().embed(texts, opts),
+      // Inside the site's daily AI cap; past it embedQuery falls back to full-text search.
+      embed: (texts, opts) => withinBudget((texts.join("").length * EMBED_USD_PER_MTOK) / 1_000_000, () => getEmbeddingProvider().embed(texts, opts)),
     },
-    translator: new GroqQueryTranslator(),
+    translator: { toHebrew: (q, opts) => withinBudget(TRANSLATE_MAX_USD, () => translator.toHebrew(q, opts)).catch(() => null) },
     cache: { get: cacheGet, set: cacheSet },
   };
   return defaultDeps;

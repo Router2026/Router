@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { base44 } from '../api';
+import { base44, toast } from '../api';
 import LoadError from '../components/LoadError';
 import PageSkeleton from '../components/PageSkeleton';
 
@@ -20,7 +20,8 @@ export default function CommunityVideos() {
 
   const handleLike = async (id: string, current: number) => {
     if (likedIds.has(id)) return;
-    await base44.entities.VideoPost.update(id, { likes_count: current + 1 });
+    try { await base44.entities.VideoPost.update(id, { likes_count: current + 1 }); }
+    catch (err) { toast.error(err instanceof Error ? err.message : 'הלייק לא נשמר'); return; }
     setVideos(prev => prev.map(v => v.id === id ? { ...v, likes_count: v.likes_count + 1 } : v));
     setLikedIds(prev => new Set(prev).add(id));
   };

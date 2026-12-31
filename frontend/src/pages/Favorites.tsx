@@ -3,7 +3,7 @@
 
 import { useNavigate } from 'react-router-dom';
 import { MapContainer, CircleMarker, Tooltip, useMap } from 'react-leaflet';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { BaseTileLayer } from '../utils/mapTiles';
 import 'leaflet/dist/leaflet.css';
 import { useAuth } from '../context/AuthContext';
@@ -13,6 +13,8 @@ import Glyph from '../components/Glyph';
 import RatingBadges from '../components/RatingBadges';
 import { ratingFromRow } from '../utils/ratings';
 import LoadError from '../components/LoadError';
+import TripCard from '../components/community/TripCard';
+import { useSavedRoutes } from '../hooks/useTrips';
 import PageSkeleton from '../components/PageSkeleton';
 
 const DIFF_COLOR: Record<string, string> = {
@@ -24,6 +26,8 @@ export default function Favorites() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { favorites, loading, failed, refresh } = useFavorites();
+  const { data: savedRoutes = [] } = useSavedRoutes(!!user);
+  const [now] = useState(() => Date.now());
 
   if (!user) {
     return (
@@ -51,7 +55,7 @@ export default function Favorites() {
       <div style={{ background: '#fff', borderBottom: '1px solid #f0f0f0', padding: '24px 20px 20px' }}>
         <div className="wide-on-desktop" style={{ maxWidth: 680, margin: '0 auto' }}>
           <div style={{ fontSize: 24, fontWeight: 800, color: '#1a2e2a' }}>המועדפים שלי</div>
-          <div style={{ fontSize: 14, color: '#64748b', marginTop: 4 }}>{favorites.length} מיקומים שמורים</div>
+          <div style={{ fontSize: 14, color: '#64748b', marginTop: 4 }}>{favorites.length === 1 ? 'מקום אחד' : `${favorites.length} מקומות`}{savedRoutes.length > 0 && `, ${savedRoutes.length === 1 ? 'מסלול אחד' : `${savedRoutes.length} מסלולים`}`}</div>
         </div>
       </div>
 
@@ -78,6 +82,13 @@ export default function Favorites() {
 
       {/* List */}
       <div className="wide-on-desktop" style={{ maxWidth: 680, margin: '0 auto', padding: '20px 16px' }}>
+        {savedRoutes.length > 0 && (
+          <section aria-labelledby="saved-routes" style={{ marginBottom: 28 }}>
+            <h2 id="saved-routes" style={{ margin: '0 0 12px', fontSize: 18, fontWeight: 800, color: '#1a2e2a' }}>מסלולים שמורים</h2>
+            <div className="pt-grid">{savedRoutes.map(t => <TripCard key={t.id} trip={t} now={now} />)}</div>
+            <h2 style={{ margin: '28px 0 0', fontSize: 18, fontWeight: 800, color: '#1a2e2a' }}>מקומות</h2>
+          </section>
+        )}
         {loading && (
           <PageSkeleton header={false} />
         )}

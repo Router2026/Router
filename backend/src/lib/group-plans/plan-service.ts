@@ -3,6 +3,7 @@
 // plan_id, so an id from another plan never matches.
 
 import { rawDb } from "@/lib/db/raw-client";
+import { userImageSql } from "@/lib/users/user-image";
 import { assert, fail, PLAN_COLUMNS, type PlanRow } from "./http";
 import { can, LIMITS, type Actor, type ItemChange, type Role, type Stage } from "./permissions";
 import { hashGuestToken, inviteToken, invitePlanId, newGuestToken, verifyInvite } from "./tokens";
@@ -188,7 +189,7 @@ export interface PlanState {
 export async function getPlanState(plan: PlanRow, actor: Actor): Promise<PlanState> {
   const [members, places, dates, items, region, route] = await Promise.all([
     rawDb.query<PlanMember>(
-      `SELECT m.id, ${memberName("m", "u")} AS name, u.avatar_url, m.role, (m.user_id IS NULL) AS is_guest,
+      `SELECT m.id, ${memberName("m", "u")} AS name, ${userImageSql("avatar")} AS avatar_url, m.role, (m.user_id IS NULL) AS is_guest,
               m.rsvp, m.plus_count
          FROM plan_members m LEFT JOIN users u ON u.id = m.user_id
         WHERE m.plan_id = $1

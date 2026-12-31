@@ -6,16 +6,15 @@ vi.mock('@/lib/auth/tokens', () => ({ getUserFromRequest: vi.fn() }))
 vi.mock('@/lib/auth/rate-limit', () => ({ checkRateLimit: vi.fn(async () => true) }))
 vi.mock('@/lib/db/raw-client', () => ({ rawDb: { query: vi.fn() } }))
 vi.mock('@/lib/trip-agents/pipeline', () => ({ runTripPipeline: vi.fn() }))
-vi.mock('@/lib/ai-route/rate-limit', () => ({ consumeRouteQuota: vi.fn(), refundRouteQuota: vi.fn() }))
-vi.mock('@/lib/ai-route/daily-budget', () => ({ consumeDailyAiBudget: vi.fn() }))
+vi.mock('@/lib/ai-credits/plans', () => ({ startPlan: vi.fn() }))
+vi.mock('@/lib/ai-credits/devices', () => ({ rememberDevice: vi.fn() }))
 vi.mock('@/lib/ai-route/backup', () => ({ planBasicRoute: vi.fn() }))
 
 import { POST } from './route'
 import { getUserFromRequest } from '@/lib/auth/tokens'
 import { checkRateLimit } from '@/lib/auth/rate-limit'
 import { runTripPipeline } from '@/lib/trip-agents/pipeline'
-import { consumeRouteQuota, refundRouteQuota } from '@/lib/ai-route/rate-limit'
-import { consumeDailyAiBudget } from '@/lib/ai-route/daily-budget'
+import { startPlan } from '@/lib/ai-credits/plans'
 import { planBasicRoute } from '@/lib/ai-route/backup'
 import { rawDb } from '@/lib/db/raw-client'
 
@@ -48,9 +47,10 @@ const backupRoute = {
     arrival_time: '09:20', departure_time: '10:50', duration_minutes: 90, drive_minutes_from_prev: 20, distance_from_prev_km: 12, smart_insight: '' }],
 }
 
-const quota = (allowed: boolean) => ({ allowed, limit: 10, remaining: allowed ? 9 : 0, resetAt: new Date(Date.now() + 600_000) })
+const finish = vi.fn()
+const refused = (status: number, code: string) => ({ refused: { status, code, message: 'הודעה', allowance: { free_left: 0 } } })
 
-beforeEach(() => { vi.clearAllMocks(); (checkRateLimit as any).mockResolvedValue(true); (consumeRouteQuota as any).mockResolvedValue(quota(true)); (consumeDailyAiBudget as any).mockResolvedValue(true) })
+beforeEach(() => { vi.clearAllMocks(); (checkRateLimit as any).mockResolvedValue(true); (startPlan as any).mockResolvedValue({ run: { id: 'run-1', track: (fn: any) => fn(), finish } }) })
 
 describe('POST /api/ai/trip-agents', () => {
   it('rejects anonymous users', async () => {
@@ -59,14 +59,15 @@ describe('POST /api/ai/trip-agents', () => {
     expect(mockRun).not.toHaveBeenCalled()
   })
 
-  it('lets any signed-in user plan, charges the daily quota, and hides debug data from non-admins', async () => {
+  it('lets any signed-in user plan, charges one plan, and hides debug data from non-admins', async () => {
     mockUser.mockResolvedValue({ id: 7, is_admin: false })
     mockRun.mockResolvedValue(result)
     const ev = await lines(await POST(request({ query: 'מסלול מים בצפון' })))
-    expect(consumeRouteQuota).toHaveBeenCalledWith(7)
+    expect(startPlan).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }), 'plan_text')
     expect(ev.at(-1).type).toBe('result')
     expect(ev.at(-1).data.debug).toBeUndefined()
-    expect(refundRouteQuota).not.toHaveBeenCalled()
+    expect(ev.at(-1).data.plan.ai_run_id).toBe('run-1')
+    expect(finish.mock.calls).toEqual([[true]])
   })
 
   it('gives the plan back when the agents fail', async () => {
@@ -76,15 +77,15 @@ describe('POST /api/ai/trip-agents', () => {
     // No region in the text, so no backup either.
     const ev = await lines(await POST(request({ query: 'מסלול מים' })))
     expect(ev.at(-1)).toMatchObject({ type: 'error', code: 'GENERATION_ERROR' })
-    expect(refundRouteQuota).toHaveBeenCalledWith(7)
+    expect(finish.mock.calls[0]).toEqual([false])
   })
 
-  it('returns 429 when a non-admin is over the daily quota', async () => {
+  it.each([[429, 'AI_QUOTA'], [503, 'AI_PAUSED'], [403, 'UNVERIFIED']])('answers %i %s without running the agents', async (status, code) => {
     mockUser.mockResolvedValue({ id: 7, is_admin: false });
-    (consumeRouteQuota as any).mockResolvedValue(quota(false))
+    (startPlan as any).mockResolvedValue(refused(status, code))
     const res = await POST(request({ query: 'מסלול מים' }))
-    expect(res.status).toBe(429)
-    expect(res.headers.get('Retry-After')).toBeTruthy()
+    expect(res.status).toBe(status)
+    expect((await res.json()).error).toEqual({ code, message: 'הודעה', allowance: { free_left: 0 } })
     expect(mockRun).not.toHaveBeenCalled()
   })
 
@@ -116,7 +117,6 @@ describe('POST /api/ai/trip-agents', () => {
     expect(last.data.plan.stops[0]).toMatchObject({ id: 1, name: 'עין גדי', tip: 'טיפ', arrival: '08:00' })
     expect(JSON.stringify(last.data.plan)).not.toContain('internal')
     expect(last.data.debug).toBeDefined() // admin
-    expect(consumeRouteQuota).not.toHaveBeenCalled()
   })
 
   it('streams a Hebrew error when the pipeline fails or finds nothing', async () => {
@@ -131,34 +131,6 @@ describe('POST /api/ai/trip-agents', () => {
     ev = await lines(await POST(request({ query: 'מסלול מים' })))
     expect(ev.at(-1)).toMatchObject({ type: 'error', code: 'NO_PLACES' })
   })
-  it('uses the backup planner once the daily AI budget is spent; admins still get the agents', async () => {
-    (consumeDailyAiBudget as any).mockResolvedValue(false)
-    mockUser.mockResolvedValue({ id: 7, is_admin: false });
-    (rawDb.query as any).mockResolvedValue({ rows: [{ id: 2, name: 'גליל עליון', slug: 'galil_u' }] })
-    mockBackup.mockResolvedValue(backupRoute)
-    const ev = await lines(await POST(request({ query: 'מסלול מים בגליל העליון' })))
-    expect(mockRun).not.toHaveBeenCalled()
-    expect(ev.some((e) => e.type === 'step' && e.step === 'fallback')).toBe(true)
-    expect(ev.at(-1)).toMatchObject({ type: 'result', data: { plan: { source: 'backup', title: 'מסלול מהיר', stops: [{ id: 9, name: 'בניאס' }] } } })
-    // The region came from the text, without a model.
-    expect((rawDb.query as any).mock.calls[0][1]).toEqual(['galil_u'])
-    expect(refundRouteQuota).not.toHaveBeenCalled()
-
-    mockUser.mockResolvedValue({ id: 1, is_admin: true })
-    mockRun.mockResolvedValue(result)
-    await lines(await POST(request({ query: 'מסלול מים' })))
-    expect(mockRun).toHaveBeenCalled()
-  })
-
-  it('with no budget and no region in the text, asks for one and gives the plan back', async () => {
-    (consumeDailyAiBudget as any).mockResolvedValue(false)
-    mockUser.mockResolvedValue({ id: 7, is_admin: false })
-    const ev = await lines(await POST(request({ query: 'משהו נחמד ושקט' })))
-    expect(ev.at(-1)).toMatchObject({ type: 'error', code: 'AI_DAILY_LIMIT' })
-    expect(mockBackup).not.toHaveBeenCalled()
-    expect(refundRouteQuota).toHaveBeenCalledWith(7)
-  })
-
   it('falls back to the backup planner when the agents fail', async () => {
     mockUser.mockResolvedValue({ id: 7, is_admin: false })
     vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -166,8 +138,12 @@ describe('POST /api/ai/trip-agents', () => {
     (rawDb.query as any).mockResolvedValue({ rows: [{ id: 2, name: 'גליל עליון', slug: 'galil_u' }] })
     mockBackup.mockResolvedValue(backupRoute)
     const ev = await lines(await POST(request({ query: 'מסלול מים בגליל העליון' })))
-    expect(ev.at(-1)).toMatchObject({ type: 'result', data: { plan: { source: 'backup' } } })
-    expect(refundRouteQuota).not.toHaveBeenCalled()
+    expect(ev.some((e) => e.type === 'step' && e.step === 'fallback')).toBe(true)
+    expect(ev.at(-1)).toMatchObject({ type: 'result', data: { plan: { source: 'backup', title: 'מסלול מהיר', stops: [{ id: 9, name: 'בניאס' }] } } })
+    // The region came from the text, without a model; not an AI plan, so nothing is charged or marked.
+    expect((rawDb.query as any).mock.calls[0][1]).toEqual(['galil_u'])
+    expect(finish.mock.calls[0]).toEqual([false])
+    expect(ev.at(-1).data.plan.ai_run_id).toBeUndefined()
   })
 
   it('applies a tweak on top of what agent 1 read', async () => {

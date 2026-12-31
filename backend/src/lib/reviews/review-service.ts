@@ -18,7 +18,7 @@ export async function getReviews(locationId?: number): Promise<Review[]> {
 
 /**
  * One review per user per location (unique index, migration 0025): reviewing the same place
- * again replaces the earlier rating and text. XP and reviews_count are only awarded for the
+ * again replaces the earlier rating and text. reviews_count only goes up for the
  * first one. The rating also goes to location_ratings (see below).
  */
 export async function createReview(data: CreateReviewInput): Promise<Review> {
@@ -57,12 +57,11 @@ export async function createReview(data: CreateReviewInput): Promise<Review> {
     cacheDeletePrefix(`locations:id:${data.location_id}`);
   }
 
-  // Increment the user's review counter and award XP — first review of this place only
+  // Increment the user's review counter — first review of this place only
   if (data.user_id && inserted !== false) {
     await rawDb.query(
       `UPDATE users
-       SET reviews_count = reviews_count + 1,
-           xp_points     = xp_points + 20
+       SET reviews_count = reviews_count + 1
        WHERE id = $1`,
       [data.user_id]
     );

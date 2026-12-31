@@ -295,8 +295,8 @@ function RecapArt() {
         </div>
       </MiniCard>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        {[['ביקורת', 20], ['דיווח', 15], ['תמונה', 10], ['סיום טיול', 30]].map(([l, xp]) => (
-          <Pill key={l} active color="#d97706"><Award size={10} />{l} +{xp}</Pill>
+        {['ביקורת', 'דיווח', 'תמונה', 'סיום טיול'].map(l => (
+          <Pill key={l} active color="#d97706"><Award size={10} />{l}</Pill>
         ))}
       </div>
     </Frame>
@@ -351,12 +351,8 @@ function ProfileArt() {
   return (
     <Frame>
       <MiniCard style={{ marginBottom: 6 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-          <span style={t11}>רמה 4 · שועל שטח</span>
-          <span style={{ fontSize: 10, fontWeight: 800, color: GREEN }}>850 XP</span>
-        </div>
-        <div style={{ height: 6, background: '#e8f9f3', borderRadius: 3, marginTop: 5, overflow: 'hidden' }}>
-          <div style={{ width: '62%', height: '100%', background: GRAD }} />
+        <div style={{ display: 'flex', justifyContent: 'space-between', textAlign: 'center' }}>
+          {[['3', 'מסלולים'], ['7', 'דיווחים'], ['24', 'לייקים'], ['5', 'אומתו']].map(([n, l]) => <div key={l}><div style={t11}>{n}</div><div style={t10}>{l}</div></div>)}
         </div>
       </MiniCard>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
@@ -496,7 +492,7 @@ const ALL_STEPS: Step[] = [
     bullets: [
       'כוכבים ומשפט קצר הופכים לביקורת, ותמונה נוספת לגלריה של המקום.',
       'במקומות עם מים עונים "היו מים?", וזה שומר את המידע עדכני לכולם.',
-      'כל פעולה מזכה ב-XP ומעלה אתכם ברמה.',
+      'מסלול שאושר, דיווח שאומת ותמונות שאושרו מזכים בקרדיטים לתכנון AI.',
     ],
     art: <RecapArt />,
   },
@@ -527,9 +523,9 @@ const ALL_STEPS: Step[] = [
     title: 'הפרופיל שלכם',
     lead: 'הכל שלכם במקום אחד.',
     bullets: [
-      'הרמה וה-XP שלכם, והדיווחים האחרונים.',
+      'מה תרמתם לקהילה, כמה תכנוני AI נשארו, וההתראות.',
       'מועדפים, המסלולים שלי והמקומות שהוספתם.',
-      'מכירים מקום שחסר? הוסיפו אותו, ואחרי אישור הוא יופיע לכולם (+50 XP).',
+      'מכירים מקום שחסר? הוסיפו אותו, ואחרי אישור הוא יופיע לכולם.',
       'גם הסיור הזה נמצא כאן, אם תרצו לעבור עליו שוב.',
     ],
     art: <ProfileArt />,
@@ -541,7 +537,7 @@ const ALL_STEPS: Step[] = [
     bullets: [
       'שמירת מסלולים, סל מסלול ובנייה חכמה.',
       'תכנון קבוצתי עם חברים.',
-      'ביקורות, דיווחים, תמונות, הוספת מקומות ו-XP.',
+      'ביקורות, דיווחים, תמונות, הוספת מקומות ומעקב אחרי מטיילים.',
     ],
     guestOnly: true,
   },

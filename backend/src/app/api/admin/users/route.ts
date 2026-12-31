@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
   if (!(await requireAdmin(req))) return unauth();
   try {
     const { rows } = await rawDb.query(
-      `SELECT id, email, full_name, username, is_admin, xp_points, level,
+      `SELECT id, email, full_name, username, is_admin, badge_type,
               reports_count, reviews_count, trips_count, created_at
        FROM users ORDER BY created_at DESC`
     );

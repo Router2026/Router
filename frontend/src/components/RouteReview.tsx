@@ -12,7 +12,7 @@ import { Car, ChevronLeft, Compass, Lightbulb, MapPin, Pencil, X } from 'lucide-
 import { ROUTE_DESC_MAX, ROUTE_NAME_MAX, routeNameError } from '../utils/validation';
 
 export const TRIP_TYPES = [['יחיד', 'יחיד'], ['זוג', 'זוג'], ['משפחה', 'משפחה'], ['חברים', 'חברים']] as const;
-export const TRIP_DIFFICULTIES = [['קל - משפחות', '#16a34a'], ['בינוני', '#d97706'], ['קשה', '#dc2626'], ['מאתגר', '#7c3aed']] as const;
+export const TRIP_DIFFICULTIES = [['קל', '#16a34a'], ['בינוני', '#d97706'], ['קשה', '#dc2626'], ['מאתגר', '#7c3aed']] as const;
 
 export interface RouteDetails {
   tripType: string;

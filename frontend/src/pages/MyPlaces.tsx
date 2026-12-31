@@ -252,7 +252,7 @@ export default function MyPlaces() {
               עדיין לא הוספת מיקומים
             </div>
             <div style={{ color: '#64748b', fontSize: 14, maxWidth: 260, margin: '0 auto 20px' }}>
-              שתפו את המקומות האהובים עליך עם הקהילה וקבלו XP על כל אישור!
+              שתפו את המקומות האהובים עליך עם הקהילה. אחרי האישור הם יופיעו לכולם.
             </div>
             <button
               onClick={() => navigate('/ContributePOI')}

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRouteById, deleteRoute, updateRoute, canViewRoute, isRoutePerson, withShareKey, forOutsiders, frameFor } from "@/lib/routes/route-service";
+import { syncRouteCredits } from "@/lib/ai-credits/contributions";
 import { getUserFromRequest } from "@/lib/auth/tokens";
 import { routeNameProblem } from "@/lib/routes/route-name";
 import { successResponse, errorResponse } from "@/lib/api/response";
@@ -29,7 +30,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
  * Changing a route needs a signed-in owner (or an admin). Returns the route id, or the error
  * response to send.
  */
-async function authorizeOwner(req: NextRequest, rawId: string): Promise<{ routeId: number; userId: number } | { error: NextResponse }> {
+async function authorizeOwner(req: NextRequest, rawId: string): Promise<{ routeId: number; userId: number; ownerId: number | undefined } | { error: NextResponse }> {
   const auth = await getUserFromRequest(req);
   if (!auth) {
     return { error: NextResponse.json(errorResponse("Unauthorized", "AUTH_ERROR"), { status: 401 }) };
@@ -45,7 +46,7 @@ async function authorizeOwner(req: NextRequest, rawId: string): Promise<{ routeI
   if (!auth.is_admin && existing.user_id !== auth.id) {
     return { error: NextResponse.json(errorResponse("Forbidden", "FORBIDDEN"), { status: 403 }) };
   }
-  return { routeId, userId: auth.id };
+  return { routeId, userId: auth.id, ownerId: existing.user_id };
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -56,6 +57,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
 
     await deleteRoute(authz.routeId);
     invalidatePublicTripsCache();
+    await syncRouteCredits(authz.routeId, authz.ownerId); // credits given for it go back
     return NextResponse.json(successResponse({ deleted: true }));
   } catch (err) {
     console.error("[DELETE /api/routes/[id]]", err);

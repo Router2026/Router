@@ -20,7 +20,7 @@ import { runBucketPipeline, toSmartPlan } from '@/lib/trip-agents/bucket';
 import { dayForStart } from '@/lib/trip-agents/trip-day';
 import { checkRateLimit } from '@/lib/auth/rate-limit';
 import { getUserFromRequest } from '@/lib/auth/tokens';
-import { consumeDailyAiBudget } from '@/lib/ai-route/daily-budget';
+import { withFreeRun } from '@/lib/ai-credits/plans';
 import { ndjsonResponse, wantsNdjson } from '@/lib/api/ndjson';
 import type { StepListener } from '@/lib/trip-agents/progress';
 import type { BucketPoi } from '@/lib/trip-bucket/types';
@@ -75,15 +75,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Site-wide daily cap: once it runs out, agent 5 writes the plain summary (no model).
-    const useModel = await consumeDailyAiBudget();
+    // The user picked the places, so this is not charged as an AI plan. Past the site's daily cap,
+    // agent 5 writes the plain summary (no model).
+    const build = (onStep?: StepListener) =>
+      withFreeRun(user.id, 'smart_build', (useModel) => buildSmart(pois, origin, startTime, useModel, onStep));
 
     // ── Steps 2 & 3: trip agents 3 (conditions) → 4 (planner) → 5 (summary) ─
     // `Accept: application/x-ndjson` streams each agent's progress, then the result line.
     if (wantsNdjson(req)) {
       return ndjsonResponse(async (send) => {
         try {
-          const data = await buildSmart(pois, origin, startTime, useModel, (step, phase, detail) => send({ type: 'step', step, phase, ...(detail ? { detail } : {}) }));
+          const data = await build((step, phase, detail) => send({ type: 'step', step, phase, ...(detail ? { detail } : {}) }));
           send({ type: 'result', data });
         } catch (err) {
           console.error('[POST /api/trip-bucket/smart-build] stream', err);
@@ -91,7 +93,7 @@ export async function POST(req: NextRequest) {
         }
       });
     }
-    return NextResponse.json(successResponse(await buildSmart(pois, origin, startTime, useModel)), { status: 200 });
+    return NextResponse.json(successResponse(await build()), { status: 200 });
   } catch (err) {
     console.error('[POST /api/trip-bucket/smart-build]', err);
     return NextResponse.json(

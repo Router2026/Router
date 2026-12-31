@@ -115,17 +115,10 @@ export const HEBREW = {
     },
     profile: {
         title: "פרופיל",
-        level: "דרגת מטייל",
-        xp: "נקודות XP",
         stats: {
             reports: "דיווחים",
             reviews: "ביקורות",
             trips: "מסלולים"
-        },
-        xpGain: {
-            video: "העלאת וידאו",
-            review: "כתיבת ביקורת",
-            trip: "מסלול שהושלם"
         },
         actions: {
             planner: "מתכנן מסלול AI",

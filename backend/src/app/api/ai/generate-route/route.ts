@@ -4,8 +4,9 @@
 //
 // Planner: the trip agents (src/lib/trip-agents/, agents 2–6; the form replaces agent 1). The backup
 // is the non-AI planner (src/lib/ai-route/generate.ts) with agent 3's weather rules: it runs when the
-// agents fail, time out or find nothing, when the daily AI budget is spent, and always when
-// ROUTE_PLANNER=basic (switchable on Vercel without a deploy).
+// agents fail, time out or find nothing (the plan is then given back), and always when
+// ROUTE_PLANNER=basic (switchable on Vercel without a deploy; nothing is charged then).
+// An AI plan costs a free plan of the month or a credit: lib/ai-credits/plans.ts.
 
 import { NextRequest, NextResponse } from "next/server";
 import { successResponse, errorResponse } from "@/lib/api/response";
@@ -16,8 +17,9 @@ import { planBasicRoute } from "@/lib/ai-route/backup";
 import { parseRouteRequest, type ApiRoute, type ParsedRouteRequest } from "@/lib/ai-route/http";
 import { ndjsonResponse, wantsNdjson, type StreamSend } from "@/lib/api/ndjson";
 import type { StepListener } from "@/lib/trip-agents/progress";
-import { consumeRouteQuota, refundRouteQuota } from "@/lib/ai-route/rate-limit";
-import { consumeDailyAiBudget } from "@/lib/ai-route/daily-budget";
+import { startPlan, type AiRun } from "@/lib/ai-credits/plans";
+import { rememberDevice } from "@/lib/ai-credits/devices";
+import { checkRateLimit } from "@/lib/auth/rate-limit";
 import { AgentsTimeoutError, planWithAgents, routePlanner } from "@/lib/trip-agents/wizard-planner";
 import { WeatherBlockedError } from "@/lib/trip-agents/fallback-weather";
 import { resolveTripDay } from "@/lib/trip-agents/wizard";
@@ -26,6 +28,9 @@ import { resolveConstraints } from "@/lib/trip-agents/day-request";
 
 // The agents take ~25-38 s (capped at 80 s); the backup ~1-3 s. Fluid compute is on (up to 300 s on Hobby).
 export const maxDuration = 90;
+
+/** On top of the monthly quota: each request also runs weather and place searches. */
+const RATE_LIMIT_PER_MIN = 6;
 
 const WEATHER_BLOCKED_MESSAGE = "בתאריך הזה מזג האוויר לא מאפשר לטייל בבטחה במקומות באזור (שיטפונות, גשם כבד או חום קיצוני). נסו תאריך אחר או אזור אחר";
 
@@ -50,8 +55,7 @@ export async function POST(req: NextRequest) {
   const input: ParsedRouteRequest = { ...parsed.value, date: day.date, dayStart: day.dayStart, dayEnd: day.dayEnd };
   const withDay = (route: ApiRoute): ApiRoute => ({ ...route, trip_date: day.date, notice: day.notice });
 
-  /** Set once the plan is counted, so a failed plan can be given back. */
-  let charged = false;
+  let run: AiRun | null = null;
   try {
     const { rows: regionRows } = await rawDb.query<{ id: number; name: string; slug: string }>(
       `SELECT id, name, slug FROM regions WHERE name = $1 OR slug = $1 LIMIT 1`,
@@ -66,35 +70,30 @@ export async function POST(req: NextRequest) {
       if (conflicts.length) return NextResponse.json({ data: null, error: pinConflict(conflicts) }, { status: 422 });
     }
 
-    // Counted only after the request is valid, so typos do not burn quota. Admins tune the
-    // planner and aren't capped.
-    const quota = user.is_admin ? null : await consumeRouteQuota(user.id);
-    const rateHeaders: Record<string, string> = quota ? {
-      "X-RateLimit-Limit": String(quota.limit),
-      "X-RateLimit-Remaining": String(quota.remaining),
-      "X-RateLimit-Reset": String(Math.floor(quota.resetAt.getTime() / 1000)),
-    } : {};
-    if (quota && !quota.allowed) {
-      const retryAfter = Math.max(1, Math.ceil((quota.resetAt.getTime() - Date.now()) / 1000));
-      return fail(429, "DAILY_QUOTA", `ניצלת את ${quota.limit} התכנונים של היום. אפשר לתכנן שוב מחר`, {
-        ...rateHeaders,
-        "Retry-After": String(retryAfter),
-      });
+    if (!(await checkRateLimit(`generate-route:${user.id}`, RATE_LIMIT_PER_MIN, 60_000))) {
+      return fail(429, "RATE_LIMITED", "יותר מדי בקשות, נסו שוב בעוד דקה", { "Retry-After": "60" });
     }
 
-    // Site-wide daily cap: once it runs out, plan without any model (deterministic planner).
-    const useModels = await consumeDailyAiBudget();
+    // Charged only after the request is valid, so typos cost nothing.
+    if (routePlanner() === "agents") {
+      await rememberDevice(req, user.id);
+      const started = await startPlan(user, "plan_form");
+      if ("refused" in started) {
+        const { status, code, message, allowance } = started.refused;
+        return NextResponse.json({ data: null, error: { code, message, allowance } }, { status });
+      }
+      run = started.run;
+    }
 
     // With `Accept: application/x-ndjson` the client gets the agents' progress live, then the
     // route; otherwise one JSON response as before.
     if (wantsNdjson(req)) {
       return ndjsonResponse(async (send) => {
         try {
-          const route = await planForUser(input, region, user.id, useModels, send);
+          const route = await planForUser(input, region, user.id, run, send);
           send({ type: "result", data: withDay(route) });
         } catch (err) {
-          // No route came out of it: give the plan back.
-          if (quota) await refundRouteQuota(user.id);
+          await run?.finish(false); // no route came out of it: give the plan back
           if (err instanceof NoCandidatesError) {
             send({ type: "error", code: "NO_LOCATIONS", message: "לא נמצאו מקומות באזור שנבחר" });
             return;
@@ -110,14 +109,13 @@ export async function POST(req: NextRequest) {
           console.error("[POST /api/ai/generate-route] stream", err);
           send({ type: "error", code: "GENERATION_ERROR", message: "יצירת המסלול נכשלה. נסו שוב בעוד רגע" });
         }
-      }, rateHeaders);
+      });
     }
 
-    charged = quota !== null;
-    const route = await planForUser(input, region, user.id, useModels);
-    return NextResponse.json(successResponse(withDay(route)), { status: 200, headers: rateHeaders });
+    const route = await planForUser(input, region, user.id, run);
+    return NextResponse.json(successResponse(withDay(route)), { status: 200 });
   } catch (err) {
-    if (charged) await refundRouteQuota(user.id);
+    await run?.finish(false);
     if (err instanceof NoCandidatesError) {
       return fail(404, "NO_LOCATIONS", "לא נמצאו מקומות באזור שנבחר");
     }
@@ -135,32 +133,35 @@ export async function POST(req: NextRequest) {
 
 /**
  * 1. Trip agents (default); any failure falls through to 2. the non-AI planner with the weather
- * rules (also when ROUTE_PLANNER=basic, or with `useModels: false` once the daily AI budget is
- * spent). `send` streams progress lines to the client when given.
+ * rules (also when ROUTE_PLANNER=basic: `run` is then null). The run is closed here: kept as an AI plan
+ * when the agents made the route, given back when the backup did. `send` streams progress lines.
  */
 async function planForUser(
   input: ParsedRouteRequest,
   region: { id: number; name: string; slug: string },
   userId: number | string,
-  useModels: boolean,
+  run: AiRun | null,
   send?: StreamSend,
 ): Promise<ApiRoute> {
-  if (useModels && routePlanner() === "agents") {
+  if (run) {
     const started = Date.now();
     try {
       const onStep: StepListener | undefined = send && ((step, phase, detail) => send({ type: "step", step, phase, ...(detail ? { detail } : {}) }));
-      const agentRoute = await planWithAgents(input, region, undefined, onStep);
+      const agentRoute = await run.track(() => planWithAgents(input, region, undefined, onStep));
       if (agentRoute) {
+        await run.finish(true);
         console.info("[ai-route] planned", JSON.stringify({
           userId, regionId: region.id, planner: "agents", stops: agentRoute.stops.length, ms: Date.now() - started,
         }));
-        return agentRoute;
+        // Only this id marks the saved route as AI-made (lib/ai-credits/plans.ts isOwnAiPlan).
+        return { ...agentRoute, ai_run_id: run.id };
       }
       console.warn("[ai-route] agents found fewer than 2 stops; using the backup planner");
     } catch (err) {
       if (err instanceof PinConflictError) throw err; // the backup can't solve it either
       console.error(`[ai-route] agents ${err instanceof AgentsTimeoutError ? "timed out" : "failed"}; using the backup planner`, err);
     }
+    await run.finish(false);
     send?.({ type: "step", step: "fallback", phase: "start", detail: "הסוכנים לא סיימו בזמן — עובר לתכנון מהיר" });
   }
 

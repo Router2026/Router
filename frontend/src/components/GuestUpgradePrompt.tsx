@@ -18,7 +18,7 @@ const FEATURE_PERKS: Record<string, { icon: string; perks: string[] }> = {
   },
   'הוספת ביקורת': {
     icon: '⭐',
-    perks: ['שתפו חוויות מהשטח', 'עזרו לטיילים אחרים', 'צברו נקודות XP'],
+    perks: ['שתפו חוויות מהשטח', 'עזרו לטיילים אחרים', 'קבלו קרדיטים לתכנון AI'],
   },
   'דיווח': {
     icon: '🚨',
@@ -30,7 +30,7 @@ const FEATURE_PERKS: Record<string, { icon: string; perks: string[] }> = {
   },
 };
 
-const DEFAULT_PERKS = ['שמור ושתף מסלולים', 'הוסף ביקורות ותמונות', 'צבור XP ועלה ברמות'];
+const DEFAULT_PERKS = ['שמור ושתף מסלולים', 'הוסף ביקורות ותמונות', 'עקבו אחרי מטיילים וקבלו התראות'];
 
 interface Props {
   feature?: string;

@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 
 const mockDb = vi.hoisted(() => ({ query: vi.fn() }))
 vi.mock('@/lib/db/raw-client', () => ({ rawDb: mockDb }))
-vi.mock('@/lib/public-trips/public-trips-service', () => ({ getPublicTrips: vi.fn(async () => [{ id: 9, title: 'x', creator_avatar: 'data:big' }]) }))
+vi.mock('@/lib/public-trips/public-trips-service', () => ({ getPublicTrips: vi.fn(async () => [{ id: 9, title: 'x', }]) }))
 
 import { findUserIdByUsername, getPublicUserPage } from './public-profile'
 

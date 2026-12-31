@@ -364,6 +364,8 @@ export default function RouteGenerator() {
   const buildRoutePayload = () => {
     return {
       name: routeName.trim(),
+      // Marks the route as AI-planned; the server checks that it really is one of this user's plans.
+      ai_run_id: schedule.planned ? plan?.ai_run_id : undefined,
       description: description.trim() || undefined,
       why: schedule.planned ? (plan?.why || null) : null,
       region: regionName || undefined,

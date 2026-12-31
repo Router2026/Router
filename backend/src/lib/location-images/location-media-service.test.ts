@@ -9,7 +9,7 @@ const { query, put, del, upload, getPublicUrl } = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/db/raw-client', () => ({ rawDb: { query } }))
-vi.mock('@/lib/xp/xp-service', () => ({ awardXp: vi.fn(), XP_REWARDS: { PHOTO_UPLOAD: 10 } }))
+vi.mock('@/lib/ai-credits/contributions', () => ({ syncPhotoCredits: vi.fn() }))
 vi.mock('@/lib/db/supabase', () => ({
   supabaseAdmin: { storage: { from: () => ({ upload, getPublicUrl }) } },
 }))

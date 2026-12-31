@@ -134,7 +134,7 @@ function ratingFields(row: Record<string, unknown>) {
   };
 }
 
-function openingHoursLines(v: unknown): string[] | undefined {
+export function openingHoursLines(v: unknown): string[] | undefined {
   const lines = (v as { weekdayDescriptions?: unknown } | null)?.weekdayDescriptions;
   return Array.isArray(lines) && lines.every(l => typeof l === "string") ? lines : undefined;
 }

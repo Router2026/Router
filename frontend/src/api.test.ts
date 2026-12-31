@@ -31,7 +31,7 @@ afterEach(() => {
 describe('api auth', () => {
   it('auth.login returns user and token', async () => {
     mockFetch.mockResolvedValue(mockOk({
-      data: { user: { id: 1, username: 'alice', xp_points: 0, level: 'מתחיל' }, token: 'abc' },
+      data: { user: { id: 1, username: 'alice' }, token: 'abc' },
     }))
     const result = await api.auth.login('alice@test.com', 'pass')
     expect(result.token).toBe('abc')
@@ -55,11 +55,11 @@ describe('api auth', () => {
 
   it('auth.me calls /auth/me and maps user', async () => {
     mockFetch.mockResolvedValue(mockOk({
-      data: { id: 2, username: 'bob', xp_points: 100, level: 'חוקר' },
+      data: { id: 2, username: 'bob', badge_type: 'router' },
     }))
     const user = await api.auth.me('tok')
     expect(user.username).toBe('bob')
-    expect(user.xp_points).toBe(100)
+    expect(user.badge_type).toBe('router')
   })
 })
 

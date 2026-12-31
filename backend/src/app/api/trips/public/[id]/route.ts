@@ -9,7 +9,7 @@ import { getUserFromRequest } from "@/lib/auth/tokens";
 import { invalidatePublicTripsCache } from "@/lib/public-trips/feed-cache";
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -18,7 +18,8 @@ export async function GET(
     if (Number.isNaN(tripId)) {
       return NextResponse.json(errorResponse("Invalid trip id", "VALIDATION_ERROR"), { status: 400 });
     }
-    const trip = await getPublicTripById(tripId);
+    const viewer = await getUserFromRequest(req).catch(() => null);
+    const trip = await getPublicTripById(tripId, viewer);
     if (!trip) {
       return NextResponse.json(errorResponse("Trip not found", "NOT_FOUND"), { status: 404 });
     }
@@ -54,21 +55,22 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     const body = await req.json();
 
-    // Branch 1 — Publish: flip is_public flag and award XP
+    // Branch 1 — Publish: flip the is_public flag
     if (body.is_public === true) {
       // The publish dialog's title and texts come with the same request.
       if (body.title !== undefined && (typeof body.title !== "string" || body.title.trim().length < 2)) {
         return NextResponse.json(errorResponse("Title must be at least 2 characters", "VALIDATION_ERROR"), { status: 400 });
       }
       const media = pickMedia(body);
-      const { trip, xp } = await publishRoute(tripId, auth.id, {
+      const trip = await publishRoute(tripId, auth.id, {
         title: body.title,
         user_description: media?.user_description,
         points_of_interest: media?.points_of_interest,
         recommended_stops: media?.recommended_stops,
+        best_seasons: body.best_seasons, entry_cost: body.entry_cost, needs_booking: body.needs_booking, is_circular: body.is_circular,
       });
       invalidatePublicTripsCache();
-      return NextResponse.json(successResponse({ ...trip, xp_awarded: xp }));
+      return NextResponse.json(successResponse(trip));
     }
 
     // Branch 2 — Media / description update: any of these fields present
@@ -76,7 +78,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (media) {
       await updateRouteMedia(tripId, auth.id, media);
       invalidatePublicTripsCache();
-      const updated = await getPublicTripById(tripId);
+      const updated = await getPublicTripById(tripId, auth);
       return NextResponse.json(successResponse(updated));
     }
 
@@ -84,9 +86,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (!Array.isArray(body.location_ids)) {
       return NextResponse.json(errorResponse("location_ids array, is_public flag, or media fields required", "VALIDATION_ERROR"), { status: 400 });
     }
+    if (body.location_ids.length > 50 || !body.location_ids.every((n: unknown) => Number.isInteger(n) && (n as number) > 0)) {
+      return NextResponse.json(errorResponse("location_ids must be place ids", "VALIDATION_ERROR"), { status: 400 });
+    }
     await updateRouteStops(tripId, auth.id, body.location_ids);
     invalidatePublicTripsCache();
-    const updated = await getPublicTripById(tripId);
+    const updated = await getPublicTripById(tripId, auth);
     return NextResponse.json(successResponse(updated));
   } catch (err: any) {
     if (err?.code === "NOT_FOUND") return NextResponse.json(errorResponse("Not authorized", "NOT_FOUND"), { status: 403 });
