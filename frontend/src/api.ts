@@ -675,13 +675,13 @@ export interface PublicTripLocation {
 
 export interface RouteComment {
   id: number; route_id: number; user_id: number;
-  username: string; avatar_url: string | null;
+  username: string; author_name?: string; avatar_url: string | null;
   content: string; created_at: string;
 }
 
 export interface CommunityMedia {
   id: number; route_id: number; user_id: number;
-  username: string; avatar_url: string | null;
+  username: string; author_name?: string; avatar_url: string | null;
   media_type: 'image' | 'video'; url: string;
   caption: string | null; created_at: string;
 }
@@ -693,7 +693,8 @@ export interface RouteImage {
 export interface PublicTrip {
   id: number; user_id: number; title: string; description: string | null;
   route_geojson: object | null; is_public: boolean; created_at: string;
-  creator_username: string; creator_avatar: string | null;
+  /** The name to show; the username only until the server sends one. */
+  creator_name?: string; creator_username: string; creator_avatar: string | null;
   creator_xp: number; location_count: number; locations: PublicTripLocation[];
   region?: string; difficulty?: string; style?: string; total_duration_hours?: number; total_distance_km?: number; group_type?: string;
   // user content

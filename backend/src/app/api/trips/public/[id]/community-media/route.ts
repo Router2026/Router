@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest } from "@/lib/auth/tokens";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { rawDb } from "@/lib/db/raw-client";
+import { PUBLIC_NAME } from "@/lib/users/public-name";
 import { awardXp, XP_REWARDS } from "@/lib/xp/xp-service";
 
 type Params = { params: Promise<{ id: string }> };
@@ -15,6 +16,7 @@ function rowToMedia(r: Record<string, unknown>) {
     route_id:     r.route_id   as number,
     user_id:      r.user_id    as number,
     username:     r.username   as string,
+    author_name:  (r.author_name as string) || (r.username as string),
     avatar_url:   (r.avatar_url as string) || null,
     media_type:   r.media_type as "image" | "video",
     url:          r.url        as string,
@@ -30,7 +32,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
     if (Number.isNaN(routeId)) return NextResponse.json(errorResponse("Invalid id", "VALIDATION_ERROR"), { status: 400 });
 
     const { rows } = await rawDb.query(
-      `SELECT m.*, u.username, u.avatar_url
+      `SELECT m.*, u.username, ${PUBLIC_NAME} AS author_name, u.avatar_url
        FROM route_community_media m
        JOIN users u ON u.id = m.user_id
        WHERE m.route_id = $1
@@ -72,8 +74,8 @@ export async function POST(req: NextRequest, { params }: Params) {
     );
     const media = rows[0];
 
-    // Fetch username for response
-    const { rows: userRows } = await rawDb.query(`SELECT username, avatar_url FROM users WHERE id = $1`, [auth.id]);
+    // The author, for the response
+    const { rows: userRows } = await rawDb.query(`SELECT u.username, ${PUBLIC_NAME} AS author_name, u.avatar_url FROM users u WHERE u.id = $1`, [auth.id]);
     const xp = await awardXp(auth.id, XP_REWARDS.PHOTO_UPLOAD).catch(() => undefined);
 
     return NextResponse.json(successResponse({ ...rowToMedia({ ...media, ...userRows[0] }), xp_awarded: xp }), { status: 201 });

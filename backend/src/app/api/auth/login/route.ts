@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
           `INSERT INTO users (email, full_name, username, is_admin, xp_points, level, email_verified)
            VALUES ($1, $2, $3, false, 0, 'מטייל מתחיל', true)
            RETURNING id, email, full_name, username, is_admin, xp_points, level, reports_count, reviews_count, trips_count`,
-          [normalizedEmail, meta.full_name || normalizedEmail, meta.username || normalizedEmail.split('@')[0]]
+          [normalizedEmail, meta.full_name || normalizedEmail.split('@')[0], meta.username || normalizedEmail.split('@')[0]]
         );
         rows = result.rows;
       }

@@ -41,13 +41,14 @@ describe('toggleRouteLike', () => {
 
 describe('addRouteComment', () => {
   it('inserts, bumps the count and returns the author in one query', async () => {
-    const comment = { id: 9, route_id: 1, user_id: 8, username: 'dana', avatar_url: null, content: 'יפה', created_at: new Date() }
+    const comment = { id: 9, route_id: 1, user_id: 8, username: 'dana', author_name: 'דנה', avatar_url: null, content: 'יפה', created_at: new Date() }
     mockDb.query.mockResolvedValueOnce({ rows: [comment] })
     expect(await addRouteComment(1, 8, '  יפה  ')).toEqual(comment)
     expect(mockDb.query).toHaveBeenCalledTimes(1)
     const [sql, params] = mockDb.query.mock.calls[0]
     expect(sql).toContain('INSERT INTO route_comments')
     expect(sql).toContain('comments_count')
+    expect(sql).toContain('AS author_name')
     expect(params).toEqual([1, 8, 'יפה'])
   })
 })

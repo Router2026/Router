@@ -2,6 +2,7 @@
 // Handles likes, comments, ratings, and media uploads for public routes.
 
 import { rawDb } from "@/lib/db/raw-client";
+import { PUBLIC_NAME } from "@/lib/users/public-name";
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -10,6 +11,8 @@ export interface RouteComment {
   route_id: number;
   user_id: number;
   username: string;
+  /** The name to show. */
+  author_name: string;
   avatar_url: string | null;
   content: string;
   created_at: Date;
@@ -75,7 +78,7 @@ export async function addRouteComment(routeId: number, userId: number, content: 
      ), bump AS (
        UPDATE routes SET comments_count = COALESCE(comments_count, 0) + 1 WHERE id = $1
      )
-     SELECT ins.id, ins.route_id, ins.user_id, u.username, u.avatar_url, ins.content, ins.created_at
+     SELECT ins.id, ins.route_id, ins.user_id, u.username, ${PUBLIC_NAME} AS author_name, u.avatar_url, ins.content, ins.created_at
      FROM ins JOIN users u ON u.id = ins.user_id`,
     [routeId, userId, content.trim()]
   );
@@ -86,7 +89,7 @@ export async function addRouteComment(routeId: number, userId: number, content: 
 
 export async function getRouteComments(routeId: number): Promise<RouteComment[]> {
   const { rows } = await rawDb.query(
-    `SELECT rc.id, rc.route_id, rc.user_id, u.username, u.avatar_url, rc.content, rc.created_at
+    `SELECT rc.id, rc.route_id, rc.user_id, u.username, ${PUBLIC_NAME} AS author_name, u.avatar_url, rc.content, rc.created_at
      FROM route_comments rc
      JOIN users u ON u.id = rc.user_id
      WHERE rc.route_id = $1
