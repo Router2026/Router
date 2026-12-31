@@ -213,6 +213,9 @@ const BASE_SELECT = `
 
 // ── public API ─────────────────────────────────────────────────────────────
 
+/** The route builder's style names, and what the AI planner calls the same thing. */
+const STYLE_ALIASES: Record<string, string[]> = { "נוף": ["צילום"], "מסלולים": ["טיולים"], "חופים": ["חוף"] };
+
 export async function getPublicTrips(query: PublicTripsQuery = {}): Promise<PublicTrip[]> {
   const conditions: string[] = ["r.is_public = TRUE", "r.user_id IS NOT NULL"];
   const params: unknown[]    = [];
@@ -230,8 +233,9 @@ export async function getPublicTrips(query: PublicTripsQuery = {}): Promise<Publ
     conditions.push(`r.difficulty = $${params.length}`);
   }
   if (query.style) {
-    params.push(query.style);
-    conditions.push(`r.style = $${params.length}`);
+    // A route can have several, in one column: "טבע, מים".
+    params.push([query.style, ...(STYLE_ALIASES[query.style] ?? [])]);
+    conditions.push(`regexp_split_to_array(r.style, '\\s*,\\s*') && $${params.length}::text[]`);
   }
   if (query.group_type) {
     params.push(query.group_type);

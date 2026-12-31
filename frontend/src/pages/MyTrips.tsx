@@ -269,6 +269,8 @@ export default function MyTrips() {
       // Publish the route itself (not a copy), so it shows as public here after a reload too.
       const desc = publishDesc.trim();
       const title = publishTitle.trim();
+      // The dialog opens with the route's text: emptied there, it must not be published.
+      if (!desc && trip.description) await api.trips.update(id, { description: '' });
       const result = await api.publicTrips.publish(Number(id), {
         title: title && title !== trip.name ? title : undefined,
         user_description: desc && desc !== trip.description ? desc : undefined,
@@ -392,7 +394,7 @@ export default function MyTrips() {
                       onCancelDelete={() => setConfirmId(null)}
                       onDelete={() => handleDelete(id)}
                       onShare={() => handleShare(id)}
-                      onPublish={() => { setPublishTitle(trip.name ?? ''); setShowPublishModal(id); }}
+                      onPublish={() => { setPublishTitle(trip.name ?? ''); setPublishDesc(trip.description ?? ''); setPublishPOI(''); setPublishStops(''); setShowPublishModal(id); }}
                       onOpenPublic={() => navigate(`/trips/${id}`)}
                     />
                   );

@@ -13,14 +13,20 @@ import { useAgentRun } from '../hooks/useAgentRun';
 import { readSession, useKeptOnlyOnBack, writeSession } from '../hooks/useSessionState';
 import { SMART_BUILD_AGENTS } from '../utils/agents';
 import RouteReview, { type RouteDetails } from '../components/RouteReview';
+import StylePicker from '../components/StylePicker';
 import RouteGeneratingOverlay from '../components/RouteGeneratingOverlay';
 import RegionStep from '../components/route-builder/RegionStep';
 import PlacesStep, { SMART_BUILD_MAX } from '../components/route-builder/PlacesStep';
 import { planDeparture, buildSchedule, haversineKm as haversineLatLng, routeDistanceKm, type PlanMeta } from '../utils/routeSchedule';
 import { defaultTripSchedule } from '../utils/aiRoutePlanner';
 import { frameToSave } from '../utils/savedTrip';
+import { joinStyles } from '../utils/tripStyles';
+import { ROUTE_DESC_MAX } from '../utils/validation';
 import type { LatLng } from '../utils/types';
 import { Check, ChevronRight, Route, X } from 'lucide-react';
+
+/** The agents' own words about the day: where the description starts from. */
+const planText = (plan: PlanMeta | null | undefined): string => (plan?.overview || plan?.route_description || '').trim();
 
 /** Places per region request (the API caps a page at 100) and how many pages to load at most. */
 const PLACES_PAGE = 100;
@@ -78,7 +84,7 @@ type Step = 'region' | 'pois' | 'route';
 const ROUTE_KEY = 'routeGenerator.route';
 interface RouteSnapshot {
   optimized: POI[]; plan: PlanMeta | null; planDistanceKm: number | null; warnings: string[]; safetyFooter: string | null;
-  routeName: string; details: RouteDetails; startPoint: LatLng | null; startLabel: string; dayStart: string; region: Region | null;
+  routeName: string; description: string; details: RouteDetails; startPoint: LatLng | null; startLabel: string; dayStart: string; region: Region | null;
 }
 
 export default function RouteGenerator() {
@@ -100,16 +106,17 @@ export default function RouteGenerator() {
   const selectedPois = useMemo(() => bucketItems.map(i => i.poi), [bucketItems]);
   const [optimized, setOptimized] = useState<POI[]>(snap?.optimized ?? []);
   const [routeName, setRouteName] = useState(snap?.routeName ?? '');
+  // One text for the review page, saving and publishing.
+  const [description, setDescription] = useState(snap?.description ?? '');
   const [loadingPois, setLoadingPois] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showPublishModal, setShowPublishModal] = useState(false);
-  const [publishDesc, setPublishDesc] = useState('');
   const [publishPOI, setPublishPOI] = useState('');
   const [publishStops, setPublishStops] = useState('');
   const [publishing, setPublishing] = useState(false);
 
   // Stored as Hebrew labels, same as the AI planner saves them.
-  const [details, setDetails] = useState<RouteDetails>(snap?.details ?? { tripType: 'משפחה', tripStyle: 'טבע', tripDifficulty: 'בינוני' });
+  const [details, setDetails] = useState<RouteDetails>(snap?.details ?? { tripType: 'משפחה', tripStyles: ['טבע'], tripDifficulty: 'בינוני' });
   // The trip agents' plan when the route came from Smart Build / the free-text planner.
   const [plan, setPlan] = useState<PlanMeta | null>(snap?.plan ?? null);
   const [planDistanceKm, setPlanDistanceKm] = useState<number | null>(snap?.planDistanceKm ?? null);
@@ -151,6 +158,7 @@ export default function RouteGenerator() {
       const incoming = state.bucketPois;
       const meta = state.routeMeta;
       setPlan(meta?.smart_plan ?? null);
+      setDescription(planText(meta?.smart_plan));
       const leave = planDeparture(meta?.smart_plan) ?? state.dayStart;
       if (leave) setDayStart(leave);
       setPlanDistanceKm(typeof meta?.total_distance_km === 'number' ? meta.total_distance_km : null);
@@ -188,7 +196,6 @@ export default function RouteGenerator() {
 
       setStep('route');
       if (state.openPublish) {
-        setPublishDesc(meta?.smart_plan?.overview || '');
         setShowPublishModal(true);
       }
       globalThis.history.replaceState({}, '');
@@ -272,9 +279,16 @@ export default function RouteGenerator() {
     if (hasPoi(poi.id)) removePoi(poi.id); else addPoi(poi);
   }, [hasPoi, addPoi, removePoi]);
 
+  /** A rebuilt route: a new text from the agents replaces their old one, never what the user wrote. */
+  const startDescription = useCallback((next: PlanMeta | null | undefined) => {
+    const old = planText(plan);
+    setDescription(prev => (prev.trim() && prev.trim() !== old ? prev : planText(next)));
+  }, [plan]);
+
   const handleOptimize = useCallback(() => {
     const opt = optimizeRoute([...selectedPois], startPoint);
     setOptimized(opt);
+    startDescription(null);
     setPlan(null);
     setPlanDistanceKm(null);
     setWarnings([]);
@@ -282,7 +296,7 @@ export default function RouteGenerator() {
     setRouteName(`מסלול ב${selectedRegion?.name || ''} — ${new Date().toLocaleDateString('he-IL')}`);
     setStep('route');
     globalThis.scrollTo({ top: 0 });
-  }, [selectedPois, startPoint, selectedRegion?.name]);
+  }, [selectedPois, startPoint, selectedRegion?.name, startDescription]);
 
   const handleBuildSmart = useCallback(async () => {
     if (selectedPois.length < 2 || selectedPois.length > SMART_BUILD_MAX || building) return;
@@ -296,6 +310,7 @@ export default function RouteGenerator() {
       const byId = new Map(selectedPois.map(p => [p.id, p]));
       const ordered = data.stops.map(s => byId.get(String(s.poi_id))).filter((p): p is POI => !!p);
       setOptimized(ordered);
+      startDescription(data.smart_plan);
       setPlan(data.smart_plan ?? null);
       setPlanDistanceKm(typeof data.total_distance_km === 'number' ? data.total_distance_km : null);
       setWarnings(data.warnings ?? []);
@@ -312,16 +327,16 @@ export default function RouteGenerator() {
       agents.stop();
       setBuilding(false);
     }
-  }, [selectedPois, startPoint, dayStart, selectedRegion?.name, building, agents]);
+  }, [selectedPois, startPoint, dayStart, selectedRegion?.name, building, agents, startDescription]);
 
   // Keep the route step for this tab (see ROUTE_KEY); `done` once it's saved or published.
   const doneRef = useRef(false);
   useEffect(() => {
     const keep = !doneRef.current && step === 'route' && optimized.length > 0;
     writeSession(ROUTE_KEY, keep ? {
-      optimized, plan, planDistanceKm, warnings, safetyFooter, routeName, details, startPoint, startLabel, dayStart, region: selectedRegion,
+      optimized, plan, planDistanceKm, warnings, safetyFooter, routeName, description, details, startPoint, startLabel, dayStart, region: selectedRegion,
     } satisfies RouteSnapshot : null);
-  }, [step, optimized, plan, planDistanceKm, warnings, safetyFooter, routeName, details, startPoint, startLabel, dayStart, selectedRegion]);
+  }, [step, optimized, plan, planDistanceKm, warnings, safetyFooter, routeName, description, details, startPoint, startLabel, dayStart, selectedRegion]);
   const finishRoute = () => { doneRef.current = true; writeSession(ROUTE_KEY, null); };
 
   /** "Edit the places": back to the region's places (loaded again after the route came back). */
@@ -349,14 +364,14 @@ export default function RouteGenerator() {
   const buildRoutePayload = () => {
     return {
       name: routeName.trim(),
-      description: schedule.planned ? (plan?.overview || plan?.route_description || undefined) : undefined,
+      description: description.trim() || undefined,
       why: schedule.planned ? (plan?.why || null) : null,
       region: regionName || undefined,
       total_duration_hours: Math.round((schedule.totalMinutes / 60) * 10) / 10,
       total_distance_km: dist === null ? undefined : Math.round(dist * 10) / 10,
       difficulty: details.tripDifficulty,
       group_type: details.tripType,
-      style: details.tripStyle,
+      style: joinStyles(details.tripStyles),
       stops: schedule.stops.map((st, i) => ({
         poi_name: st.poi.name,
         location_id: Number.parseInt(st.poi.id, 10),
@@ -397,14 +412,15 @@ export default function RouteGenerator() {
     if (!schedule.stops.length) return;
     setPublishing(true);
     try {
-      const { name, ...route } = buildRoutePayload();
+      const { name, description: text, ...route } = buildRoutePayload();
+      const byAgents = text === planText(plan);
       const publicTrip = await api.publicTrips.create({
         ...route,
         title: name,
-        description: route.description,
+        // The agents' text as it is, or the user's own words (shown as "from the creator").
+        description: byAgents ? text : undefined,
         is_public: true,
-        // The dialog is pre-filled with the agents' overview: don't store it twice.
-        user_description: publishDesc.trim() && publishDesc.trim() !== route.description ? publishDesc.trim() : undefined,
+        user_description: byAgents ? undefined : text,
         points_of_interest: publishPOI.trim() || undefined,
         recommended_stops: publishStops.trim() || undefined,
       });
@@ -515,7 +531,8 @@ export default function RouteGenerator() {
           <RouteReview
             schedule={schedule}
             start={startPoint}
-            overview={schedule.planned ? (plan?.overview || null) : null}
+            description={description}
+            onDescription={setDescription}
             why={schedule.planned ? (plan?.why || null) : null}
             warnings={warnings}
             safetyFooter={safetyFooter}
@@ -583,15 +600,18 @@ export default function RouteGenerator() {
                 </label>
                 <textarea
                   id="rg-pub-desc"
-                  value={publishDesc}
-                  onChange={e => setPublishDesc(e.target.value)}
-                  rows={3}
+                  value={description}
+                  maxLength={ROUTE_DESC_MAX}
+                  onChange={e => setDescription(e.target.value)}
+                  rows={4}
                   placeholder="ספר על המסלול — מה מיוחד בו, מה הכי שווה לראות, מתי כדאי לבוא..."
                   style={{ width: '100%', padding: '12px 14px', border: '1.5px solid #e2e8f0', borderRadius: 14, fontSize: 14, fontFamily: 'Heebo, sans-serif', resize: 'none', outline: 'none', boxSizing: 'border-box', lineHeight: 1.65, transition: 'border-color 0.2s' }}
                   onFocus={e => e.currentTarget.style.borderColor = '#7c3aed'}
                   onBlur={e => e.currentTarget.style.borderColor = '#e2e8f0'}
                 />
               </div>
+
+              <StylePicker styles={details.tripStyles} onChange={tripStyles => setDetails(d => ({ ...d, tripStyles }))} />
 
               {/* Points of interest */}
               <div>

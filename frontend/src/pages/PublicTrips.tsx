@@ -22,7 +22,8 @@ import {
   SlidersHorizontal, Sparkles, Star, Users, X,
 } from 'lucide-react';
 import IconText from '../components/IconText';
-import { TRIP_DIFFICULTIES, TRIP_STYLES, TRIP_TYPES } from '../components/RouteReview';
+import { TRIP_DIFFICULTIES, TRIP_TYPES } from '../components/RouteReview';
+import { TRIP_STYLES } from '../utils/tripStyles';
 import { usePublicTripsInfinite, type PublicTripFilters } from '../hooks/useTrips';
 import { useRegions } from '../hooks/useLocations';
 

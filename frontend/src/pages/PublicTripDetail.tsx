@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // src/pages/PublicTripDetail.tsx — Enhanced detail page with full social features + React Query Cache
+import { splitStyles } from '../utils/tripStyles';
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { MapContainer, Polyline, Marker, useMap } from 'react-leaflet';
@@ -506,11 +507,14 @@ export default function PublicTripDetail() {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
             {(trip as any).region && <span style={{ fontSize: 13, background: '#f0fdf4', color: '#0d9e6e', borderRadius: 10, padding: '5px 12px', fontWeight: 700 }}><IconText icon={MapPin} size={13}>{(trip as any).region}</IconText></span>}
             {(trip as any).difficulty && <span style={{ fontSize: 13, background: `${DIFF_COLOR[(trip as any).difficulty] || '#64748b'}18`, color: DIFF_COLOR[(trip as any).difficulty] || '#64748b', borderRadius: 10, padding: '5px 12px', fontWeight: 700 }}>{(trip as any).difficulty}</span>}
-            {(trip as any).style && <span style={{ fontSize: 13, background: '#f8fafc', color: '#475569', borderRadius: 10, padding: '5px 12px', fontWeight: 600 }}>{(trip as any).style}</span>}
+            {splitStyles((trip as any).style).map(s => <span key={s} style={{ fontSize: 13, background: '#f8fafc', color: '#475569', borderRadius: 10, padding: '5px 12px', fontWeight: 600 }}>{s}</span>)}
             {(trip as any).total_duration_hours && <span style={{ fontSize: 13, background: '#f8fafc', color: '#64748b', borderRadius: 10, padding: '5px 12px', fontWeight: 600 }}><IconText icon={Clock} size={13}>{(trip as any).total_duration_hours} שע'</IconText></span>}
             {(trip as any).total_distance_km && <span style={{ fontSize: 13, background: '#f8fafc', color: '#64748b', borderRadius: 10, padding: '5px 12px', fontWeight: 600 }}><IconText icon={Ruler} size={13}>{Number.parseFloat((trip as any).total_distance_km).toFixed(1)} ק"מ</IconText></span>}
             {(trip as any).group_type && GROUP_LABEL[(trip as any).group_type] && <span style={{ fontSize: 13, background: '#f8fafc', color: '#64748b', borderRadius: 10, padding: '5px 12px', fontWeight: 600 }}><IconText icon={Users} size={13}>{GROUP_LABEL[(trip as any).group_type]}</IconText></span>}
           </div>
+
+          {/* The agents' text, when the creator didn't write their own */}
+          {trip.description && !trip.user_description && <p style={{ fontSize: 14, color: '#475569', lineHeight: 1.7, margin: '0 0 16px' }}>{trip.description}</p>}
 
           {/* Creator row */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, paddingTop: 14, borderTop: '1px solid #f1f5f9' }}>
