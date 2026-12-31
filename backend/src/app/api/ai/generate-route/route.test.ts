@@ -252,8 +252,12 @@ describe("POST /api/ai/generate-route", () => {
       expect((checkCandidatesWeather as ReturnType<typeof vi.fn>).mock.calls[0][1]).toBe("2030-01-05");
       expect(route.conditions).toMatchObject({
         date: "2030-01-05", forecast_available: true,
-        warnings: ["נחל צאלים הוצא מהמסלול: סכנת שיטפונות בנחל מדברי", "בניאס: צפוי גשם"],
+        warnings: expect.arrayContaining(["נחל צאלים הוצא מהמסלול: סכנת שיטפונות בנחל מדברי", "בניאס: צפוי גשם"]),
       });
+      // No agent reviewed it: the user is told, on the page and in the saved trip.
+      expect(route.check.reviewed).toBe(false);
+      expect(route.check.unmet[0]).toMatchObject({ code: "weather_rain", placeIds: [77] });
+      expect(route.conditions.warnings.join()).toContain("סוכן הביקורת לא בדק");
     });
 
     it("says so when the weather rules out every place on that day", async () => {

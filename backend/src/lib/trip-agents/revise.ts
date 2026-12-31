@@ -14,6 +14,7 @@ import { constraintProblems, ConstraintViolationError, type DayConstraints } fro
 import { reviseDay, type CurrentStop } from "./day-scheduler";
 import { addUsage, assertUsableStop, emptyUsage, getAnthropic, israelToday, tripAgentsModel } from "./llm";
 import { collectAlternatives } from "./pipeline";
+import { checkFinalPlan, type NoticeFetcher } from "./plan-check";
 import { MAX_VISIT, MIN_VISIT, type DayPlan, type PlannerDeps } from "./planner-agent";
 import { fallbackSummary } from "./summary-agent";
 import type { PoiCandidate } from "./types";
@@ -203,6 +204,7 @@ export interface ReviseDeps {
   fetchWeather?: WeatherFetcher;
   planner?: PlannerDeps;
   now?: Date;
+  notices?: NoticeFetcher;
 }
 
 export interface Revision { changes: RevisionChange[]; note: string; usedModel: boolean }
@@ -312,6 +314,8 @@ export async function reviseRoute(
   const planned = new Set([...current.map((s) => s.a.place.id).filter((id) => !out.has(id)), ...adds.map((a) => a.place.id)]);
   const asProposed = plan.stops.length === planned.size && plan.stops.every((s) => planned.has(s.place.id));
   const modelText = !asProposed ? "" : sanitizeForPrompt(proposal?.overview, 500);
+  const alternatives = collectAlternatives(plan, { ...conditions, rejected: conditions.rejected.slice(0, 3) });
+  const check = await checkFinalPlan({ plan, intent, alternatives, review: "update", today: israelToday(now).date }, { notices: deps.notices });
   const route = agentsToApiRoute({
     intent, plan,
     summary: {
@@ -321,7 +325,7 @@ export async function reviseRoute(
     },
     review: { verdict: "skipped", notes: "", issuesBefore: [], issuesAfter: [], added: [], removed: [] },
     conditions: { ...conditions, rejected: [] },
-    alternatives: collectAlternatives(plan, { ...conditions, rejected: conditions.rejected.slice(0, 3) }),
+    alternatives, check,
     meta: { model: "revise", usage: emptyUsage(), timingsMs: {}, searchUsedFallback: false },
   }, { ...input, constraints }, region);
 

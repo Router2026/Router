@@ -31,6 +31,7 @@ export class AgentError extends Error {
 /** Throws on stop reasons that mean the content can't be trusted as complete. */
 export function assertUsableStop(agent: string, stopReason: string | null): void {
   if (stopReason === "refusal") throw new AgentError(agent, "model refused the request");
+  if (stopReason === "schema_enforcement_failed") throw new AgentError(agent, "output did not match the schema");
   if (stopReason === "max_tokens") throw new AgentError(agent, "output was truncated (max_tokens)");
 }
 

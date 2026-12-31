@@ -34,11 +34,13 @@ export function plannerDetail(p: Pick<DayPlan, "stops" | "totalDriveMinutes" | "
   return `${plural(p.stops.length, "עצירה אחת", "עצירות")} · יציאה ב-${p.startTime}, סיום ב-${p.endTime} · ${p.totalDriveMinutes} דק' נסיעה`;
 }
 
-export function reviewDetail(r: Pick<ReviewResult, "verdict" | "added" | "removed">): string {
-  if (r.verdict === "approve") return "התוכנית עונה לבקשה — אישרתי";
-  if (r.verdict === "skipped") return "דילגתי על הבדיקה הפעם";
+export function reviewDetail(r: Pick<ReviewResult, "verdict" | "added" | "removed"> & Partial<Pick<ReviewResult, "issuesAfter" | "unmet" | "unappliedRemovals">>): string {
+  if (r.verdict === "skipped") return "הביקורת לא הושלמה, אז הרצתי בדיקות קבועות במקום";
+  // An early end to the day is not something the user asked against.
+  const open = (r.issuesAfter ?? []).some((i) => i.code !== "room_for_more") || !!r.unmet?.length || !!r.unappliedRemovals?.length;
+  if (r.verdict === "approve") return open ? "בדקתי. לא כל מה שביקשת מתקיים, והפירוט מופיע בתוכנית" : "התוכנית עונה לבקשה — אישרתי";
   const changes = [r.added.length ? `הוספתי ${r.added.length}` : "", r.removed.length ? `הוצאתי ${r.removed.length}` : ""].filter(Boolean);
-  return `שיפרתי את התוכנית${changes.length ? ` (${changes.join(", ")})` : ""}`;
+  return `שיפרתי את התוכנית${changes.length ? ` (${changes.join(", ")})` : ""}${open ? ". לא הכול מתקיים, והפירוט מופיע בתוכנית" : ""}`;
 }
 
 export function summaryDetail(s: Pick<TripSummary, "title">): string {

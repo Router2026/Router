@@ -14,6 +14,7 @@ import { israelToday } from "./llm";
 import type { PipelineResult } from "./pipeline";
 import { planReason, stopReasons } from "./reasons";
 import { toClientPlan } from "./client";
+import { unmetWarnings } from "./unmet";
 
 /** Hebrew search phrase per style (agent 2's semantic search). */
 const STYLE_PHRASE: Record<TripStyle, string> = {
@@ -135,18 +136,19 @@ export function wizardRequestText(req: ParsedRouteRequest, regionName: string): 
 }
 
 /** Weather and fit for the day, in Hebrew, so the user sees why places are in or out. */
-export function routeConditions(r: Pick<PipelineResult, "plan" | "summary" | "conditions">): RouteConditions {
+export function routeConditions(r: Pick<PipelineResult, "plan" | "summary" | "conditions"> & Partial<Pick<PipelineResult, "check">>): RouteConditions {
   const warnings = [
     ...r.conditions.rejected.map((p) => {
       const why = p.codes.filter((c) => REJECT_CODES.has(c)).map(conditionHe);
       return `${p.name} הוצא מהמסלול: ${why.length ? why.join(", ") : "תנאי מזג האוויר"}`;
     }),
-    // Kept in the plan, but worth knowing (rain, heat, wind). "No forecast" is said once below.
+    // Kept in the plan, but worth knowing (rain, heat, wind, and dangers at a pinned stop). "No forecast" is said once below.
     ...r.plan.stops.flatMap((s) => {
-      const notes = s.conditions.filter((c) => c.severity === "warning" && c.code !== "no_forecast");
+      const notes = s.conditions.filter((c) => c.code !== "no_forecast");
       return notes.length ? [`${s.place.name}: ${notes.map((c) => conditionHe(c.code)).join(", ")}`] : [];
     }),
     ...r.plan.dropped.map((d) => `${d.place.name} לא נכנס למסלול: ${DROP_REASON_HE[d.reason] ?? d.reason}`),
+    ...unmetWarnings(r.check),
   ];
   if (!r.conditions.forecastAvailable) {
     warnings.unshift("עדיין אין תחזית לתאריך הזה (היא זמינה עד כשבועיים מראש), אז מזג האוויר לא נבדק. כדאי לבדוק שוב לפני היציאה.");

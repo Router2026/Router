@@ -23,7 +23,8 @@ export function applyTweak(intent: TripIntent, tweak: Tweak | undefined, near?: 
     case "shorter": {
       const c = intent.constraints;
       const max = Math.max(MIN_STOPS, c?.pinned.length ?? 0, intent.max_stops - 1);
-      return { ...intent, max_stops: max, ...(c ? { constraints: { ...c, maxStops: max, minStops: Math.min(c.minStops, max) } } : {}) };
+      const asked = intent.asked && { ...intent.asked, stops: undefined }; // fewer stops is the point
+      return { ...intent, max_stops: max, ...(asked ? { asked } : {}), ...(c ? { constraints: { ...c, maxStops: max, minStops: Math.min(c.minStops, max) } } : {}) };
     }
     case "less_driving": {
       // Keep the day in one small area: around the last plan's middle, unless the text named a place.

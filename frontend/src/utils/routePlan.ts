@@ -3,7 +3,7 @@
 // And what to save after the user's edits.
 
 import type { AgentPlan, AgentPlanStop, AiRoute, RouteConditions } from '../api';
-import { conditionsText } from './planLabels';
+import { conditionsText, openUnmet, unmetLine } from './planLabels';
 
 function slotAt(time: string): AgentPlanStop['slot'] {
   const h = Number.parseInt(time, 10);
@@ -32,6 +32,7 @@ export function routeToPlan(route: AiRoute): AgentPlan {
     })),
     dropped: [], rejected: [], alternatives: [],
     source: route.source === 'fallback' ? 'backup' : undefined,
+    ...(route.check ? { check: route.check } : {}),
   };
 }
 
@@ -45,11 +46,13 @@ export function editedConditions(conditions: RouteConditions | null | undefined,
   const inDay = new Set(stops.map((s) => s.id));
   const nowIn = [...plan.rejected, ...plan.dropped].filter((p) => inDay.has(p.id)).map((p) => `${p.name} `);
   const gone = plan.stops.filter((s) => !inDay.has(s.id)).map((s) => `${s.name}:`);
+  const open = new Set(openUnmet(plan, stops));
+  const solved = new Set((plan.check?.unmet ?? []).filter((u) => !open.has(u)).map(unmetLine));
   const kind = new Map((plan.alternatives ?? []).map((a) => [a.id, a.kind]));
   return {
     ...conditions,
     warnings: [
-      ...conditions.warnings.filter((w) => !nowIn.some((p) => w.startsWith(p)) && !gone.some((p) => w.startsWith(p))),
+      ...conditions.warnings.filter((w) => !solved.has(w) && !nowIn.some((p) => w.startsWith(p)) && !gone.some((p) => w.startsWith(p))),
       ...stops.filter((s) => kind.get(s.id) === 'rejected').map((s) => `${s.name} נוסף למרות מזג האוויר: ${conditionsText(s.conditions)}`),
     ],
   };

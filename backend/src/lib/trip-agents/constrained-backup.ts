@@ -8,6 +8,7 @@ import { runConditionsAgent, type WeatherFetcher } from "./conditions-agent";
 import { WeatherBlockedError } from "./fallback-weather";
 import { israelToday } from "./llm";
 import { collectAlternatives } from "./pipeline";
+import { checkFinalPlan, type NoticeFetcher } from "./plan-check";
 import { runPlannerAgent, type PlannerDeps } from "./planner-agent";
 import { fallbackSummary } from "./summary-agent";
 import { applyTweak } from "./tweaks";
@@ -18,7 +19,7 @@ import { regionPlaces } from "./wizard-planner";
 export async function planConstrainedBackup(
   input: ParsedRouteRequest,
   region: { id: number; name: string; slug: string },
-  deps: { places?: () => Promise<PoiCandidate[]>; fetchWeather?: WeatherFetcher; planner?: PlannerDeps; now?: Date } = {},
+  deps: { places?: () => Promise<PoiCandidate[]>; fetchWeather?: WeatherFetcher; planner?: PlannerDeps; now?: Date; notices?: NoticeFetcher } = {},
 ): Promise<ApiRoute> {
   const now = deps.now ?? new Date();
   const intent = applyTweak(wizardIntent(input, region.slug, now), input.tweak, input.near);
@@ -33,12 +34,14 @@ export async function planConstrainedBackup(
   const plan = { ...planned, dropped: [] };
   assertConstraints(plan, input, input.tweak === "shorter");
 
+  const alternatives = collectAlternatives(plan, conditions);
+  const check = await checkFinalPlan({ plan, intent, alternatives, review: "failed", today: israelToday(now).date }, { notices: deps.notices });
   const route = agentsToApiRoute({
     intent, plan,
     summary: { ...fallbackSummary(intent, plan), title: `יום טיול ב${region.name}` },
     review: { verdict: "skipped", notes: "", issuesBefore: [], issuesAfter: [], added: [], removed: [] },
     conditions: { ...conditions, rejected: conditions.rejected.slice(0, 5).map((r) => ({ id: r.place.id, name: r.place.name, codes: r.notes.map((n) => n.code) })) },
-    alternatives: collectAlternatives(plan, conditions),
+    alternatives, check,
     meta: { model: "none", usage: { calls: 0, inputTokens: 0, outputTokens: 0 }, timingsMs: {}, searchUsedFallback: true },
   }, input, region);
   return { ...route, source: "fallback" };

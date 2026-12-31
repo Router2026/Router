@@ -99,5 +99,6 @@ export function backupToClientPlan(route: ApiRoute, date: string): ClientPlan & 
     dropped: [],
     rejected: [],
     alternatives: [],
+    ...(route.check ? { check: route.check } : {}),
   };
 }

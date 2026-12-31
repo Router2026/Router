@@ -545,6 +545,8 @@ export interface AiRoute {
   stops: AiRouteStop[];
   /** The trip agents' full day plan, for the result page (agents only; missing on the backup). */
   plan?: AgentPlan;
+  /** The backup planner's check (with the agents it is in `plan`). */
+  check?: PlanCheck;
   /** Set when this day is an update of the previous one. */
   revision?: Revision;
 }
@@ -878,8 +880,25 @@ export interface AgentPlan {
   /** Fewer stops than asked, and why. */
   shortfall?: { min: number; max: number; actual: number; message: string };
   pinRisks?: { key: string; name: string; codes: string[]; message: string }[];
+  /** What the day doesn't meet or nobody checked (backend lib/trip-agents/plan-check.ts). */
+  check?: PlanCheck;
   /** Kept on this side across updates: places the user took out, never to be suggested again. */
   removedByUser?: RemovedPlace[];
+}
+
+export interface UnmetRequirement {
+  code: string;
+  /** safety: weather and danger reports. request: something the user asked for. unchecked: no data to check it. */
+  kind: 'safety' | 'request' | 'unchecked';
+  what: string; why: string; suggestion: string;
+  /** The stops it is about; empty = the whole day. */
+  placeIds: number[];
+}
+
+export interface PlanCheck {
+  /** The review agent finished. false: only fixed checks ran. */
+  reviewed: boolean;
+  unmet: UnmetRequirement[];
 }
 
 export interface RemovedPlace { locationId: number | null; name: string }

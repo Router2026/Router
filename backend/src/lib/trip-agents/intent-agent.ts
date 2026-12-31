@@ -34,6 +34,13 @@ export const TripIntentSchema = z.object({
   language: z.enum(["he", "en"]),
 });
 
+/** What the user asked for when the plan can't follow it as written: said on the result (plan-check.ts). */
+export interface AskedFor {
+  /** A date that has passed. */
+  date?: string;
+  stops?: number;
+}
+
 export type TripIntent = z.infer<typeof TripIntentSchema> & {
   date: string;
   start_time: string;
@@ -44,6 +51,7 @@ export type TripIntent = z.infer<typeof TripIntentSchema> & {
   origin?: { lat: number; lng: number } | null;
   /** Hard rules from the form: pinned stops, number of stops, where the day ends. */
   constraints?: DayConstraints | null;
+  asked?: AskedFor;
 };
 
 export function buildIntentSystemPrompt(today: { date: string; weekday: string }): string {
@@ -94,6 +102,10 @@ export function normalizeIntent(raw: z.infer<typeof TripIntentSchema>, query: st
   const regions = new Set(raw.regions);
   for (const slug of detectRegions(query).slugs) regions.add(slug);
   const stops = raw.max_stops ?? DEFAULT_STOPS;
+  const asked: AskedFor = {
+    ...(isValidDate(raw.date) && raw.date < today ? { date: raw.date } : {}),
+    ...(raw.max_stops !== null && raw.max_stops > 0 ? { stops: raw.max_stops } : {}),
+  };
   return {
     ...raw,
     regions: [...regions],
@@ -103,6 +115,7 @@ export function normalizeIntent(raw: z.infer<typeof TripIntentSchema>, query: st
     max_stops: Math.min(MAX_STOPS, Math.max(MIN_STOPS, Math.round(stops))),
     anchor: validAnchor(raw.anchor),
     search_query_he: sanitizeForPrompt(raw.search_query_he, 200) || sanitizeForPrompt(query, 200),
+    ...(Object.keys(asked).length ? { asked } : {}),
   };
 }
 

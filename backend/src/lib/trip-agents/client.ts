@@ -8,6 +8,7 @@ import { visitMinutes, type DayPlan, type DropReason, type Slot } from "./planne
 import type { TripSummary } from "./summary-agent";
 import { stopReasons } from "./reasons";
 import { pinRisks, type PinRisk } from "./day-weather";
+import type { PlanCheck } from "./unmet";
 
 export interface ClientStop {
   id: number;
@@ -63,6 +64,8 @@ export interface ClientPlan {
   shortfall?: DayPlan["shortfall"];
   /** Pinned stops the day's weather makes risky. They stay; the user decides. */
   pinRisks?: PinRisk[];
+  /** What the day doesn't meet or nobody checked (plan-check.ts). */
+  check?: PlanCheck;
 }
 
 export interface ClientAlternative {
@@ -119,7 +122,7 @@ export function toClientStops(plan: DayPlan, summary: TripSummary): ClientStop[]
   }));
 }
 
-export function toClientPlan(r: Pick<PipelineResult, "plan" | "summary" | "conditions" | "intent"> & Partial<Pick<PipelineResult, "alternatives">>): ClientPlan {
+export function toClientPlan(r: Pick<PipelineResult, "plan" | "summary" | "conditions" | "intent"> & Partial<Pick<PipelineResult, "alternatives" | "check">>): ClientPlan {
   return {
     title: r.summary.title,
     overview: r.summary.overview,
@@ -137,6 +140,7 @@ export function toClientPlan(r: Pick<PipelineResult, "plan" | "summary" | "condi
     dropped: r.plan.dropped.map((d) => ({ id: d.place.id, name: d.place.name, reason: d.reason })),
     rejected: r.conditions.rejected,
     alternatives: toClientAlternatives(r.alternatives ?? []),
+    ...(r.check ? { check: r.check } : {}),
     ...(r.plan.departure ? { departure: r.plan.departure } : {}),
     ...(r.plan.arrivalHome ? { arrivalHome: r.plan.arrivalHome } : {}),
     ...(r.plan.adjusted ? { adjusted: r.plan.adjusted } : {}),
