@@ -1,5 +1,6 @@
 import type { RouteConditions } from "@/lib/ai-route/http";
 import { rawDb } from "@/lib/db/raw-client";
+import { detailColumns, normalizeDifficulty, normalizeGroup, type PracticalDetails } from "./route-details";
 import { shareKey, verifyShareKey } from "./share-link";
 
 export interface RouteStop {
@@ -35,7 +36,10 @@ export interface DayFrame { departure: DayFramePoint | null; arrival: DayFramePo
 /** The same for people who joined the trip: when, never where. */
 export interface SharedDayFrame { departure: { time: string } | null; arrival: { time: string } | null }
 
-export interface Route {
+/** Who planned the day: the AI planner, or the user. null for routes saved before it was recorded. */
+export type PlannedBy = "ai" | "manual";
+
+export interface Route extends PracticalDetails {
   id: number;
   name: string;
   description?: string;
@@ -61,6 +65,13 @@ export interface Route {
   difficulty?: string;
   group_type?: string;
   style?: string;
+  is_public?: boolean;
+  planned_by?: PlannedBy | null;
+  /** A published route waits for an admin's approval, which is what earns credits. It is public meanwhile. */
+  review_status?: "pending" | "approved" | "rejected" | null;
+  views_count?: number;
+  likes_count?: number;
+  saves_count?: number;
   stops: RouteStop[];
   created_at: Date;
 }
@@ -301,19 +312,25 @@ async function insertStops(routeId: number, stops: RouteStop[]): Promise<void> {
   );
 }
 
-export async function createRoute(data: Partial<Route> & { user_id?: number }): Promise<Route> {
+/**
+ * `plannedBy` is an argument and not part of `data`, which comes from the client: only a run id that
+ * belongs to the user makes a route "planned by AI" (lib/ai-credits/plans.ts isOwnAiPlan).
+ */
+export async function createRoute(data: Partial<Route> & { user_id?: number }, plannedBy: PlannedBy | null = "manual"): Promise<Route> {
   const frame = cleanDayFrame(data.day_frame);
+  const extra: [string, unknown][] = [["planned_by", plannedBy], ...detailColumns(data), ...(frame ? [["day_frame", frame] as [string, unknown]] : [])];
   const { rows } = await rawDb.query(
-    `INSERT INTO routes (name, description, region_id, total_duration_hours, difficulty, group_type, style, user_id, total_distance_km, why, conditions${frame ? ", day_frame" : ""})
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11${frame ? ", $12" : ""}) RETURNING *`,
+    `INSERT INTO routes (name, description, region_id, total_duration_hours, difficulty, group_type, style, user_id, total_distance_km, why, conditions, ${extra.map(([c]) => c).join(", ")})
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, ${extra.map((_, i) => `$${12 + i}`).join(", ")}) RETURNING *`,
     [
       data.name || "מסלול חדש",
       data.description || null,
       await resolveRegionId(data),
       data.total_duration_hours || 0,
-      data.difficulty || "בינוני",
-      data.group_type || "משפחה",
-      data.style || "טבע",
+      // Not said stays not said: a default here was shown to people as the creator's word.
+      normalizeDifficulty(data.difficulty),
+      normalizeGroup(data.group_type),
+      clip(data.style, 100),
       data.user_id || null,
       // Set by the AI planner; numeric(6,2) column, so clamp to its range.
       typeof data.total_distance_km === "number" && Number.isFinite(data.total_distance_km)
@@ -321,7 +338,7 @@ export async function createRoute(data: Partial<Route> & { user_id?: number }): 
         : null,
       clip(data.why, 1000),
       cleanConditions(data.conditions),
-      ...(frame ? [frame] : []),
+      ...extra.map(([, v]) => v),
     ]
   );
   const routeId = rows[0].id as number;
@@ -344,12 +361,13 @@ export async function updateRoute(
   if (data.name !== undefined)                 { fields.push(`name = $${idx++}`);                   values.push(data.name); }
   if (data.description !== undefined)          { fields.push(`description = $${idx++}`);            values.push(data.description); }
   if (data.total_duration_hours !== undefined) { fields.push(`total_duration_hours = $${idx++}`);   values.push(data.total_duration_hours); }
-  if (data.difficulty !== undefined)           { fields.push(`difficulty = $${idx++}`);             values.push(data.difficulty); }
-  if (data.group_type !== undefined)           { fields.push(`group_type = $${idx++}`);             values.push(data.group_type); }
+  if (data.difficulty !== undefined)           { fields.push(`difficulty = $${idx++}`);             values.push(normalizeDifficulty(data.difficulty)); }
+  if (data.group_type !== undefined)           { fields.push(`group_type = $${idx++}`);             values.push(normalizeGroup(data.group_type)); }
   if (data.style !== undefined)                { fields.push(`style = $${idx++}`);                  values.push(data.style); }
   if (data.total_distance_km !== undefined)    { fields.push(`total_distance_km = $${idx++}`);      values.push(data.total_distance_km); }
   if (data.why !== undefined)                  { fields.push(`why = $${idx++}`);                    values.push(clip(data.why, 1000)); }
   if (data.day_frame !== undefined)            { fields.push(`day_frame = $${idx++}`);              values.push(cleanDayFrame(data.day_frame)); }
+  for (const [column, value] of detailColumns(data)) { fields.push(`${column} = $${idx++}`); values.push(value); }
 
   if (fields.length > 0) {
     values.push(id);
@@ -369,4 +387,9 @@ export async function updateRoute(
   const result = await getRouteById(id);
   if (!result) throw new Error("Route not found after update");
   return result;
+}
+
+/** A private copy for the same owner to change: details and stops, without the likes, views or link. */
+export async function duplicateRoute(route: Route, userId: number): Promise<Route> {
+  return createRoute({ ...route, name: `${route.name.slice(0, 90)} (עותק)`, user_id: userId }, route.planned_by ?? null);
 }

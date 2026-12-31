@@ -160,6 +160,19 @@ export const routes = pgTable("routes", {
   conditions:         jsonb("conditions"),
   /** Where the day starts and ends (migration 0035). Private to the route's people. */
   dayFrame:           jsonb("day_frame"),
+  /** 'ai' | 'manual' (migration 0036); null for routes saved before it: unknown. */
+  plannedBy:          varchar("planned_by", { length: 10 }),
+  viewsCount:         integer("views_count").notNull().default(0),
+  savesCount:         integer("saves_count").notNull().default(0),
+  // What the creator says about the route; null = not said.
+  bestSeasons:        text("best_seasons").array(),
+  entryCost:          varchar("entry_cost", { length: 10 }),
+  needsBooking:       boolean("needs_booking"),
+  isCircular:         boolean("is_circular"),
+  /** 'pending' | 'approved' | 'rejected' (migration 0037). */
+  reviewStatus:       varchar("review_status", { length: 10 }),
+  reviewedBy:         integer("reviewed_by"),
+  reviewedAt:         timestamp("reviewed_at", { withTimezone: true }),
   createdAt:          timestamp("created_at", { withTimezone: true }).defaultNow(),
 }, (t) => [
   // user_id already indexed as idx_routes_user (migration 0003)
@@ -199,8 +212,8 @@ export const routerUsers = pgTable("users", {
   email:        varchar("email", { length: 255 }).unique(),
   fullName:     varchar("full_name", { length: 255 }),
   displayName:  varchar("display_name", { length: 255 }),
-  xpPoints:     integer("xp_points").default(0),
-  level:        varchar("level", { length: 100 }).default("מטייל מתחיל"),
+  /** 'router' = the official Router badge (migration 0036). */
+  badgeType:    varchar("badge_type", { length: 20 }),
   reportsCount: integer("reports_count").default(0),
   reviewsCount: integer("reviews_count").default(0),
   tripsCount:   integer("trips_count").default(0),
@@ -272,20 +285,32 @@ export const videoPosts = pgTable("video_posts", {
   createdAt:    timestamp("created_at", { withTimezone: true }).defaultNow(),
 });
 
-// AI route planner rate limiting (migration 0008). One row per user per hour.
-export const aiRouteRateLimits = pgTable("ai_route_rate_limits", {
-  userId:       integer("user_id").notNull().references(() => routerUsers.id, { onDelete: "cascade" }),
-  windowStart:  timestamp("window_start", { withTimezone: true }).notNull(),
-  requestCount: integer("request_count").notNull().default(0),
-}, (t) => [
-  primaryKey({ columns: [t.userId, t.windowStart] }),
-  index("ai_route_rate_limits_window_idx").on(t.windowStart),
-]);
+// Following, saves, views, notifications (migration 0036); AI costs and credits (migration 0037).
+// Read and written with raw SQL in lib/users, lib/public-trips, lib/notifications and lib/ai-credits.
+export const userFollows = pgTable("user_follows", {
+  followerId: integer("follower_id").notNull().references(() => routerUsers.id, { onDelete: "cascade" }),
+  followedId: integer("followed_id").notNull().references(() => routerUsers.id, { onDelete: "cascade" }),
+  createdAt:  timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.followerId, t.followedId] })]);
 
-// Site-wide daily AI budget (migration 0014). One row per Israel-time day.
-export const aiDailyBudget = pgTable("ai_daily_budget", {
-  day:          date("day").primaryKey(),
-  requestCount: integer("request_count").notNull().default(0),
+export const routeSaves = pgTable("route_saves", {
+  userId:    integer("user_id").notNull().references(() => routerUsers.id, { onDelete: "cascade" }),
+  routeId:   integer("route_id").notNull().references(() => routes.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.userId, t.routeId] })]);
+
+export const aiSpendDays = pgTable("ai_spend_days", {
+  day:         date("day").primaryKey(),
+  spentUsd:    numeric("spent_usd", { precision: 12, scale: 6 }).notNull().default("0"),
+  reservedUsd: numeric("reserved_usd", { precision: 12, scale: 6 }).notNull().default("0"),
+  warnedAt:    timestamp("warned_at", { withTimezone: true }),
+  stoppedAt:   timestamp("stopped_at", { withTimezone: true }),
+});
+
+export const creditWallets = pgTable("credit_wallets", {
+  userId:    integer("user_id").primaryKey().references(() => routerUsers.id, { onDelete: "cascade" }),
+  balance:   integer("balance").notNull().default(0),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 // Embeddings for hybrid search — see migrations/0009_location_embeddings.sql.

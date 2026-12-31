@@ -141,7 +141,7 @@ export default function UploadVideo() {
             fontFamily: 'Heebo, sans-serif',
           }}
         >
-          {loading ? 'מעלה...' : 'פרסם סרטון (+30 XP)'}
+          {loading ? 'מעלה...' : 'פרסם סרטון'}
         </button>
       </div>
     </div>

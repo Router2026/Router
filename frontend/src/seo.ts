@@ -69,6 +69,7 @@ export const PAGE_SEO: Record<string, SeoInfo> = {
   AdminGoogleSync: { title: 'סנכרון גוגל', ...PRIVATE },
   AdminImportPlaces: { title: 'ייבוא מקומות', ...PRIVATE },
   AgentPlanner:    { title: 'מתכנן הסוכנים', ...PRIVATE },
+  Notifications:   { title: 'התראות', ...PRIVATE },
   Favorites:       { title: 'מועדפים', ...PRIVATE },
   ProfileEdit:     { title: 'עריכת פרופיל', ...PRIVATE },
   NotFound:        { title: 'הדף לא נמצא', ...PRIVATE },

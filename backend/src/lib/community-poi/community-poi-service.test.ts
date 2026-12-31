@@ -79,16 +79,15 @@ describe('createCommunityPoi', () => {
 })
 
 describe('approveCommunityPoi', () => {
-  it('updates status to approved, copies to locations, awards XP, sends push', async () => {
+  it('updates status to approved, copies to locations, sends push', async () => {
     const approvedPoi = { ...samplePoi, status: 'approved' }
     // Transaction client calls: BEGIN, UPDATE community_pois, SELECT username,
-    // INSERT locations, UPDATE users XP, COMMIT
+    // INSERT locations, COMMIT
     mockTxQuery
       .mockResolvedValueOnce({ rows: [] })              // BEGIN
       .mockResolvedValueOnce({ rows: [approvedPoi] })   // UPDATE community_pois
       .mockResolvedValueOnce({ rows: [{ username: 'ori' }] }) // SELECT username
       .mockResolvedValueOnce({ rows: [{ id: 100 }] })   // INSERT INTO locations
-      .mockResolvedValueOnce({ rows: [] })               // UPDATE users XP
       .mockResolvedValueOnce({ rows: [] })               // COMMIT
 
     const result = await approveCommunityPoi(1, 99)

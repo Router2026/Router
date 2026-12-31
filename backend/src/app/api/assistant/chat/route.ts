@@ -40,7 +40,10 @@ export async function POST(req: NextRequest) {
 
   try {
     const { runAssistant } = await import("@/lib/assistant/agent");
-    return NextResponse.json(successResponse(await runAssistant(parsed.data)));
+    const { withFreeRun } = await import("@/lib/ai-credits/plans");
+    const answer = await withFreeRun(user.id, "assistant", async (useModel) => (useModel ? runAssistant(parsed.data) : null));
+    if (!answer) return NextResponse.json(errorResponse("תקציב ה-AI היומי נגמר. העוזר יחזור מחר.", "AI_PAUSED"), { status: 503 });
+    return NextResponse.json(successResponse(answer));
   } catch (err) {
     console.error("[POST /api/assistant/chat]", err);
     return NextResponse.json(errorResponse("Assistant failed", "INTERNAL_ERROR"), { status: 500 });

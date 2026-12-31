@@ -4,7 +4,7 @@ import { NextRequest } from "next/server";
 vi.mock("@/lib/auth/tokens", () => ({ getUserFromRequest: vi.fn() }));
 vi.mock("@/lib/db/raw-client", () => ({ rawDb: { query: vi.fn() } }));
 vi.mock("@/lib/api/user-action-limit", () => ({ consumeActionQuota: vi.fn() }));
-vi.mock("@/lib/ai-route/daily-budget", () => ({ consumeDailyAiBudget: vi.fn(async () => true) }));
+vi.mock("@/lib/ai-credits/plans", () => ({ withFreeRun: vi.fn(async (_u: number, _k: string, fn: (m: boolean) => unknown) => fn(true)) }));
 vi.mock("@/lib/trip-agents/revise", async (orig) => ({ ...(await orig<typeof import("@/lib/trip-agents/revise")>()), reviseRoute: vi.fn() }));
 
 import { POST } from "./route";

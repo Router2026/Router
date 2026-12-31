@@ -8,7 +8,7 @@ import { successResponse, errorResponse } from "@/lib/api/response";
 import { consumeActionQuota } from "@/lib/api/user-action-limit";
 import { getUserFromRequest } from "@/lib/auth/tokens";
 import { rawDb } from "@/lib/db/raw-client";
-import { consumeDailyAiBudget } from "@/lib/ai-route/daily-budget";
+import { withFreeRun } from "@/lib/ai-credits/plans";
 import { MAX_STOPS, MIN_STOPS } from "@/lib/ai-route/plan-input";
 import { normalizeTime, parseRouteRequest } from "@/lib/ai-route/http";
 import { findPinConflicts, PinConflictError } from "@/lib/trip-agents/day-constraints";
@@ -19,7 +19,7 @@ import { regionPlaces, routePlanner } from "@/lib/trip-agents/wizard-planner";
 
 /** One model call, cut at 30 s and retried once at most. */
 export const maxDuration = 90;
-/** A revision costs one small model call, a plan about six: its own limit, not the daily plans. */
+/** A revision costs one small model call, a plan about six: its own limit, not the monthly plans. */
 const HOURLY_LIMIT = 20;
 const ADMIN_HOURLY_LIMIT = 200;
 
@@ -64,11 +64,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(errorResponse("הגעת למכסת העדכונים לשעה. אפשר להמשיך לערוך ידנית ולנסות שוב מאוחר יותר", "HOURLY_QUOTA"), { status: 429, headers: { "Retry-After": String(wait) } });
     }
 
-    const useModel = routePlanner() === "agents" && (await consumeDailyAiBudget());
     const nearFirstStop = { ...input, constraints: { ...all, pinned: all.pinned.slice(0, 1) } };
-    const route = await reviseRoute(input, day.data, all.pinned, region, {
+    const revise = (useModel: boolean) => reviseRoute(input, day.data, all.pinned, region, {
       useModel, places: () => regionPlaces(nearFirstStop, region), anyPlaces: () => regionPlaces(nearFirstStop, region, true),
     });
+    const route = routePlanner() === "agents" ? await withFreeRun(user.id, "revise", revise) : await revise(false);
     return NextResponse.json(successResponse(route));
   } catch (err) {
     if (err instanceof PinConflictError) {

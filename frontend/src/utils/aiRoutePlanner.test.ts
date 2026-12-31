@@ -8,9 +8,9 @@ describe('describeRouteError', () => {
   });
 
   it('maps 429 and shows the wait time from Retry-After', () => {
-    const daily = describeRouteError(new ApiError('ניצלת את 3 התכנונים של היום. אפשר לתכנן שוב מחר', 'DAILY_QUOTA', 429, 30_000));
-    expect(daily).toMatchObject({ kind: 'rate_limit', canRetry: false });
-    expect(daily.message).toContain('מחר');
+    for (const code of ['AI_QUOTA', 'AI_PAUSED', 'UNVERIFIED']) {
+      expect(describeRouteError(new ApiError('הודעת השרת', code, 429))).toMatchObject({ kind: 'rate_limit', canRetry: false, message: 'הודעת השרת' });
+    }
     const info = describeRouteError(new ApiError('x', 'RATE_LIMITED', 429, 600));
     expect(info.kind).toBe('rate_limit');
     expect(info.message).toContain('10 דקות');

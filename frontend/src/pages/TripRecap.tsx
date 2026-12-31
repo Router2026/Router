@@ -1,14 +1,13 @@
 // src/pages/TripRecap.tsx — "how was it?" after a trip.
-// For each stop the user visited: stars + an optional line (→ a review, +XP on the server),
+// For each stop the user visited: stars + an optional line (→ a review),
 // a photo, and for water places "was there water?" (→ a 'מצב מים' report, which keeps the
-// water data fresh for the planner). Finishing records the completion (one-time XP).
+// water data fresh for the planner). Finishing records the completion.
 
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { api, type Trip, type XpResult } from '../api';
+import { api, type Trip } from '../api';
 import UploadPhotoButton from '../components/UploadPhotoButton';
-import XpToast from '../components/XpToast';
 import { getSavedTrip } from '../utils/offlineTrips';
 import { WATER_CATEGORIES, clearPendingRecap, getPendingRecap, loadProgress, toLiveStops } from '../utils/liveTrip';
 import Glyph from '../components/Glyph';
@@ -38,7 +37,6 @@ export default function TripRecap() {
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState(false);
-  const [xp, setXp] = useState<XpResult | null>(null);
 
   useEffect(() => {
     if (!tripId) return;
@@ -101,9 +99,8 @@ export default function TripRecap() {
     });
 
     try {
-      const res = await api.trips.complete(trip.id, Math.max(1, visited.length));
-      if (res.xp_awarded && res.xp) setXp(res.xp);
-    } catch { /* completion XP is a bonus; the reviews above are what matter */ }
+      await api.trips.complete(trip.id, Math.max(1, visited.length));
+    } catch { /* the reviews above are what matter */ }
 
     if (failed) toast.error(`${failed} מתוך ${jobs.length} לא נשלחו. אפשר לנסות שוב.`);
     else {
@@ -123,12 +120,11 @@ export default function TripRecap() {
 
   return (
     <div style={{ background: '#f8fafc', minHeight: '100vh', direction: 'rtl' }}>
-      {xp && <XpToast xp={xp} onDone={() => setXp(null)} />}
       <div style={{ background: 'linear-gradient(160deg, #0d9e6e 0%, #0bba7e 100%)' }}>
         <div className="mid-on-desktop" style={{ maxWidth: 600, margin: '0 auto', padding: '40px 20px 24px', textAlign: 'right' }}>
           <div style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13, fontWeight: 700 }}>אחרי הטיול</div>
           <h1 style={{ color: '#fff', fontSize: 22, fontWeight: 800, margin: '2px 0 4px' }}>איך היה ב{trip.name}?</h1>
-          <div style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>הדירוגים והעדכונים שלכם עוזרים למטיילים הבאים – ומזכים ב-XP.</div>
+          <div style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>הדירוגים והעדכונים שלכם עוזרים למטיילים הבאים.</div>
         </div>
       </div>
 

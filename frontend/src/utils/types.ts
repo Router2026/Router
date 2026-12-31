@@ -90,7 +90,7 @@ export interface LocationSelectorProps {
     onSelect: (poi: POI | null) => void;
 }
 
-export type Tab = 'users' | 'routes' | 'community_pois' | 'places';
+export type Tab = 'users' | 'routes' | 'community_pois' | 'places' | 'ai' | 'route_reviews' | 'photos';
 
 // ── Community POI types ───────────────────────────────────────────────────────
 

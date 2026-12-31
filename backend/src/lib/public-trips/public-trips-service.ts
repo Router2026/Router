@@ -6,15 +6,17 @@
 //     N+1 "attachStops" round-trip.
 //  2. The aggregated stops are ordered and filtered inside SQL — no extra round-trip.
 //  3. getPublicTripById similarly uses a single JOIN for the detail view.
-//  4. getPublicTripsPaginated (new) supports infinite-scroll pagination:
-//     fetches one extra row beyond the requested page size to derive
-//     `has_more` without a separate COUNT(*) query.
+//  4. Searching and paging the feed is in route-search.ts.
 
 import { rawDb } from "@/lib/db/raw-client";
 import { userImageSql } from "@/lib/users/user-image";
-import { PUBLIC_NAME } from "@/lib/users/public-name";
-import { awardXp, XP_REWARDS } from "@/lib/xp/xp-service";
-import { createRoute, type RouteStop } from "@/lib/routes/route-service";
+import { PUBLIC_NAME, PUBLIC_USERNAME } from "@/lib/users/public-name";
+import { defaultVisitMinutes } from "@/lib/ai-route/categories";
+import { estimateDriveMinutes, formatTime, haversineMeters, parseTime, ROAD_FACTOR } from "@/lib/ai-route/sequence";
+import { notifyFollowers } from "@/lib/notifications/notification-service";
+import { openingHoursLines } from "@/lib/locations/location-service";
+import { createRoute, type PlannedBy, type RouteStop } from "@/lib/routes/route-service";
+import { detailColumns, normalizeDifficulty, type PracticalDetails } from "@/lib/routes/route-details";
 
 export interface RouteImageRow {
   id: number;
@@ -32,14 +34,35 @@ export interface PublicTrip {
   route_geojson:    object | null;
   is_public:        boolean;
   created_at:       Date;
-  creator_username: string;
+  /** null when it is an email address. */
+  creator_username: string | null;
   /** The name to show; the username is only the account's address. */
   creator_name:     string;
   creator_avatar:   string | null;
-  creator_xp:       number;
+  /** 'router' for an official account. */
+  creator_badge:    string | null;
   location_count:   number;
   locations:        PublicTripLocation[];
   region?:          string;
+  region_slug?:     string;
+  /** 'ai' only when the AI planner made the day; undefined when it isn't known. */
+  planned_by?:      PlannedBy;
+  views_count:      number;
+  saves_count:      number;
+  /** Said by the creator; missing when not said. */
+  best_seasons?:    string[];
+  entry_cost?:      "free" | "paid";
+  needs_booking?:   boolean;
+  /** Said by the creator, or true when the last stop is where the first one is. */
+  is_circular?:     boolean;
+  /** Counted over the stops whose place is known to have it; missing when none is. */
+  accessible?:      "all" | "some";
+  /** The newest field report on one of the stops, up to two weeks old. */
+  latest_report?:   StopReport;
+  /** Only for the owner and admins. */
+  review_status?:   string;
+  /** Detail view, signed-in viewer. */
+  user_saved?:      boolean;
   difficulty?:      string;
   group_type?:      string;
   style?:           string;
@@ -71,34 +94,31 @@ export interface PublicTripLocation {
   arrival_time?:      string;
   duration_minutes?:  number;
   smart_insight?:     string;
+  has_water?:         boolean;
+  has_shade?:         boolean;
+  accessible?:        boolean;
+  // Detail view only:
+  description?:       string;
+  opening_hours?:     string[];
+  /** From the stop before this one, in a straight line with a road factor: an estimate. */
+  drive_minutes?:     number;
+  drive_km?:          number;
 }
 
-/** "new": newest first (default, so a just-published route is on top). "top": best rated. */
-export type PublicTripsSort = "new" | "top";
+export interface StopReport {
+  id:            number;
+  location_id:   number;
+  location_name: string;
+  report_type:   string;
+  severity:      string;
+  content:       string;
+  created_at:    string;
+}
 
+/** The routes of one person, newest first; the community feed is route-search.ts. */
 export interface PublicTripsQuery {
   user_id?:    number;
-  region?:     string;
-  difficulty?: string;
-  style?:      string;
-  group_type?: string;
-  /** Free text over title, creator, region and descriptions. */
-  q?:          string;
-  sort?:       PublicTripsSort;
   limit?:      number;
-  offset?:     number;
-}
-
-const ORDER_BY: Record<PublicTripsSort, string> = {
-  new: "r.created_at DESC, r.id DESC",
-  // Ties (and unrated routes) fall back to newest first.
-  top: "COALESCE(r.average_rating, 0) DESC, COALESCE(r.ratings_count, 0) DESC, COALESCE(r.likes_count, 0) DESC, r.created_at DESC, r.id DESC",
-};
-
-/** Paginated result for infinite-scroll feeds. */
-export interface PaginatedTrips {
-  items:    PublicTrip[];
-  has_more: boolean;
 }
 
 // ── helpers ────────────────────────────────────────────────────────────────
@@ -106,14 +126,14 @@ export interface PaginatedTrips {
 function parseStops(raw: unknown): PublicTripLocation[] {
   if (!Array.isArray(raw)) return [];
   return (raw as Record<string, unknown>[])
-    .filter(r => Number(r.latitude) !== 0 || Number(r.longitude) !== 0)
     .map(r => ({
       id:               (r.rs_id          as number) ?? 0,
       location_id:      (r.location_id    as number) ?? 0,
       name:             (r.name           as string) || "מיקום",
       category:         (r.category       as string) || "טבע",
-      latitude:         Number(r.latitude),
-      longitude:        Number(r.longitude),
+      // 0,0 = no position known (a stop kept by name only): listed, but not on the map.
+      latitude:         Number(r.latitude) || 0,
+      longitude:        Number(r.longitude) || 0,
       main_image:       (r.main_image     as string) || null,
       order_index:      (r.order_index    as number) ?? 0,
       region_name:      (r.region_name    as string) || undefined,
@@ -121,11 +141,40 @@ function parseStops(raw: unknown): PublicTripLocation[] {
       arrival_time:     (r.arrival_time   as string) || undefined,
       duration_minutes: (r.duration_minutes as number) || undefined,
       smart_insight:    (r.smart_insight  as string) || undefined,
+      // In the DB `false` means "not known", so only `true` is passed on.
+      has_water:        r.has_water  === true || undefined,
+      has_shade:        r.has_shade  === true || undefined,
+      accessible:       r.accessible === true || undefined,
     }));
+}
+
+const hasPosition = (s: PublicTripLocation) => s.latitude !== 0 || s.longitude !== 0;
+const metersBetween = (a: PublicTripLocation, b: PublicTripLocation) =>
+  haversineMeters({ lat: a.latitude, lng: a.longitude }, { lat: b.latitude, lng: b.longitude });
+
+/** What the stops say about the whole route. */
+export function stopFacts(stops: PublicTripLocation[]): { endsAtStart: boolean; accessible?: "all" | "some" } {
+  const first = stops[0], last = stops.at(-1);
+  const endsAtStart = stops.length >= 3 && !!first && !!last && hasPosition(first) && hasPosition(last) && metersBetween(first, last) <= 500;
+  const n = stops.filter(s => s.accessible).length;
+  return { endsAtStart, accessible: n === 0 ? undefined : n === stops.length ? "all" : "some" };
+}
+
+/** Adds the drive from the stop before. Skipped where a position is missing. */
+export function withDrives(stops: PublicTripLocation[]): PublicTripLocation[] {
+  return stops.map((s, i) => {
+    const prev = stops[i - 1];
+    if (!prev || !hasPosition(prev) || !hasPosition(s)) return s;
+    const meters = metersBetween(prev, s);
+    // Closer than this is a walk between two spots of the same place.
+    if (meters < 150) return { ...s, drive_minutes: 0, drive_km: 0 };
+    return { ...s, drive_minutes: estimateDriveMinutes(meters), drive_km: Math.round(meters * ROAD_FACTOR / 100) / 10 };
+  });
 }
 
 function rowToTrip(r: Record<string, unknown>): PublicTrip {
   const stops = parseStops(r.stops);
+  const facts = stopFacts(stops);
   return {
     id:               r.id          as number,
     user_id:          r.user_id     as number,
@@ -134,14 +183,24 @@ function rowToTrip(r: Record<string, unknown>): PublicTrip {
     route_geojson:    null,
     is_public:        true,
     created_at:       r.created_at  as Date,
-    creator_username: (r.creator_username as string) || "משתמש",
-    creator_name:     (r.creator_name as string) || (r.creator_username as string) || "משתמש",
+    creator_username: (r.creator_username as string) || null,
+    creator_name:     (r.creator_name as string) || "מטייל",
     creator_avatar:   (r.creator_avatar  as string) || null,
-    creator_xp:       Number.parseInt(r.creator_xp as string, 10) || 0,
+    creator_badge:    (r.creator_badge as string) || null,
+    planned_by:       (r.planned_by as PlannedBy) || undefined,
+    views_count:      Number(r.views_count) || 0,
+    saves_count:      Number(r.saves_count) || 0,
+    best_seasons:     (r.best_seasons as string[] | null) ?? undefined,
+    entry_cost:       (r.entry_cost as "free" | "paid" | null) ?? undefined,
+    needs_booking:    (r.needs_booking as boolean | null) ?? undefined,
+    is_circular:      (r.is_circular as boolean | null) ?? (facts.endsAtStart || undefined),
+    accessible:       facts.accessible,
+    latest_report:    (r.latest_report as StopReport | null) ?? undefined,
+    region_slug:      (r.region_slug as string) || undefined,
     location_count:   stops.length,
     locations:        stops,
     region:           (r.region     as string) || undefined,
-    difficulty:       (r.difficulty as string) || undefined,
+    difficulty:       normalizeDifficulty(r.difficulty) ?? undefined,
     group_type:       (r.group_type as string) || undefined,
     style:            (r.style      as string) || undefined,
     total_duration_hours: Number.parseFloat(r.total_duration_hours as string) || undefined,
@@ -172,12 +231,15 @@ const STOPS_SUBQUERY = `
           'location_id',      COALESCE(l.id, 0),
           'name',             COALESCE(l.name, rs.poi_name, ''),
           'category',         COALESCE(l.category, 'טבע'),
-          'latitude',         COALESCE(l.latitude::float, 0),
-          'longitude',        COALESCE(l.longitude::float, 0),
+          'latitude',         COALESCE(l.latitude::float, rs.custom_lat, 0),
+          'longitude',        COALESCE(l.longitude::float, rs.custom_lng, 0),
           'main_image',       l.main_image,
           'order_index',      rs.order_index,
           'region_name',      reg2.name,
-          'difficulty',       l.difficulty,
+          'difficulty',       CASE WHEN l.difficulty_verified THEN l.difficulty END,
+          'has_water',        (l.has_water AND NOT l.water_seasonal),
+          'has_shade',        l.has_shade,
+          'accessible',       l.accessible,
           'arrival_time',     rs.arrival_time,
           'duration_minutes', rs.duration_minutes,
           'smart_insight',    rs.smart_insight
@@ -193,6 +255,19 @@ const STOPS_SUBQUERY = `
   ) AS stops
 `;
 
+/** A recommendation isn't a state of the place, so it doesn't count here. */
+const LATEST_REPORT = `
+  (
+    SELECT json_build_object('id', cr.id, 'location_id', cr.location_id, 'location_name', l3.name, 'report_type', cr.report_type,
+                             'severity', cr.severity, 'content', LEFT(cr.content, 300), 'created_at', cr.created_at)
+    FROM  route_stops rs3
+    JOIN  community_reports cr ON cr.location_id = rs3.location_id
+    JOIN  locations l3 ON l3.id = cr.location_id
+    WHERE rs3.route_id = r.id AND cr.created_at > now() - interval '14 days' AND cr.report_type <> 'המלצה'
+    ORDER BY cr.created_at DESC LIMIT 1
+  ) AS latest_report
+`;
+
 const BASE_SELECT = `
   r.id, r.user_id, r.name, r.description,
   r.total_duration_hours, r.total_distance_km,
@@ -204,114 +279,83 @@ const BASE_SELECT = `
   COALESCE(r.comments_count, 0) AS comments_count,
   COALESCE(r.average_rating, 0) AS average_rating,
   COALESCE(r.ratings_count, 0)  AS ratings_count,
-  reg.name AS region,
-  u.username   AS creator_username,
+  r.planned_by, r.views_count, r.saves_count, r.best_seasons, r.entry_cost, r.needs_booking, r.is_circular,
+  reg.name AS region, reg.slug AS region_slug,
+  u.badge_type AS creator_badge,
+  ${PUBLIC_USERNAME} AS creator_username,
   ${PUBLIC_NAME} AS creator_name,
   ${userImageSql("avatar")} AS creator_avatar,
-  COALESCE(u.xp_points, 0) AS creator_xp,
+  ${LATEST_REPORT},
   ${STOPS_SUBQUERY}
 `;
 
+/** The search reads every public route into memory (cached); past this many, the oldest drop out. */
+export const MAX_PUBLIC_ROUTES = 2000;
+
 // ── public API ─────────────────────────────────────────────────────────────
 
-/** The route builder's style names, and what the AI planner calls the same thing. */
-const STYLE_ALIASES: Record<string, string[]> = { "נוף": ["צילום"], "מסלולים": ["טיולים"], "חופים": ["חוף"] };
-
 export async function getPublicTrips(query: PublicTripsQuery = {}): Promise<PublicTrip[]> {
-  const conditions: string[] = ["r.is_public = TRUE", "r.user_id IS NOT NULL"];
-  const params: unknown[]    = [];
-
-  if (query.user_id) {
-    params.push(query.user_id);
-    conditions.push(`r.user_id = $${params.length}`);
-  }
-  if (query.region) {
-    params.push(`%${query.region}%`);
-    conditions.push(`reg.name ILIKE $${params.length}`);
-  }
-  if (query.difficulty) {
-    params.push(query.difficulty);
-    conditions.push(`r.difficulty = $${params.length}`);
-  }
-  if (query.style) {
-    // A route can have several, in one column: "טבע, מים".
-    params.push([query.style, ...(STYLE_ALIASES[query.style] ?? [])]);
-    conditions.push(`regexp_split_to_array(r.style, '\\s*,\\s*') && $${params.length}::text[]`);
-  }
-  if (query.group_type) {
-    params.push(query.group_type);
-    conditions.push(`r.group_type = $${params.length}`);
-  }
-  if (query.q?.trim()) {
-    // Escape LIKE wildcards so the user's text is matched literally.
-    params.push(`%${query.q.trim().replace(/[\\%_]/g, c => `\\${c}`)}%`);
-    const p = `$${params.length}`;
-    conditions.push(
-      `(r.name ILIKE ${p} OR u.username ILIKE ${p} OR ${PUBLIC_NAME} ILIKE ${p} OR reg.name ILIKE ${p}` +
-      ` OR r.description ILIKE ${p} OR r.user_description ILIKE ${p})`
-    );
-  }
-
-  const where    = `WHERE ${conditions.join(" AND ")}`;
-  const orderBy  = ORDER_BY[query.sort ?? "new"] ?? ORDER_BY.new;
-  const limit    = Math.min(query.limit  || 50, 100);
-  const offset   = query.offset || 0;
-  params.push(limit);  const limitIdx  = params.length;
-  params.push(offset); const offsetIdx = params.length;
-
+  const params: unknown[] = [Math.min(query.limit || 50, MAX_PUBLIC_ROUTES)];
+  if (query.user_id) params.push(query.user_id);
   const { rows } = await rawDb.query(
     `SELECT ${BASE_SELECT}
      FROM   routes r
      JOIN   users u ON u.id = r.user_id
      LEFT   JOIN regions reg ON reg.id = r.region_id
-     ${where}
-     ORDER  BY ${orderBy}
-     LIMIT  $${limitIdx} OFFSET $${offsetIdx}`,
+     WHERE  r.is_public = TRUE ${query.user_id ? "AND r.user_id = $2" : ""}
+     ORDER  BY r.created_at DESC, r.id DESC
+     LIMIT  $1`,
     params
   );
-
   return rows.map(rowToTrip);
 }
 
+export type TripViewer = { id: number; is_admin?: boolean } | null;
+
 /**
- * Infinite-scroll variant of getPublicTrips.
- *
- * OPTIMIZATION: instead of running a separate COUNT(*) query to know whether
- * more pages exist (which would double the query cost on every page fetch),
- * we over-fetch by one row (LIMIT pageSize + 1). If we get pageSize + 1 rows
- * back, we know there's at least one more page; we trim the extra row before
- * returning. This costs nothing extra in the common case (rows are cheap to
- * over-fetch by 1) and avoids a second round-trip to Postgres.
+ * A public route, or the viewer's own private one (admins see all). Anyone else gets null, as if it
+ * didn't exist. (It used to return every route by id, private ones too.)
  */
-export async function getPublicTripsPaginated(query: PublicTripsQuery = {}): Promise<PaginatedTrips> {
-  const pageSize = Math.min(query.limit || 10, 50);
-  const rowsResult = await getPublicTrips({ ...query, limit: pageSize + 1 });
-
-  const hasMore = rowsResult.length > pageSize;
-  const items = hasMore ? rowsResult.slice(0, pageSize) : rowsResult;
-
-  return { items, has_more: hasMore };
-}
-
-export async function getPublicTripById(tripId: number): Promise<PublicTrip | null> {
+export async function getPublicTripById(tripId: number, viewer: TripViewer): Promise<PublicTrip | null> {
   const { rows } = await rawDb.query(
-    `SELECT ${BASE_SELECT}
+    `SELECT ${BASE_SELECT}, r.is_public, r.review_status,
+            EXISTS (SELECT 1 FROM route_saves sv WHERE sv.route_id = r.id AND sv.user_id = $2) AS user_saved
      FROM   routes r
      JOIN   users u ON u.id = r.user_id
      LEFT   JOIN regions reg ON reg.id = r.region_id
      WHERE  r.id = $1`,
-    [tripId]
+    [tripId, viewer?.id ?? null]
   );
-  if (!rows.length) return null;
+  const row = rows[0];
+  const mine = !!row && !!viewer && (viewer.id === row.user_id || viewer.is_admin === true);
+  if (!row || (row.is_public !== true && !mine)) return null;
 
-  const trip = rowToTrip(rows[0]);
+  const trip = rowToTrip(row);
+  trip.is_public = row.is_public === true;
+  if (viewer) trip.user_saved = row.user_saved === true;
+  if (mine) trip.review_status = (row.review_status as string) || undefined;
 
-  // Attach route images (detail view only — not needed for the feed list)
-  const { rows: imgRows } = await rawDb.query(
-    `SELECT id, route_id, image_url, caption, created_at
-     FROM route_images WHERE route_id = $1 ORDER BY created_at ASC`,
-    [tripId]
-  );
+  // The detail view only: too heavy for the feed.
+  const [{ rows: places }, { rows: imgRows }] = await Promise.all([
+    rawDb.query(
+      `SELECT id, description, google_opening_hours FROM locations WHERE id = ANY($1)`,
+      [trip.locations.map(s => s.location_id).filter(id => id > 0)]
+    ),
+    rawDb.query(
+      `SELECT id, route_id, image_url, caption, created_at
+       FROM route_images WHERE route_id = $1 ORDER BY created_at ASC`,
+      [tripId]
+    ),
+  ]);
+  const byId = new Map(places.map(p => [p.id as number, p]));
+  trip.locations = withDrives(trip.locations).map(s => {
+    const place = byId.get(s.location_id);
+    return place ? {
+      ...s,
+      description: (place.description as string | null)?.trim() || undefined,
+      opening_hours: openingHoursLines(place.google_opening_hours),
+    } : s;
+  });
   trip.route_images = imgRows.map(r => ({
     id: r.id as number,
     route_id: r.route_id as number,
@@ -323,7 +367,7 @@ export async function getPublicTripById(tripId: number): Promise<PublicTrip | nu
   return trip;
 }
 
-export interface CreatePublicTripInput {
+export interface CreatePublicTripInput extends PracticalDetails {
   title:          string;
   description?:   string;
   is_public?:     boolean;
@@ -348,8 +392,9 @@ const clipText = (v: unknown, max: number): string | null =>
 
 export async function createTrip(
   userId: number,
-  data: CreatePublicTripInput
-): Promise<{ trip: PublicTrip; xp?: { new_xp: number; new_level: number; level_label: string; leveled_up: boolean } }> {
+  data: CreatePublicTripInput,
+  plannedBy: PlannedBy,
+): Promise<PublicTrip> {
   const isPublic = data.is_public ?? false;
 
   const stops: RouteStop[] = data.stops?.length
@@ -370,13 +415,18 @@ export async function createTrip(
     total_distance_km:    data.total_distance_km,
     why:                  data.why ?? null,
     user_id:              userId,
+    best_seasons:         data.best_seasons,
+    entry_cost:           data.entry_cost,
+    needs_booking:        data.needs_booking,
+    is_circular:          data.is_circular,
     stops,
-  });
+  }, plannedBy);
   const routeId = route.id;
 
   await rawDb.query(
     `UPDATE routes
         SET is_public = $2,
+            review_status = CASE WHEN $2 THEN 'pending' END,
             user_description   = COALESCE($3, user_description),
             points_of_interest = COALESCE($4, points_of_interest),
             recommended_stops  = COALESCE($5, recommended_stops)
@@ -389,19 +439,14 @@ export async function createTrip(
     ]
   );
 
-  const result = await getPublicTripById(routeId);
-  if (!result) throw new Error("Failed to fetch created trip");
-
-  let xpResult: { new_xp: number; new_level: number; level_label: string; leveled_up: boolean } | undefined;
-  if (isPublic) {
-    try { xpResult = await awardXp(userId, XP_REWARDS.TRIP_CREATED); } catch { /* swallow */ }
-  }
-
-  return { trip: result, xp: xpResult };
+  const trip = await getPublicTripById(routeId, { id: userId });
+  if (!trip) throw new Error("Failed to fetch created trip");
+  if (isPublic) await notifyFollowers(userId, { route: routeId });
+  return trip;
 }
 
 /** What the publish dialog can send along: the public title and the texts. */
-export interface PublishExtras {
+export interface PublishExtras extends PracticalDetails {
   title?: string;
   user_description?: string;
   points_of_interest?: string;
@@ -411,16 +456,17 @@ export interface PublishExtras {
 export const PUBLISH_TITLE_MAX = 100;
 
 /**
- * One UPDATE flips the route public and writes the dialog's title and texts; the XP award and
- * the re-read then run side by side. (It used to be nine queries one after another, ~10 s on the
+ * One UPDATE flips the route public and writes the dialog's title and texts; the
+ * re-read and the followers' notification then run side by side. (It used to be nine queries one after another, ~10 s on the
  * cloud DB.)
  */
 export async function publishRoute(
   routeId: number,
   userId: number,
   extras: PublishExtras = {},
-): Promise<{ trip: PublicTrip; xp?: { new_xp: number; new_level: number; level_label: string; leveled_up: boolean } }> {
-  const sets = ["is_public = TRUE"];
+): Promise<PublicTrip> {
+  // Public at once; an admin's approval (review_status) is what earns the credits.
+  const sets = ["is_public = TRUE", "review_status = 'pending'"];
   const params: unknown[] = [routeId, userId];
   const title = extras.title?.trim().slice(0, PUBLISH_TITLE_MAX);
   if (title) {
@@ -432,19 +478,22 @@ export async function publishRoute(
     params.push(extras[field]);
     sets.push(`${field} = $${params.length}`);
   }
+  for (const [column, value] of detailColumns(extras)) {
+    params.push(value);
+    sets.push(`${column} = $${params.length}`);
+  }
   const { rows } = await rawDb.query(
     `UPDATE routes SET ${sets.join(", ")} WHERE id = $1 AND user_id = $2 AND is_public = FALSE RETURNING id`,
     params
   );
   if (!rows.length) throw Object.assign(new Error("Route not found or already public"), { code: "NOT_FOUND" });
 
-  const [trip, xpResult] = await Promise.all([
-    getPublicTripById(routeId),
-    awardXp(userId, XP_REWARDS.TRIP_CREATED).catch(() => undefined),
+  const [trip] = await Promise.all([
+    getPublicTripById(routeId, { id: userId }),
+    notifyFollowers(userId, { route: routeId }),
   ]);
   if (!trip) throw new Error("Failed to fetch route");
-
-  return { trip, xp: xpResult };
+  return trip;
 }
 
 export async function updateRouteStops(
@@ -458,13 +507,58 @@ export async function updateRouteStops(
   );
   if (!ownerRows.length) throw Object.assign(new Error("Not authorized"), { code: "NOT_FOUND" });
 
-  await rawDb.query(`DELETE FROM route_stops WHERE route_id = $1`, [routeId]);
+  const ids = [...new Set(locationIds)];
+  const client = await rawDb.getClient();
+  try {
+    await client.query("BEGIN");
+    const { rows: before } = await client.query(
+      `SELECT location_id, arrival_time FROM route_stops WHERE route_id = $1 ORDER BY order_index`, [routeId]);
+    // Keep each stop's row (its length, tip and reason); only what was added is new.
+    await client.query(`DELETE FROM route_stops WHERE route_id = $1 AND NOT (location_id = ANY($2::int[]))`, [routeId, ids]);
+    await client.query(
+      `UPDATE route_stops rs SET order_index = o.i - 1
+       FROM unnest($2::int[]) WITH ORDINALITY AS o(id, i) WHERE rs.route_id = $1 AND rs.location_id = o.id`, [routeId, ids]);
+    await client.query(
+      `INSERT INTO route_stops (route_id, location_id, order_index, duration_minutes)
+       SELECT $1, l.id, o.i - 1, NULL FROM unnest($2::int[]) WITH ORDINALITY AS o(id, i) JOIN locations l ON l.id = o.id
+       WHERE NOT EXISTS (SELECT 1 FROM route_stops rs WHERE rs.route_id = $1 AND rs.location_id = o.id)`, [routeId, ids]);
 
-  for (let i = 0; i < locationIds.length; i++) {
-    await rawDb.query(
-      `INSERT INTO route_stops (route_id, location_id, order_index, arrival_time, duration_minutes)
-       VALUES ($1, $2, $3, $4, 60)`,
-      [routeId, locationIds[i], i, `${String(9 + i).padStart(2, "0")}:00`]
-    );
+    const changed = before.map(s => s.location_id).join() !== ids.join();
+    const start = before.map(s => s.arrival_time as string | null).filter((t): t is string => /^([01]\d|2[0-3]):[0-5]\d$/.test(t ?? "")).sort()[0];
+    if (changed && start) {
+      // The old times belong to the old order: the day keeps its start, and the rest follows from it.
+      const { rows: stops } = await client.query(
+        `SELECT rs.id, rs.duration_minutes, COALESCE(l.category, '') AS category,
+                COALESCE(l.latitude::float, rs.custom_lat, 0) AS latitude, COALESCE(l.longitude::float, rs.custom_lng, 0) AS longitude
+         FROM route_stops rs LEFT JOIN locations l ON l.id = rs.location_id WHERE rs.route_id = $1 ORDER BY rs.order_index, rs.id`, [routeId]);
+      const times = rescheduleFrom(start, stops as unknown as Reschedulable[]);
+      await client.query(
+        `UPDATE route_stops rs SET arrival_time = t.arrival, duration_minutes = t.minutes
+         FROM unnest($1::int[], $2::text[], $3::int[]) AS t(id, arrival, minutes) WHERE rs.id = t.id`,
+        [times.map(t => t.id), times.map(t => t.arrival), times.map(t => t.minutes)]);
+    }
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
   }
+}
+
+type Reschedulable = { id: number; duration_minutes: number | null; category: string; latitude: number; longitude: number };
+
+/** Arrival times for stops in a new order, from the first arrival, the length of each stop and the drive between them. */
+export function rescheduleFrom(start: string, stops: Reschedulable[]): { id: number; arrival: string; minutes: number }[] {
+  let clock = parseTime(start);
+  return stops.map((s, i) => {
+    const prev = stops[i - 1];
+    if (prev && (prev.latitude || prev.longitude) && (s.latitude || s.longitude)) {
+      clock += estimateDriveMinutes(haversineMeters({ lat: prev.latitude, lng: prev.longitude }, { lat: s.latitude, lng: s.longitude }));
+    }
+    const minutes = s.duration_minutes ?? defaultVisitMinutes(s.category);
+    const arrival = formatTime(clock % (24 * 60));
+    clock += minutes;
+    return { id: s.id, arrival, minutes };
+  });
 }

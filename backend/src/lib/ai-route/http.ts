@@ -179,6 +179,8 @@ export interface ApiRouteStop {
 }
 
 export interface ApiRoute {
+  /** Set only when the AI agents planned it: sent back on save, it marks the route as AI-made. */
+  ai_run_id?: string;
   name: string;
   description: string;
   region: string;

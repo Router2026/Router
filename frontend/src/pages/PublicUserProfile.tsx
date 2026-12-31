@@ -1,94 +1,24 @@
 // src/pages/PublicUserProfile.tsx — a user's public page: /u/<username>. The old /profile/<id>
 // links still open, and the address turns into the readable one.
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Share2 } from 'lucide-react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { type PublicTrip } from '../api';
+import { toast } from 'sonner';
+import RouterBadge from '../components/community/RouterBadge';
+import ProfileStats, { ContributionBadges } from '../components/community/ProfileStats';
+import TripCard from '../components/community/TripCard';
+import { C } from '../components/community/routeFacts';
+import { MapPin, UserCheck, UserPlus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { usePublicUserProfile, userKeys } from '../hooks/useUserProfile';
+import { useFollow, usePublicUserProfile, userKeys } from '../hooks/useUserProfile';
 import { formatReportAge } from '../utils/reportAge';
 import { instagramHandle, profilePath, webUrl } from '../utils/profileLinks';
 import { shareLink } from '../utils/share';
 import { useSeo } from '../seo';
-import Glyph from '../components/Glyph';
 import LoadError from '../components/LoadError';
 import { isMissing } from '../utils/loadError';
-
-function computeLevel(xp: number) { return Math.floor(Math.sqrt(Math.max(0, xp) / 50)); }
-function levelLabel(xp: number) {
-  const l = computeLevel(xp);
-  if (l === 0) return 'מטייל מתחיל';
-  if (l < 3)  return 'חוקר';
-  if (l < 6)  return 'שועל שטח';
-  if (l < 10) return 'מגלה';
-  if (l < 15) return 'נווט';
-  return 'אלוף המסלולים';
-}
-function LevelBar({ xp }: Readonly<{ xp: number }>) {
-  const level    = computeLevel(xp);
-  const nextXp   = (level + 1) * (level + 1) * 50;
-  const curXp    = level * level * 50;
-  const progress = nextXp > curXp ? Math.min(((xp - curXp) / (nextXp - curXp)) * 100, 100) : 100;
-  return (
-    <div style={{ marginTop: 8 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#64748b', marginBottom: 4 }}>
-        <span>רמה {level}</span><span>{xp} / {nextXp} XP</span>
-      </div>
-      <div style={{ height: 6, borderRadius: 999, background: '#e2e8f0', overflow: 'hidden' }}>
-        <div style={{ height: '100%', width: `${progress}%`, background: 'linear-gradient(90deg,#0d9e6e,#34d399)', borderRadius: 999, transition: 'width 0.6s ease' }} />
-      </div>
-    </div>
-  );
-}
-
-const DIFF_COLOR: Record<string, string> = {
-  'קל - משפחות': '#16a34a', 'קל': '#16a34a',
-  'בינוני': '#d97706', 'קשה': '#dc2626', 'מאתגר': '#7c3aed',
-};
-
-function TripMiniCard({ trip, onClick }: Readonly<{ trip: PublicTrip; onClick: () => void }>) {
-  return (
-    <button type="button" onClick={onClick} style={{ background: '#fff', borderRadius: 16, overflow: 'hidden', boxShadow: '0 2px 12px rgba(0,0,0,0.07)', cursor: 'pointer', border: '1px solid #f1f5f9', transition: 'transform 0.15s, box-shadow 0.15s', padding: 0, textAlign: 'right', width: '100%' }}
-      onMouseEnter={e => { (e.currentTarget as HTMLElement).style.transform = 'translateY(-2px)'; (e.currentTarget as HTMLElement).style.boxShadow = '0 6px 20px rgba(0,0,0,0.12)'; }}
-      onMouseLeave={e => { (e.currentTarget as HTMLElement).style.transform = ''; (e.currentTarget as HTMLElement).style.boxShadow = '0 2px 12px rgba(0,0,0,0.07)'; }}>
-
-      {trip.image_url
-        ? <img src={trip.image_url} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: 130, objectFit: 'cover', display: 'block' }} />
-        : <div style={{ height: 130, background: 'linear-gradient(135deg,#0d9e6e,#34d399)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 36 }}><Glyph e="🗺️" /></div>
-      }
-
-      <div style={{ padding: '12px 14px' }}>
-        <div style={{ fontWeight: 800, fontSize: 14, color: '#0f172a', marginBottom: 6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {trip.title || trip.description || 'מסלול'}
-        </div>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {trip.region && (
-            <span style={{ fontSize: 11, color: '#64748b', background: '#f8fafc', borderRadius: 8, padding: '2px 8px', border: '1px solid #e2e8f0' }}><Glyph e="📍" /> {trip.region}</span>
-          )}
-          {trip.difficulty && (
-            <span style={{ fontSize: 11, fontWeight: 700, color: DIFF_COLOR[trip.difficulty] || '#64748b', background: `${DIFF_COLOR[trip.difficulty] || '#64748b'}15`, borderRadius: 8, padding: '2px 8px' }}>{trip.difficulty}</span>
-          )}
-          {trip.locations?.length > 0 && (
-            <span style={{ fontSize: 11, color: '#64748b', background: '#f8fafc', borderRadius: 8, padding: '2px 8px', border: '1px solid #e2e8f0' }}>{trip.locations.length} עצירות</span>
-          )}
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, alignItems: 'center' }}>
-          {trip.average_rating ? (
-            <span style={{ fontSize: 12, color: '#f59e0b', fontWeight: 700 }}>
-              ★ {(trip.average_rating).toFixed(1)}
-              {trip.ratings_count ? <span style={{ color: '#64748b', fontWeight: 500 }}> ({trip.ratings_count} {trip.ratings_count === 1 ? 'דירוג' : 'דירוגים'})</span> : null}
-            </span>
-          ) : <span />}
-          <span style={{ fontSize: 11, color: '#64748b' }}>
-            {trip.likes_count ? `${trip.likes_count}` : ''}
-          </span>
-        </div>
-      </div>
-    </button>
-  );
-}
 
 export default function PublicUserProfile() {
   const { id, username } = useParams<{ id: string; username: string }>();
@@ -101,6 +31,18 @@ export default function PublicUserProfile() {
   );
   const isOwnProfile = !!user && !!data && Number(user.id) === Number(data.profile.id);
   const reports = data?.reports ?? [];
+  const [now] = useState(() => Date.now());
+  const follow = useFollow(username ?? userId);
+  const signedIn = !!user && !(user as { isGuest?: boolean }).isGuest;
+  const toggleFollow = () => {
+    if (!data) return;
+    if (!signedIn) { navigate('/Login'); return; }
+    const next = !data.is_following;
+    follow.mutate({ id: Number(data.profile.id), follow: next }, {
+      onSuccess: () => toast.success(next ? `המסלולים והדיווחים החדשים של ${data.profile.name} יופיעו בהתראות` : 'המעקב הופסק'),
+      onError: err => toast.error(err instanceof Error ? err.message : 'הפעולה לא הצליחה'),
+    });
+  };
 
   // Opened by id: same page, readable address, nothing loaded twice.
   const qc = useQueryClient();
@@ -133,8 +75,7 @@ export default function PublicUserProfile() {
 
   if (isError || !data?.profile) return (
     <div style={{ minHeight: '100vh', background: '#f1f5f9', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', direction: 'rtl', gap: 16 }}>
-      <div style={{ fontSize: 52 }}><Glyph e="😕" /></div>
-      <div style={{ fontWeight: 800, fontSize: 20, color: '#0f172a' }}>לא נמצא פרופיל</div>
+            <div style={{ fontWeight: 800, fontSize: 20, color: '#0f172a' }}>לא נמצא פרופיל</div>
       <button onClick={() => navigate(-1)} style={{ padding: '10px 24px', borderRadius: 12, border: 'none', background: '#0d9e6e', color: '#fff', fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>חזרה</button>
     </div>
   );
@@ -142,116 +83,60 @@ export default function PublicUserProfile() {
   const profile = data.profile;
   const trips = data.trips;
   const communityPois = data.community_pois ?? [];
-  const xp = profile.xp_points || 0;
   const site = webUrl(profile.website);
   const instagram = instagramHandle(profile.instagram);
   const share = () => void shareLink({ title: `${profile.name} ב־Router`, url: `${globalThis.location.origin}${profilePath(profile.username, profile.id)}` });
 
-  return (
-    <div style={{ background: '#f1f5f9', minHeight: '100vh', direction: 'rtl', fontFamily: 'Heebo, sans-serif', paddingBottom: 80 }}>
+  const button: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 7, minHeight: 44, padding: '0 18px', borderRadius: 12, border: '1.5px solid #047857', background: '#fff', color: '#047857', fontWeight: 800, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit', textDecoration: 'none' };
 
-      {/* ── Cover + back button ── */}
-      <div style={{ position: 'relative', height: 180, background: profile.cover_image ? 'none' : 'linear-gradient(135deg,#0d9e6e 0%,#047857 100%)', overflow: 'hidden' }}>
-        {profile.cover_image && <img src={profile.cover_image} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
-        <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.25)' }} />
-        <button onClick={() => navigate(-1)}
-          style={{ position: 'absolute', top: 16, right: 16, background: 'rgba(255,255,255,0.9)', border: 'none', borderRadius: 12, padding: '8px 14px', cursor: 'pointer', fontSize: 13, fontWeight: 700, color: '#374151', display: 'flex', alignItems: 'center', gap: 6, fontFamily: 'Heebo, sans-serif', backdropFilter: 'blur(4px)' }}>
-          ← חזרה
-        </button>
-        {isOwnProfile && (
-          <button onClick={() => navigate('/Profile')}
-            style={{ position: 'absolute', top: 16, left: 16, background: 'rgba(255,255,255,0.9)', border: 'none', borderRadius: 12, padding: '8px 14px', cursor: 'pointer', fontSize: 13, fontWeight: 700, color: '#374151', fontFamily: 'Heebo, sans-serif', backdropFilter: 'blur(4px)' }}>
-            ערוך פרופיל
-          </button>
-        )}
+  return (
+    <div style={{ background: C.bg, minHeight: '100vh', direction: 'rtl', fontFamily: 'Heebo, sans-serif', paddingBottom: 96 }}>
+      <div style={{ position: 'relative', height: 170, background: profile.cover_image ? `url(${profile.cover_image}) center/cover no-repeat` : '#047857' }}>
+        <button type="button" onClick={() => navigate(-1)}
+          style={{ position: 'absolute', top: 14, right: 16, minHeight: 40, padding: '0 14px', borderRadius: 12, border: 'none', background: 'rgba(255,255,255,0.94)', cursor: 'pointer', fontSize: 14, fontWeight: 700, color: C.text, fontFamily: 'inherit' }}>חזרה</button>
       </div>
 
-      {/* ── Profile card ── */}
       <div className="wide-on-desktop" style={{ maxWidth: 640, margin: '0 auto', padding: '0 16px' }}>
-        <div style={{ background: '#fff', borderRadius: 16, padding: '20px', marginTop: -50, position: 'relative', boxShadow: '0 4px 24px rgba(0,0,0,0.1)', marginBottom: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16 }}>
-            <div style={{ width: 72, height: 72, borderRadius: '50%', border: '3px solid #fff', boxShadow: '0 2px 12px rgba(0,0,0,0.15)', overflow: 'hidden', flexShrink: 0, background: '#0d9e6e', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              {profile.avatar_url
-                ? <img src={profile.avatar_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                : <span style={{ fontSize: 28, color: '#fff', fontWeight: 800 }}>{profile.name[0].toUpperCase()}</span>
-              }
+        <header style={{ background: '#fff', borderRadius: 16, padding: 20, marginTop: -50, position: 'relative', boxShadow: '0 2px 12px rgba(0,0,0,0.06)', marginBottom: 24 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+            <div style={{ width: 80, height: 80, borderRadius: '50%', overflow: 'hidden', flexShrink: 0, background: '#0d9e6e', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              {profile.avatar_url ? <img src={profile.avatar_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span style={{ fontSize: 30, color: '#fff', fontWeight: 800 }}>{profile.name.charAt(0).toUpperCase()}</span>}
             </div>
-
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <h1 style={{ margin: 0, fontWeight: 800, fontSize: 20, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {profile.name}
-              </h1>
-              {profile.username && <div style={{ fontSize: 13, color: '#64748b', marginBottom: 4 }}><bdi dir="ltr">@{profile.username}</bdi></div>}
-              <span style={{ fontSize: 12, fontWeight: 700, color: '#0d9e6e', background: '#f0fdf4', borderRadius: 16, padding: '3px 10px', border: '1px solid #bbf7d0' }}>
-                {levelLabel(xp)}
-              </span>
-            </div>
-            <button type="button" onClick={share}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 40, padding: '0 14px', borderRadius: 12, border: '1.5px solid #0d9e6e', background: '#fff', color: '#0d9e6e', fontWeight: 800, fontSize: 13, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', flexShrink: 0 }}>
-              <Share2 size={15} aria-hidden="true" /> שיתוף
-            </button>
-          </div>
-
-          <LevelBar xp={xp} />
-
-          {profile.bio && (
-            <div style={{ marginTop: 14, fontSize: 14, color: '#475569', lineHeight: 1.65, borderTop: '1px solid #f1f5f9', paddingTop: 12 }}>
-              {profile.bio}
-            </div>
-          )}
-
-          <div style={{ display: 'flex', gap: 0, marginTop: 16, borderTop: '1px solid #f1f5f9', paddingTop: 14 }}>
-            {[
-              { label: 'מסלולים', value: trips.length },
-              { label: 'דיווחים', value: profile.reports_count || 0 },
-              { label: 'ביקורות', value: profile.reviews_count || 0 },
-              { label: 'XP', value: xp },
-            ].map((s, i) => (
-              <div key={s.label} style={{ flex: 1, textAlign: 'center', borderRight: i < 3 ? '1px solid #f1f5f9' : 'none' }}>
-                <div style={{ fontSize: 18, fontWeight: 800, color: '#0d9e6e' }}>{s.value.toLocaleString()}</div>
-                <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>{s.label}</div>
+            <div style={{ flex: '1 1 180px', minWidth: 0 }}>
+              <h1 style={{ margin: 0, fontWeight: 800, fontSize: 24, lineHeight: 1.3, color: C.ink, overflowWrap: 'anywhere' }}>{profile.name}<RouterBadge badge={profile.badge_type} size={13} /></h1>
+              {profile.username && <div style={{ fontSize: 14, color: C.muted }}><bdi dir="ltr">@{profile.username}</bdi></div>}
+              <div style={{ fontSize: 14, color: C.text, marginTop: 4 }}>
+                <b>{profile.followers_count ?? 0}</b> עוקבים&ensp;<b>{profile.following_count ?? 0}</b> במעקב
               </div>
-            ))}
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {isOwnProfile ? <button type="button" onClick={() => navigate('/profile/edit')} style={button}>עריכת פרופיל</button> : (
+                <button type="button" onClick={toggleFollow} disabled={follow.isPending} aria-pressed={data.is_following}
+                  style={{ ...button, ...(data.is_following ? { background: C.soft } : { background: '#047857', color: '#fff' }) }}>
+                  {data.is_following ? <UserCheck size={17} aria-hidden="true" /> : <UserPlus size={17} aria-hidden="true" />}{data.is_following ? 'במעקב' : 'מעקב'}
+                </button>
+              )}
+              <button type="button" onClick={share} style={{ ...button, borderColor: C.line, color: C.text }}><Share2 size={16} aria-hidden="true" /> שיתוף</button>
+            </div>
           </div>
-
-          {(instagram || site) && (
-            <div style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
-              {instagram && (
-                <a href={`https://instagram.com/${instagram}`} target="_blank" rel="noopener noreferrer"
-                  style={{ fontSize: 12, color: '#e1306c', fontWeight: 700, textDecoration: 'none', background: '#fdf2f8', borderRadius: 16, padding: '4px 12px', border: '1px solid #f9a8d4' }}>
-                  @{instagram}
-                </a>
-              )}
-              {site && (
-                <a href={site} target="_blank" rel="noopener noreferrer"
-                  style={{ fontSize: 12, color: '#0284c7', fontWeight: 700, textDecoration: 'none', background: '#f0f9ff', borderRadius: 16, padding: '4px 12px', border: '1px solid #bae6fd' }}>
-                  אתר אישי
-                </a>
-              )}
+          {profile.bio && <p style={{ margin: '16px 0 0', fontSize: 15, color: C.text, lineHeight: 1.7, whiteSpace: 'pre-line', overflowWrap: 'anywhere', maxWidth: '70ch' }}>{profile.bio}</p>}
+          {(instagram || site || !!profile.favorite_regions?.length) && (
+            <div style={{ display: 'flex', gap: '6px 18px', marginTop: 12, flexWrap: 'wrap', fontSize: 14, color: '#475569', alignItems: 'center' }}>
+              {!!profile.favorite_regions?.length && <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><MapPin size={15} aria-hidden="true" />אוהבים לטייל ב{profile.favorite_regions.join(', ')}</span>}
+              {instagram && <a href={`https://instagram.com/${instagram}`} target="_blank" rel="noopener noreferrer" style={{ color: '#047857', fontWeight: 700 }}><bdi dir="ltr">@{instagram}</bdi> באינסטגרם</a>}
+              {site && <a href={site} target="_blank" rel="noopener noreferrer" style={{ color: '#047857', fontWeight: 700 }}>אתר אישי</a>}
             </div>
           )}
-        </div>
+          <div style={{ marginTop: 18, paddingTop: 16, borderTop: `1px solid ${C.line}` }}><ProfileStats user={profile} /></div>
+          <ContributionBadges badges={profile.badges} style={{ marginTop: 16 }} />
+        </header>
 
-        {/* ── Public trips ── */}
-        <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span>המסלולים הציבוריים</span>
-            <span style={{ fontSize: 13, color: '#64748b', fontWeight: 500 }}>({trips.length})</span>
-          </div>
-
-          {trips.length === 0 && (
-            <div style={{ background: '#fff', borderRadius: 16, padding: '40px 20px', textAlign: 'center', color: '#64748b', boxShadow: '0 2px 12px rgba(0,0,0,0.05)' }}>
-              <div style={{ fontSize: 40, marginBottom: 10 }}><Glyph e="🏔️" /></div>
-              <div style={{ fontWeight: 700, fontSize: 15 }}>אין מסלולים ציבוריים עדיין</div>
-            </div>
-          )}
-
-          <div className="cards-auto" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
-            {trips.map(trip => (
-              <TripMiniCard key={trip.id} trip={trip} onClick={() => navigate(`/trips/${trip.id}`)} />
-            ))}
-          </div>
-        </div>
+        <section aria-labelledby="routes-title" style={{ marginBottom: 28 }}>
+          <h2 id="routes-title" style={{ fontSize: 20, fontWeight: 800, color: C.ink, margin: '0 0 14px' }}>מסלולים שפורסמו{trips.length > 0 && ` (${trips.length})`}</h2>
+          {trips.length === 0
+            ? <p style={{ margin: 0, background: '#fff', borderRadius: 16, padding: 24, color: C.muted, fontSize: 15 }}>עוד אין מסלולים שפורסמו.</p>
+            : <div className="pt-grid">{trips.map(trip => <TripCard key={trip.id} trip={trip} now={now} showAuthor={false} />)}</div>}
+        </section>
 
         {/* ── Reports ── */}
         {reports.length > 0 && (
@@ -274,6 +159,7 @@ export default function PublicUserProfile() {
                   </div>
                   <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.6, overflowWrap: 'anywhere' }}>{r.content}</div>
                   <span style={{ display: 'inline-block', marginTop: 6, fontSize: 11, color: '#64748b', background: '#f8fafc', borderRadius: 8, padding: '2px 8px', border: '1px solid #e2e8f0' }}>{r.report_type}</span>
+                  {r.verified && <span style={{ marginInlineStart: 8, fontSize: 12, fontWeight: 700, color: '#047857' }}>אומת על ידי מטייל נוסף</span>}
                 </div>
               ))}
             </div>
@@ -284,7 +170,7 @@ export default function PublicUserProfile() {
         {communityPois.length > 0 && (
           <div style={{ marginBottom: 16 }}>
             <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span>מיקומים שהוסיף לקהילה</span>
+              <span>מקומות שנוספו לאתר</span>
               <span style={{ fontSize: 13, color: '#64748b', fontWeight: 500 }}>({communityPois.length})</span>
             </div>
             <div className="cards-2col" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -295,13 +181,13 @@ export default function PublicUserProfile() {
                     <div style={{ width: 72, flexShrink: 0, background: mainPhoto ? 'none' : 'linear-gradient(135deg,#0d9e6e,#34d399)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24 }}>
                       {mainPhoto
                         ? <img loading="lazy" decoding="async" src={mainPhoto} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-                        : <Glyph e="📍" />}
+                        : <MapPin size={24} color="#fff" aria-hidden="true" />}
                     </div>
                     <div style={{ flex: 1, padding: '12px 14px' }}>
                       <div style={{ fontWeight: 800, fontSize: 14, color: '#0f172a', marginBottom: 4 }}>{poi.name}</div>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         <span style={{ fontSize: 11, color: '#64748b', background: '#f8fafc', borderRadius: 8, padding: '2px 8px', border: '1px solid #e2e8f0' }}>{poi.category}</span>
-                        {poi.region && <span style={{ fontSize: 11, color: '#64748b', background: '#f8fafc', borderRadius: 8, padding: '2px 8px', border: '1px solid #e2e8f0' }}><Glyph e="📍" /> {poi.region}</span>}
+                        {poi.region && <span style={{ fontSize: 11, color: '#64748b', background: '#f8fafc', borderRadius: 8, padding: '2px 8px', border: '1px solid #e2e8f0' }}>{poi.region}</span>}
                       </div>
                     </div>
                   </div>
@@ -311,16 +197,6 @@ export default function PublicUserProfile() {
           </div>
         )}
 
-        {profile.favorite_regions?.length && profile.favorite_regions.length > 0 ? (
-          <div style={{ background: '#fff', borderRadius: 16, padding: '16px 18px', boxShadow: '0 2px 12px rgba(0,0,0,0.05)' }}>
-            <div style={{ fontWeight: 800, fontSize: 15, color: '#0f172a', marginBottom: 10 }}>אזורים אהובים</div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {profile.favorite_regions.map((r: string) => (
-                <span key={r} style={{ fontSize: 12, fontWeight: 700, color: '#0d9e6e', background: '#f0fdf4', borderRadius: 16, padding: '4px 12px', border: '1px solid #bbf7d0' }}>{r}</span>
-              ))}
-            </div>
-          </div>
-        ) : null}
       </div>
 
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>

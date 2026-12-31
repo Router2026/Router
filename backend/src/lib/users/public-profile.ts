@@ -3,6 +3,7 @@
 import { rawDb } from "@/lib/db/raw-client";
 import { getProfile, type PublicProfile } from "./profile-service";
 import { PUBLIC_NAME } from "./public-name";
+import { isFollowing } from "./follow-service";
 import { getPublicTrips, type PublicTrip } from "@/lib/public-trips/public-trips-service";
 import type { CommunityPoiRow } from "@/lib/community-poi/types";
 
@@ -14,16 +15,20 @@ export interface PublicReport {
   severity: string;
   content: string;
   upvotes: number;
+  /** Another traveller confirmed it. */
+  verified: boolean;
   created_at: Date;
 }
 
 export interface PublicUserPage {
   /** `username` is null when it is an email address: the page is then reached by id. */
   profile: Omit<PublicProfile, "username" | "is_admin"> & { username: string | null; name: string };
-  trips: Omit<PublicTrip, "creator_avatar">[];
+  trips: PublicTrip[];
   community_pois: Pick<CommunityPoiRow, "id" | "name" | "category" | "region" | "photos" | "status" | "created_at">[];
   /** Newest first, up to REPORTS_SHOWN. */
   reports: PublicReport[];
+  /** The signed-in viewer follows this person. */
+  is_following: boolean;
 }
 
 export const REPORTS_SHOWN = 20;
@@ -43,8 +48,8 @@ export async function findUserIdByUsername(username: string): Promise<number | n
   return rows[0]?.id ?? null;
 }
 
-export async function getPublicUserPage(userId: number): Promise<PublicUserPage | null> {
-  const [profile, name, trips, pois, reports, reportCount] = await Promise.all([
+export async function getPublicUserPage(userId: number, viewerId: number | null = null): Promise<PublicUserPage | null> {
+  const [profile, name, trips, pois, reports, reportCount, following] = await Promise.all([
     getProfile(userId),
     rawDb.query<{ name: string }>(`SELECT ${PUBLIC_NAME} AS name FROM users u WHERE u.id = $1`, [userId]),
     getPublicTrips({ user_id: userId, limit: 50 }),
@@ -55,12 +60,14 @@ export async function getPublicUserPage(userId: number): Promise<PublicUserPage 
     ),
     rawDb.query<PublicReport>(
       `SELECT cr.id, cr.location_id, COALESCE(l.name, cr.poi_name) AS poi_name, cr.report_type, cr.severity,
-              cr.content, cr.upvotes, cr.created_at
+              cr.content, cr.upvotes, cr.created_at,
+              EXISTS (SELECT 1 FROM report_confirmations c WHERE c.report_id = cr.id AND c.user_id <> cr.user_id) AS verified
        FROM   community_reports cr LEFT JOIN locations l ON l.id = cr.location_id
        WHERE  ${SIGNED} ORDER BY cr.created_at DESC LIMIT ${REPORTS_SHOWN}`,
       [userId],
     ),
     rawDb.query<{ n: number }>(`SELECT COUNT(*)::int AS n FROM community_reports cr WHERE ${SIGNED}`, [userId]),
+    viewerId ? isFollowing(viewerId, userId) : false,
   ]);
   if (!profile) return null;
 
@@ -76,9 +83,9 @@ export async function getPublicUserPage(userId: number): Promise<PublicUserPage 
       trips_count: trips.length,
       places_count: pois.rows.length,
     },
-    // The same picture (often inline) is already in the profile.
-    trips: trips.map(({ creator_avatar: _avatar, ...t }) => t),
+    trips,
     community_pois: pois.rows,
     reports: reports.rows,
+    is_following: following,
   };
 }

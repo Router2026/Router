@@ -126,7 +126,7 @@ describe('createRoute', () => {
     expect(mockDb.query).toHaveBeenCalledTimes(3) // INSERT + 2x getRouteById
   })
 
-  it('uses defaults for optional fields', async () => {
+  it('names a route, and does not claim a difficulty or an audience nobody gave', async () => {
     const newRoute = { ...sampleRoute, id: 4 }
     mockDb.query
       .mockResolvedValueOnce({ rows: [newRoute] })
@@ -135,7 +135,9 @@ describe('createRoute', () => {
     await createRoute({})
     const [, params] = mockDb.query.mock.calls[0]
     expect(params[0]).toBe('מסלול חדש')   // default name
-    expect(params[4]).toBe('בינוני')       // default difficulty
+    expect(params.slice(4, 6)).toEqual([null, null])
+    expect(mockDb.query.mock.calls[0][0]).toContain('planned_by')
+    expect(params).toContain('manual')
   })
 
   it('throws when getRouteById returns null after insert', async () => {
@@ -286,7 +288,7 @@ describe('day frame, pinned stops and own positions (migration 0035)', () => {
     })
     const [routeSql, routeParams] = mockDb.query.mock.calls[0]
     expect(routeSql).toContain('day_frame')
-    expect(JSON.parse(routeParams[11])).toEqual({ departure: { label: 'קרית אתא', lat: 32.8, lng: 35.1, time: '08:00' }, arrival: null })
+    expect(JSON.parse(routeParams.find((p: unknown) => typeof p === 'string' && p.startsWith('{')))).toEqual({ departure: { label: 'קרית אתא', lat: 32.8, lng: 35.1, time: '08:00' }, arrival: null })
     const [stopSql, params] = mockDb.query.mock.calls[1]
     expect(stopSql).toContain('custom_lat, custom_lng, is_pinned')
     expect(params.slice(8, 11)).toEqual([null, null, false]) // a DB place keeps its own position

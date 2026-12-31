@@ -13,7 +13,7 @@ import {
   r2PublicUrlFor,
   r2PutObject,
 } from "@/lib/storage/r2Client";
-import { awardXp, XP_REWARDS, type XpResult } from "@/lib/xp/xp-service";
+import { syncPhotoCredits } from "@/lib/ai-credits/contributions";
 import { cacheDeletePrefix } from "@/lib/cache/mem-cache";
 
 export const MAX_MEDIA_PER_USER_PER_LOCATION = 10;
@@ -53,7 +53,6 @@ export interface LocationMedia {
 
 export interface SaveMediaResult {
   media: LocationMedia;
-  xp: XpResult;
 }
 
 const ALLOWED_IMAGE_TYPES = new Set([
@@ -246,7 +245,8 @@ export async function deleteStoredMediaFile(url: string | null | undefined): Pro
 }
 
 /**
- * Save a media item (image or video) for a location and award XP.
+ * Save a media item (image or video) for a location. It shows at once; `filled_gap` records that the place
+ * had no picture until this one, which earns credits once an admin has looked at it (ai-credits/contributions.ts).
  * mediaUrl must already be a public storage URL (R2 or Supabase), not a data URI.
  */
 export async function saveLocationMedia(
@@ -258,8 +258,11 @@ export async function saveLocationMedia(
   caption?: string,
 ): Promise<SaveMediaResult> {
   const { rows } = await rawDb.query<LocationMedia>(
-    `INSERT INTO location_media (user_id, location_id, media_type, media_url, thumbnail_url, caption, is_approved, approved_at)
-     SELECT $1, $2, $3, $4, $5, $6, TRUE, NOW()
+    `INSERT INTO location_media (user_id, location_id, media_type, media_url, thumbnail_url, caption, is_approved, approved_at, filled_gap)
+     SELECT $1, $2, $3, $4, $5, $6, TRUE, NOW(),
+            $3 = 'image'
+            AND EXISTS (SELECT 1 FROM locations l WHERE l.id = $2 AND COALESCE(l.main_image, '') = '' AND jsonb_array_length(l.images) = 0)
+            AND NOT EXISTS (SELECT 1 FROM location_media m WHERE m.location_id = $2 AND m.media_type = 'image')
      WHERE (
        SELECT COUNT(*) FROM location_media
        WHERE user_id = $1 AND location_id = $2
@@ -276,8 +279,7 @@ export async function saveLocationMedia(
   }
 
   cacheDeletePrefix("locations:"); // card image may now be this photo
-  const xpResult = await awardXp(userId, XP_REWARDS.PHOTO_UPLOAD);
-  return { media: rows[0], xp: xpResult };
+  return { media: rows[0] };
 }
 
 /**
@@ -307,12 +309,13 @@ export async function getLocationMedia(
 export async function approveMedia(mediaId: number, adminId: number): Promise<LocationMedia> {
   const { rows } = await rawDb.query<LocationMedia>(
     `UPDATE location_media
-     SET is_approved = TRUE, approved_by = $2, approved_at = NOW()
+     SET is_approved = TRUE, approved_by = $2, approved_at = NOW(), reviewed_by = $2, reviewed_at = NOW()
      WHERE id = $1
      RETURNING *`,
     [mediaId, adminId]
   );
   if (!rows.length) throw Object.assign(new Error("Media not found"), { code: "NOT_FOUND" });
+  await syncPhotoCredits(rows[0].user_id);
   return rows[0];
 }
 
@@ -324,11 +327,11 @@ export async function approveMedia(mediaId: number, adminId: number): Promise<Lo
  * (or none, and cards fall back to the newest community photo).
  */
 export async function deleteMedia(mediaId: number, userId: number, isAdmin: boolean): Promise<void> {
-  const { rows } = await rawDb.query<Pick<LocationMedia, "media_url" | "thumbnail_url">>(
+  const { rows } = await rawDb.query<Pick<LocationMedia, "media_url" | "thumbnail_url" | "user_id">>(
     `WITH d AS (
        DELETE FROM location_media
        WHERE id = $1 ${isAdmin ? "" : "AND user_id = $2"}
-       RETURNING location_id, media_url, thumbnail_url
+       RETURNING location_id, media_url, thumbnail_url, user_id
      ), place AS (
        UPDATE locations l
        SET    images     = l.images - d.media_url,
@@ -340,11 +343,13 @@ export async function deleteMedia(mediaId: number, userId: number, isAdmin: bool
        WHERE  l.id = d.location_id
          AND  (l.main_image = d.media_url OR l.images ? d.media_url)
      )
-     SELECT media_url, thumbnail_url FROM d`,
+     SELECT media_url, thumbnail_url, user_id FROM d`,
     isAdmin ? [mediaId] : [mediaId, userId]
   );
   if (!rows.length) throw Object.assign(new Error("Media not found or not authorized"), { code: "NOT_FOUND" });
   cacheDeletePrefix("locations:"); // the place's main image / card image may have changed
+
+  await syncPhotoCredits(rows[0].user_id); // a credit given for it goes back
 
   // The DB row is already gone; file cleanup must never fail the request.
   const { media_url, thumbnail_url } = rows[0];

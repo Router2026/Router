@@ -7,15 +7,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest } from "@/lib/auth/tokens";
 import { successResponse, errorResponse } from "@/lib/api/response";
-import { addRouteComment, getRouteComments, deleteRouteComment } from "@/lib/public-trips/route-social-service";
+import { addRouteComment, getRouteComments, deleteRouteComment, isRouteVisible } from "@/lib/public-trips/route-social-service";
 
 type Params = { params: Promise<{ id: string }> };
 
-export async function GET(_req: NextRequest, { params }: Params) {
+export async function GET(req: NextRequest, { params }: Params) {
   try {
     const { id } = await params;
     const routeId = Number.parseInt(id, 10);
     if (Number.isNaN(routeId)) return NextResponse.json(errorResponse("Invalid id", "VALIDATION_ERROR"), { status: 400 });
+    if (!(await isRouteVisible(routeId, await getUserFromRequest(req).catch(() => null)))) return NextResponse.json(errorResponse("Route not found", "NOT_FOUND"), { status: 404 });
 
     const comments = await getRouteComments(routeId);
     return NextResponse.json(successResponse(comments));
@@ -33,6 +34,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     const { id } = await params;
     const routeId = Number.parseInt(id, 10);
     if (Number.isNaN(routeId)) return NextResponse.json(errorResponse("Invalid id", "VALIDATION_ERROR"), { status: 400 });
+    if (!(await isRouteVisible(routeId, auth))) return NextResponse.json(errorResponse("Route not found", "NOT_FOUND"), { status: 404 });
 
     const body = await req.json();
     if (!body.content?.trim()) {

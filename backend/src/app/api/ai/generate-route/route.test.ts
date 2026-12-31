@@ -3,8 +3,9 @@ import { NextRequest } from "next/server";
 
 vi.mock("@/lib/auth/tokens", () => ({ getUserFromRequest: vi.fn() }));
 vi.mock("@/lib/db/raw-client", () => ({ rawDb: { query: vi.fn() } }));
-vi.mock("@/lib/ai-route/rate-limit", () => ({ consumeRouteQuota: vi.fn(), refundRouteQuota: vi.fn() }));
-vi.mock("@/lib/ai-route/daily-budget", () => ({ consumeDailyAiBudget: vi.fn() }));
+vi.mock("@/lib/ai-credits/plans", () => ({ startPlan: vi.fn() }));
+vi.mock("@/lib/ai-credits/devices", () => ({ rememberDevice: vi.fn() }));
+vi.mock("@/lib/auth/rate-limit", () => ({ checkRateLimit: vi.fn(async () => true) }));
 // The planner switch: the backup planner by default in these tests; the agent tests below opt in.
 vi.mock("@/lib/trip-agents/wizard-planner", () => ({
   routePlanner: vi.fn(() => "basic"),
@@ -24,8 +25,8 @@ vi.mock("@/lib/trip-agents/fallback-weather", async (orig) => ({
 import { POST } from "./route";
 import { getUserFromRequest } from "@/lib/auth/tokens";
 import { rawDb } from "@/lib/db/raw-client";
-import { consumeRouteQuota, refundRouteQuota } from "@/lib/ai-route/rate-limit";
-import { consumeDailyAiBudget } from "@/lib/ai-route/daily-budget";
+import { startPlan } from "@/lib/ai-credits/plans";
+import { checkRateLimit } from "@/lib/auth/rate-limit";
 import { planRoute, NoCandidatesError, type PlannedRoute } from "@/lib/ai-route/generate";
 import { makeCandidate } from "@/lib/ai-route/test-fixtures";
 import { AgentsTimeoutError, planWithAgents, routePlanner } from "@/lib/trip-agents/wizard-planner";
@@ -34,7 +35,9 @@ import { checkCandidatesWeather } from "@/lib/trip-agents/fallback-weather";
 
 const mockUser = getUserFromRequest as ReturnType<typeof vi.fn>;
 const mockQuery = (rawDb as unknown as { query: ReturnType<typeof vi.fn> }).query;
-const mockQuota = consumeRouteQuota as ReturnType<typeof vi.fn>;
+const mockStart = startPlan as ReturnType<typeof vi.fn>;
+const finish = vi.fn();
+const refused = (status: number, code: string) => ({ refused: { status, code, message: "הודעה", allowance: { free_left: 0 } } });
 const mockPlan = planRoute as ReturnType<typeof vi.fn>;
 
 function request(body: unknown) {
@@ -46,7 +49,6 @@ function request(body: unknown) {
 }
 
 const validBody = { region: "גולן", groupType: "family", styles: ["water"] };
-const resetAt = new Date(Date.now() + 30 * 60_000);
 
 const planned: PlannedRoute = {
   title: "יום מים", source: "ai",
@@ -69,9 +71,9 @@ beforeEach(() => {
   mockUser.mockResolvedValue({ id: 5, email: "a@b.c", is_admin: false });
   mockQuery.mockResolvedValue({ rows: [{ id: 3, name: "גולן", slug: "golan_hermon" }] });
   (routePlanner as ReturnType<typeof vi.fn>).mockReturnValue("basic");
-  mockQuota.mockResolvedValue({ allowed: true, limit: 10, remaining: 9, resetAt });
+  mockStart.mockResolvedValue({ run: { id: "run-1", track: (fn: () => unknown) => fn(), finish } });
   mockPlan.mockResolvedValue(planned);
-  (consumeDailyAiBudget as ReturnType<typeof vi.fn>).mockResolvedValue(true);
+  (checkRateLimit as ReturnType<typeof vi.fn>).mockResolvedValue(true);
 });
 
 describe("POST /api/ai/generate-route", () => {
@@ -81,8 +83,9 @@ describe("POST /api/ai/generate-route", () => {
     const json = await res.json();
     expect(json.data.stops[0]).toMatchObject({ location_id: 77, poi_name: "בניאס", smart_insight: "מתאים" });
     expect(json.data.source).toBe("ai");
-    expect(res.headers.get("X-RateLimit-Remaining")).toBe("9");
-    expect(mockQuota).toHaveBeenCalledWith(5);
+    // The planner without AI (ROUTE_PLANNER=basic) costs nothing and isn't an AI plan.
+    expect(mockStart).not.toHaveBeenCalled();
+    expect(json.data.ai_run_id).toBeUndefined();
     expect(mockPlan.mock.calls[0][0]).toMatchObject({ regionId: 3, prefs: { groupType: "family", styles: ["water"] } });
   });
 
@@ -98,7 +101,7 @@ describe("POST /api/ai/generate-route", () => {
     const res = await POST(request({ ...validBody, groupType: "aliens" }));
     expect(res.status).toBe(400);
     expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
-    expect(mockQuota).not.toHaveBeenCalled();
+    expect(mockStart).not.toHaveBeenCalled();
   });
 
   it("returns 400 for an unknown region, without consuming quota", async () => {
@@ -106,31 +109,31 @@ describe("POST /api/ai/generate-route", () => {
     const res = await POST(request(validBody));
     expect(res.status).toBe(400);
     expect((await res.json()).error.code).toBe("UNKNOWN_REGION");
-    expect(mockQuota).not.toHaveBeenCalled();
+    expect(mockStart).not.toHaveBeenCalled();
   });
 
-  it("returns 429 with Retry-After when over quota, without calling the planner", async () => {
-    mockQuota.mockResolvedValue({ allowed: false, limit: 10, remaining: 0, resetAt });
+  it("says what is left when the month's plans are used up, without planning anything", async () => {
+    (routePlanner as ReturnType<typeof vi.fn>).mockReturnValue("agents");
+    mockStart.mockResolvedValue(refused(429, "AI_QUOTA"));
     const res = await POST(request(validBody));
     expect(res.status).toBe(429);
-    expect(Number(res.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect((await res.json()).error).toEqual({ code: "AI_QUOTA", message: "הודעה", allowance: { free_left: 0 } });
+    expect(planWithAgents).not.toHaveBeenCalled();
     expect(mockPlan).not.toHaveBeenCalled();
-    expect(refundRouteQuota).not.toHaveBeenCalled();
   });
 
-  it("does not count admins against the daily quota", async () => {
-    mockUser.mockResolvedValue({ id: 1, email: "admin@x.y", is_admin: true });
-    mockPlan.mockRejectedValue(new NoCandidatesError());
-    await POST(request(validBody));
-    expect(mockQuota).not.toHaveBeenCalled();
-    expect(refundRouteQuota).not.toHaveBeenCalled();
+  it("limits how often one user can ask", async () => {
+    (checkRateLimit as ReturnType<typeof vi.fn>).mockResolvedValue(false);
+    const res = await POST(request(validBody));
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("60");
   });
 
   it("returns 404 when the region has no locations", async () => {
     mockPlan.mockRejectedValue(new NoCandidatesError());
     const res = await POST(request(validBody));
     expect(res.status).toBe(404);
-    expect((await res.json()).error.code).toBe("NO_LOCATIONS");    expect(refundRouteQuota).toHaveBeenCalledWith(5);
+    expect((await res.json()).error.code).toBe("NO_LOCATIONS");
   });
 
   it("hides internal error details from the client", async () => {
@@ -156,7 +159,10 @@ describe("POST /api/ai/generate-route", () => {
       (planWithAgents as ReturnType<typeof vi.fn>).mockResolvedValue(agentRoute);
       const res = await POST(request(validBody));
       expect(res.status).toBe(200);
-      expect((await res.json()).data.name).toBe("יום מים בגולן");
+      // Charged once, kept, and the id is what later marks the saved route as AI-made.
+      expect((await res.json()).data).toMatchObject({ name: "יום מים בגולן", ai_run_id: "run-1" });
+      expect(mockStart).toHaveBeenCalledWith(expect.objectContaining({ id: 5 }), "plan_form");
+      expect(finish.mock.calls).toEqual([[true]]);
       expect(mockPlan).not.toHaveBeenCalled();
       expect((planWithAgents as ReturnType<typeof vi.fn>).mock.calls[0][1]).toMatchObject({ id: 3, slug: "golan_hermon" });
     });
@@ -166,7 +172,10 @@ describe("POST /api/ai/generate-route", () => {
       (planWithAgents as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("anthropic down"));
       let res = await POST(request(validBody));
       expect(res.status).toBe(200);
-      expect((await res.json()).data.stops[0].poi_name).toBe("בניאס");
+      const backup = (await res.json()).data;
+      expect(backup.stops[0].poi_name).toBe("בניאס");
+      expect(backup.ai_run_id).toBeUndefined(); // not an AI plan,
+      expect(finish.mock.calls[0]).toEqual([false]); // so it's given back
 
       (planWithAgents as ReturnType<typeof vi.fn>).mockResolvedValueOnce(null);
       res = await POST(request(validBody));
@@ -217,13 +226,13 @@ describe("POST /api/ai/generate-route", () => {
       expect(planWithAgents).not.toHaveBeenCalled();
       expect(mockPlan).toHaveBeenCalled();
     });
-    it("once the daily AI budget is spent, skips the agents and plans without any model", async () => {
+    it("once the site's AI budget is spent, says so kindly and plans nothing", async () => {
       (routePlanner as ReturnType<typeof vi.fn>).mockReturnValue("agents");
-      (consumeDailyAiBudget as ReturnType<typeof vi.fn>).mockResolvedValue(false);
+      mockStart.mockResolvedValue(refused(503, "AI_PAUSED"));
       const res = await POST(request(validBody));
-      expect(res.status).toBe(200);
+      expect(res.status).toBe(503);
+      expect((await res.json()).error.code).toBe("AI_PAUSED");
       expect(planWithAgents).not.toHaveBeenCalled();
-      expect(mockPlan).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -285,7 +294,7 @@ describe("POST /api/ai/generate-route with pinned stops", () => {
     const { error } = await res.json();
     expect(error).toMatchObject({ code: "PIN_CONFLICT", conflicts: [{ code: "overlap", keys: ["w", "x"] }] });
     expect(error.message).toContain("חופפת");
-    expect(mockQuota).not.toHaveBeenCalled();
+    expect(mockStart).not.toHaveBeenCalled();
   });
 
   it("hands the agents the pins as data, not only as text", async () => {

@@ -23,6 +23,8 @@ async function requireAdmin(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // A place waiting for approval carries who sent it: not for everyone.
+  if (!(await requireAdmin(req))) return unauth();
   try {
     const { id } = await params;
     const poi = await getCommunityPoi(Number.parseInt(id));

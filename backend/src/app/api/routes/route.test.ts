@@ -4,7 +4,10 @@ import { NextRequest } from "next/server";
 vi.mock("@/lib/auth/tokens", () => ({ getUserFromRequest: vi.fn() }));
 vi.mock("@/lib/routes/route-service", () => ({ getRoutes: vi.fn(), createRoute: vi.fn() }));
 
+vi.mock("@/lib/db/raw-client", () => ({ rawDb: { query: vi.fn() } }));
+
 import { POST } from "./route";
+import { rawDb } from "@/lib/db/raw-client";
 import { getUserFromRequest } from "@/lib/auth/tokens";
 import { createRoute } from "@/lib/routes/route-service";
 
@@ -28,7 +31,7 @@ describe("POST /api/routes", () => {
     mockCreate.mockResolvedValue({ id: 1 });
     const res = await POST(post({ name: " טיול בגליל ", user_id: 99 }));
     expect(res.status).toBe(201);
-    expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ name: "טיול בגליל", user_id: 7 }));
+    expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ name: "טיול בגליל", user_id: 7 }), "manual");
   });
 
   it("rejects a missing or one-letter name", async () => {
@@ -36,5 +39,25 @@ describe("POST /api/routes", () => {
     expect((await POST(post({ stops: [] }))).status).toBe(400);
     expect((await POST(post({ name: "x" }))).status).toBe(400);
     expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it("marks a route as AI-made only by the server's own record of the run", async () => {
+    const runId = "3f2b8c1e-0a4d-4c55-9a6e-1b2c3d4e5f60";
+    const query = rawDb.query as ReturnType<typeof vi.fn>;
+    mockUser.mockResolvedValue({ id: 7, email: "a@b.c", is_admin: false });
+    mockCreate.mockResolvedValue({ id: 1 });
+    const markOf = async (body: object, runFound = false) => {
+      query.mockResolvedValue({ rows: runFound ? [{}] : [] });
+      await POST(post({ name: "טיול בגליל", ...body }));
+      return mockCreate.mock.lastCall![1];
+    };
+    expect(await markOf({})).toBe("manual");
+    // Claiming it in the body, or sending text that isn't a run id, changes nothing.
+    expect(await markOf({ planned_by: "ai", why: "נבנה על ידי הסוכנים" }, true)).toBe("manual");
+    expect(await markOf({ ai_run_id: "1 OR 1=1" }, true)).toBe("manual");
+    // Someone else's run, or one that failed: not found for this user.
+    expect(await markOf({ ai_run_id: runId })).toBe("manual");
+    expect(query).toHaveBeenLastCalledWith(expect.stringContaining("status = 'ok'"), [runId, 7, ["plan_form", "plan_text"]]);
+    expect(await markOf({ ai_run_id: runId }, true)).toBe("ai");
   });
 });

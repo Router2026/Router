@@ -10,6 +10,7 @@ import { streamTripAgents, ApiError, type AgentEvent, type AgentPlan, type Agent
 import { SLOT_LABEL } from '../utils/planLabels';
 import AgentWorkflow from '../components/AgentWorkflow';
 import AgentPlanView, { type PlanEdits } from '../components/AgentPlanView';
+import AiLimitNotice, { isAiLimit } from '../components/AiLimitNotice';
 import { useAgentRun } from '../hooks/useAgentRun';
 import { useKeptOnlyOnBack, useSessionState } from '../hooks/useSessionState';
 import { FREE_TEXT_AGENTS } from '../utils/agents';
@@ -46,6 +47,7 @@ export default function AgentPlanner() {
   const [plan, setPlan] = useSessionState<AgentPlan | null>('agentPlanner.plan', null);
   const [debug, setDebug] = useSessionState<Record<string, unknown> | null>('agentPlanner.debug', null);
   const [error, setError] = useState<string | null>(null);
+  const [limit, setLimit] = useState<ApiError | null>(null);
   // The user's edits to the plan (swapped / added stops); null = the agents' plan as is.
   const [edited, setEdited] = useSessionState<AgentPlanStop[] | null>('agentPlanner.edited', null);
   const [tweakRunning, setTweakRunning] = useState<PlanTweak | null>(null);
@@ -70,7 +72,7 @@ export default function AgentPlanner() {
     abortRef.current?.abort();
     const ac = new AbortController();
     abortRef.current = ac;
-    setRunning(true); setPlan(null); setDebug(null); setError(null);
+    setRunning(true); setPlan(null); setDebug(null); setError(null); setLimit(null);
     agents.reset();
     try {
       const last = await streamTripAgents(q, (ev: AgentEvent) => {
@@ -80,7 +82,7 @@ export default function AgentPlanner() {
       else if (last.type === 'error') setError(last.message);
     } catch (e) {
       if ((e as Error).name === 'AbortError') return;
-      if (e instanceof ApiError && e.code === 'DAILY_QUOTA') setError(e.message);
+      if (isAiLimit(e)) setLimit(e);
       else if (e instanceof ApiError && e.status === 429) setError(`יותר מדי בקשות. נסו שוב בעוד ${e.retryAfterSec ?? 60} שניות.`);
       else if (e instanceof ApiError && e.status === 401) setError('צריך להתחבר כדי לתכנן מסלול.');
       else setError('לא הצלחנו להתחבר לשרת. בדקו את החיבור ונסו שוב.');
@@ -115,6 +117,7 @@ export default function AgentPlanner() {
             overview: plan.overview,
             why: plan.why,
             sunset: plan.sunset,
+            ai_run_id: plan.ai_run_id,
             total_drive_minutes: driveMinutes,
             stops: stops.map((s) => ({
               location_id: String(s.id), poi_name: s.name, arrival_time: s.arrival, departure_time: s.departure,
@@ -177,6 +180,7 @@ export default function AgentPlanner() {
           </div>
         )}
 
+        {limit && <AiLimitNotice error={limit} />}
         {error && (
           <div role="alert" style={{ ...card, background: '#fef2f2', color: C.danger, fontSize: 14 }}>{error}</div>
         )}

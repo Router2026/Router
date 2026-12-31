@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
   await rawDb.query("UPDATE users SET email_verified = true WHERE email = $1", [data.user.email]);
 
   const { rows } = await rawDb.query(
-    "SELECT id, email, full_name, username, is_admin, xp_points, level FROM users WHERE email = $1",
+    "SELECT id, email, full_name, username, is_admin, badge_type FROM users WHERE email = $1",
     [data.user.email]
   );
 

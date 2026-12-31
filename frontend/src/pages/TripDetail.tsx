@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // src/pages/TripDetail.tsx — UPDATED
-// Feature 9: Share trip button that awards XP (once per trip).
+// Feature 9: Share trip button.
 // Feature: Google Maps-style photo markers on map.
 
 import { useState, useEffect, useMemo, useRef } from "react";
@@ -12,7 +12,6 @@ import { frameTexts } from "../utils/savedTrip";
 import StopPopup from "../components/StopPopup";
 import { fromMinutes, googleMapsRouteUrl, toMinutes } from "../utils/routeSchedule";
 import { api } from "../api";
-import XpToast from "../components/XpToast";
 import TripExportButtons from "../components/TripExportButtons";
 import TripCollabPanel from "../components/TripCollabPanel";
 import TripConditions from "../components/TripConditions";
@@ -57,7 +56,6 @@ export default function TripDetail() {
   const [trip, setTrip] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [sharing, setSharing] = useState(false);
-  const [shareXp, setShareXp] = useState<any>(null);
   const [shared, setShared] = useState(false);
   const [activeStop, setActiveStop] = useState<string | number | null>(null);
   /** Bumped on every focus, so tapping the same stop again reopens its map popup. */
@@ -109,7 +107,7 @@ export default function TripDetail() {
   const handleShare = () => {
     if (sharing || !tripId) return;
     const title = trip?.name || "מסלול ב־Router";
-    // Only the trip's people get share_key from the server; they turn the link on (and earn XP).
+    // Only the trip's people get share_key from the server; they turn the link on.
     // Anyone else who opened a shared link just passes that same link on.
     const passOn = !userId || (!trip?.share_key && !!linkKey);
     if (passOn) { void shareLink({ title, url: tripShareUrl(tripId, linkKey) }); return; }
@@ -120,7 +118,6 @@ export default function TripDetail() {
     }
     api.trips.share(tripId)
       .then(result => {
-        if (result.xp_awarded && result.xp) setShareXp(result.xp);
         setShared(true);
         // A copy saved before share links had keys: the key arrives only now. Safari may refuse
         // the share sheet this late, and then shareLink copies the link instead.
@@ -213,7 +210,6 @@ export default function TripDetail() {
 
   return (
     <>
-      {shareXp && <XpToast xp={shareXp} onDone={() => setShareXp(null)} />}
       <div style={{ background: "#f8fafc", minHeight: "100vh", width: "100%", direction: "rtl" }}>
 
         {/* Header */}
@@ -394,7 +390,7 @@ export default function TripDetail() {
           <div style={{ display: "flex", gap: 12 }}>
             <button onClick={handleShare} disabled={sharing}
               style={{ width: 56, height: 56, border: shared ? "2px solid #0d9e6e" : "2px solid #e2e8f0", borderRadius: 16, background: shared ? "#f0fdf8" : "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all 0.2s ease" }}
-              title={userId ? "שתפו מסלול וקבלו XP" : "שתפו את המסלול"}>
+              title="שיתוף המסלול">
               {getShareIcon(sharing, shared)}
             </button>
             <button
@@ -428,7 +424,7 @@ export default function TripDetail() {
 
           {shared && (
             <div style={{ marginTop: 10, textAlign: "center", fontSize: 13, color: "#0d9e6e", fontWeight: 700 }}>
-              מסלול שותף! {shareXp ? `+${shareXp.new_xp} XP` : ""}
+              המסלול שותף
             </div>
           )}
 

@@ -12,7 +12,7 @@ vi.mock('../api', () => ({
     },
     publicTrips: {
       list: vi.fn(),
-      listPaginated: vi.fn(),
+      search: vi.fn(),
       get: vi.fn(),
       getLikes: vi.fn(),
       toggleLike: vi.fn(),
@@ -60,7 +60,7 @@ const mockApi = api as {
   }
   publicTrips: {
     list: ReturnType<typeof vi.fn>
-    listPaginated: ReturnType<typeof vi.fn>
+    search: ReturnType<typeof vi.fn>
     get: ReturnType<typeof vi.fn>
     getLikes: ReturnType<typeof vi.fn>
     toggleLike: ReturnType<typeof vi.fn>
@@ -181,37 +181,38 @@ describe('useDeleteRoute', () => {
 
 describe('usePublicTripsInfinite', () => {
   it('fetches first page and exposes pages data', async () => {
-    const page1 = { trips: [mockPublicTrip(1), mockPublicTrip(2)], has_more: false, total: 2 }
-    mockApi.publicTrips.listPaginated.mockResolvedValue(page1)
+    const page1 = { items: [mockPublicTrip(1), mockPublicTrip(2)], has_more: false, total: 2 }
+    mockApi.publicTrips.search.mockResolvedValue(page1)
     const { result } = renderHook(() => usePublicTripsInfinite(), { wrapper: makeWrapper() })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(result.current.data?.pages).toHaveLength(1)
-    expect(result.current.data?.pages[0].trips).toHaveLength(2)
+    expect(result.current.data?.pages[0].items).toHaveLength(2)
   })
 
   it('getNextPageParam returns undefined when has_more is false', async () => {
-    const page1 = { trips: [mockPublicTrip(1)], has_more: false, total: 1 }
-    mockApi.publicTrips.listPaginated.mockResolvedValue(page1)
+    const page1 = { items: [mockPublicTrip(1)], has_more: false, total: 1 }
+    mockApi.publicTrips.search.mockResolvedValue(page1)
     const { result } = renderHook(() => usePublicTripsInfinite(), { wrapper: makeWrapper() })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(result.current.hasNextPage).toBe(false)
   })
 
   it('getNextPageParam returns offset when has_more is true', async () => {
-    const page1 = { trips: [mockPublicTrip(1)], has_more: true, total: 20 }
-    mockApi.publicTrips.listPaginated.mockResolvedValue(page1)
+    const page1 = { items: [mockPublicTrip(1)], has_more: true, total: 20 }
+    mockApi.publicTrips.search.mockResolvedValue(page1)
     const { result } = renderHook(() => usePublicTripsInfinite(), { wrapper: makeWrapper() })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(result.current.hasNextPage).toBe(true)
   })
 
-  it('passes filters to listPaginated', async () => {
-    const page1 = { trips: [], has_more: false, total: 0 }
-    mockApi.publicTrips.listPaginated.mockResolvedValue(page1)
+  it('passes filters to search', async () => {
+    const page1 = { items: [], has_more: false, total: 0 }
+    mockApi.publicTrips.search.mockResolvedValue(page1)
     renderHook(() => usePublicTripsInfinite({ region: 'north' }), { wrapper: makeWrapper() })
-    await waitFor(() => expect(mockApi.publicTrips.listPaginated).toHaveBeenCalled())
-    expect(mockApi.publicTrips.listPaginated).toHaveBeenCalledWith(
-      expect.objectContaining({ region: 'north', offset: 0 })
+    await waitFor(() => expect(mockApi.publicTrips.search).toHaveBeenCalled())
+    expect(mockApi.publicTrips.search).toHaveBeenCalledWith(
+      expect.objectContaining({ region: 'north', offset: 0 }),
+      false,
     )
   })
 })

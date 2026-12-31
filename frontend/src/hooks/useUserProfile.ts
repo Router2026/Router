@@ -14,7 +14,7 @@
 // After POI create/delete, myPlaces is invalidated (small list, cheap).
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api, type UserProfile, type PublicUserPage, type CommunityPoiSubmission } from '../api';
+import { api, type UserProfile, type PublicUserPage, type CommunityPoiSubmission, type Contributor, type FollowPerson, type MyCredits } from '../api';
 
 // ── Query key factory ─────────────────────────────────────────────────────────
 
@@ -24,6 +24,10 @@ export const userKeys = {
   public: (id: number | string) => ['users', 'public', id] as const,
   myPlaces: () => ['users', 'myPlaces'] as const,
   leaderboard: () => ['users', 'leaderboard'] as const,
+  follows: (list: 'followers' | 'following') => ['users', 'follows', list] as const,
+  credits: () => ['users', 'credits'] as const,
+  notifications: () => ['users', 'notifications'] as const,
+  unread: () => ['users', 'unread'] as const,
   stats: () => ['users', 'stats'] as const,
 };
 
@@ -62,6 +66,41 @@ export function usePublicUserProfile(ref: number | string | null) {
     enabled: typeof ref === 'number' ? ref > 0 : !!ref,
     staleTime: 5 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
+  });
+}
+
+/** Follow or unfollow someone; their page and your own counters follow the answer. */
+export function useFollow(ref: number | string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, follow }: { id: number; follow: boolean }) => api.userProfiles.follow(id, follow),
+    onSuccess: (data) => {
+      qc.setQueryData<PublicUserPage>(userKeys.public(ref), prev => prev && { ...prev, is_following: data.following, profile: { ...prev.profile, followers_count: data.followers_count } });
+      qc.invalidateQueries({ queryKey: userKeys.me() });
+      qc.invalidateQueries({ queryKey: userKeys.follows('following') });
+    },
+  });
+}
+
+export function useMyFollows(list: 'followers' | 'following', enabled = true) {
+  return useQuery<FollowPerson[]>({ queryKey: userKeys.follows(list), queryFn: () => api.userProfiles.myFollows(list), enabled, staleTime: 60 * 1000 });
+}
+
+// ── AI quota, credits and notifications ───────────────────────────────────────
+
+/** Always asked again when a page opens: a plan made a minute ago changes it. */
+export function useMyCredits(enabled = true) {
+  return useQuery<MyCredits>({ queryKey: userKeys.credits(), queryFn: () => api.credits.me(), enabled, staleTime: 0 });
+}
+
+export function useNotifications(enabled = true) {
+  return useQuery({ queryKey: userKeys.notifications(), queryFn: () => api.notifications.list(), enabled, staleTime: 0 });
+}
+
+export function useUnreadCount(enabled = true) {
+  return useQuery<number>({
+    queryKey: userKeys.unread(), queryFn: () => api.notifications.unread(), enabled,
+    staleTime: 60 * 1000, refetchInterval: 3 * 60 * 1000, retry: false,
   });
 }
 
@@ -107,7 +146,7 @@ export function useUpdateMyPlace() {
 // ── Leaderboard ───────────────────────────────────────────────────────────────
 
 export function useLeaderboard() {
-  return useQuery<UserProfile[]>({
+  return useQuery<Contributor[]>({
     queryKey: userKeys.leaderboard(),
     queryFn: () => api.users.leaderboard(),
     staleTime: 10 * 60 * 1000,   // leaderboard changes infrequently
@@ -129,7 +168,7 @@ export function useAppStats() {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /**
- * Invalidate profile-related caches after an action that modifies XP/stats
+ * Invalidate profile-related caches after an action that changes your numbers
  * (e.g. publishing a trip, submitting a review, uploading media).
  */
 export function useInvalidateMe() {

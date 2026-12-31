@@ -1,19 +1,29 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-// src/pages/PublicTripDetail.tsx — Enhanced detail page with full social features + React Query Cache
+// src/pages/PublicTripDetail.tsx — a community route: the description, the day hour by hour, what to
+// expect there now, how to get to the start, and what other travellers added. The owner edits it here.
 import { profilePath } from '../utils/profileLinks';
 import { splitStyles } from '../utils/tripStyles';
+import { shareLink } from '../utils/share';
+import { googleMapsRouteUrl } from '../utils/routeSchedule';
+import RouterBadge from '../components/community/RouterBadge';
+import StarRating from '../components/community/StarRating';
+import TripCover from '../components/community/TripCover';
+import RouteTimeline from '../components/community/RouteTimeline';
+import PracticalFields from '../components/community/PracticalFields';
+import { RouteReports, RouteWeather } from '../components/community/RouteConditions';
+import { accessibleText, C, costText, DIFF_COLOR, groupLabel, hoursText, kmText, plainText, practicalOf, seasonsText } from '../components/community/routeFacts';
 import { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { MapContainer, Polyline, Marker, useMap } from 'react-leaflet';
 import { BaseTileLayer } from '../utils/mapTiles';
 import { creatorName, nameOf } from '../utils/publicName';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { api, toast, type PublicTrip, type RouteComment, type RouteImage, type CommunityMedia } from '../api';
+import { api, toast, type PublicTrip, type PublicTripLocation, type RoutePractical, type RouteComment, type RouteImage, type CommunityMedia } from '../api';
 import { useAuth } from '../context/AuthContext';
 import {
-  Camera, ChevronDown, ChevronUp, Circle, CircleCheck, Clock, Image as ImageIcon, MapPin, MapPinOff,
-  MessageCircle, Pencil, Plus, Quote, RefreshCw, Ruler, Sparkles, Users, Video,
+  Accessibility, Bookmark, CalendarDays, Camera, Car, ChevronDown, ChevronRight, ChevronUp, Circle, CircleCheck, CircleParking, Clock, Droplets, Eye,
+  Heart, Image as ImageIcon, Leaf, MapPin, MapPinOff, MessageCircle, Navigation, Pencil, Plus, RefreshCw, Share2, Sparkles, Ticket, Users, Video, type LucideIcon,
 } from 'lucide-react';
 import IconText from '../components/IconText';
 import Spinner from '../components/Spinner';
@@ -23,7 +33,7 @@ import { useSeo } from '../seo';
 import LoadError from '../components/LoadError';
 import { isMissing } from '../utils/loadError';
 import {
-  usePublicTrip,
+  usePublicTrip, useSetRouteSaved, useInvalidateTrip,
   useTripLikes, useToggleTripLike,
   useTripRating, useSetTripRating,
   useTripComments, useAddTripComment, useDeleteTripComment,
@@ -38,18 +48,15 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
 });
 
-const DIFF_COLOR: Record<string, string> = {
-  'קל - משפחות': '#16a34a', 'קל': '#16a34a',
-  'בינוני': '#d97706', 'קשה': '#dc2626', 'מאתגר': '#7c3aed',
-};
 const CAT_COLOR: Record<string, string> = {
   טבע: '#16a34a', מעיין: '#0284c7', מצפה: '#d97706',
   נחל: '#0891b2', 'אתר היסטורי': '#7c3aed', גיאולוגיה: '#b45309', חוף: '#0ea5e9',
 };
-const GROUP_LABEL: Record<string, string> = {
-  solo: 'יחיד', couple: 'זוג', family: 'משפחה', friends: 'חברים',
-  יחיד: 'יחיד', זוג: 'זוג', משפחה: 'משפחה', חברים: 'חברים',
-};
+const card: React.CSSProperties = { background: '#fff', borderRadius: 16, padding: 20, marginBottom: 14, boxShadow: '0 2px 12px rgba(0,0,0,0.05)' };
+const h2: React.CSSProperties = { margin: '0 0 12px', fontSize: 18, fontWeight: 800, color: C.ink };
+const h3: React.CSSProperties = { margin: '14px 0 4px', fontSize: 15, fontWeight: 800, color: C.ink };
+const prose: React.CSSProperties = { margin: '0 0 10px', fontSize: 15, lineHeight: 1.75, color: C.text, whiteSpace: 'pre-line', overflowWrap: 'anywhere', maxWidth: '68ch' };
+const action: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 7, minHeight: 44, padding: '0 16px', borderRadius: 12, border: `1.5px solid ${C.line}`, background: '#fff', color: C.text, fontSize: 14, fontWeight: 700, fontFamily: 'Heebo, sans-serif', cursor: 'pointer', textDecoration: 'none', boxSizing: 'border-box' };
 
 function FitBounds({ points }: { points: [number, number][] }) {
   const map = useMap();
@@ -79,42 +86,6 @@ function StopMarker({ loc, index }: { loc: any; index: number }) {
   );
 }
 
-function StarRating({ value, onChange, readonly, size = 26 }: { value: number; onChange?: (v: number) => void; readonly?: boolean; size?: number }) {
-  const [hover, setHover] = useState(0);
-  // Display-only stars are an image with one label, not five buttons.
-  if (readonly && !onChange) {
-    return (
-      <div role="img" aria-label={`דירוג ${value} מתוך 5`} style={{ display: 'flex', gap: 3 }}>
-        {[1, 2, 3, 4, 5].map(i => (
-          <svg key={i} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"
-            fill={i <= value ? '#f59e0b' : 'none'} stroke={i <= value ? '#f59e0b' : '#d1d5db'} strokeWidth="2">
-            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-          </svg>
-        ))}
-      </div>
-    );
-  }
-  return (
-    <div role="radiogroup" aria-label="דירוג המסלול" style={{ display: 'flex', gap: 3 }}>
-      {[1, 2, 3, 4, 5].map(i => (
-        <button key={i} type="button" onClick={() => !readonly && onChange?.(i)}
-          role="radio" aria-checked={value === i} aria-label={i === 1 ? 'כוכב אחד' : `${i} כוכבים`}
-          disabled={readonly}
-          onMouseEnter={() => !readonly && setHover(i)}
-          onMouseLeave={() => !readonly && setHover(0)}
-          style={{ background: 'none', border: 'none', padding: 0, cursor: readonly ? 'default' : 'pointer', lineHeight: 0 }}>
-          <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"
-            fill={i <= (hover || value) ? '#f59e0b' : 'none'}
-            stroke={i <= (hover || value) ? '#f59e0b' : '#d1d5db'} strokeWidth="2"
-            style={{ transition: 'transform 0.12s', transform: !readonly && i <= hover ? 'scale(1.25)' : 'scale(1)' }}>
-            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-          </svg>
-        </button>
-      ))}
-    </div>
-  );
-}
-
 function filterOutExistingStops(
   results: any[],
   editStops: Array<{ id: number }>,
@@ -135,7 +106,7 @@ export default function PublicTripDetail() {
   const [liked, setLiked] = useState(false);
   const [likesCount, setLikesCount] = useState(0);
   const [likeLoading, setLikeLoading] = useState(false);
-  const [likeAnim, setLikeAnim] = useState(false);
+  const [practical, setPractical] = useState<RoutePractical>({});
   const [comments, setComments] = useState<RouteComment[]>([]);
   const [commentText, setCommentText] = useState('');
   const [commentLoading, setCommentLoading] = useState(false);
@@ -157,7 +128,6 @@ export default function PublicTripDetail() {
   const videoInputRef = useRef<HTMLInputElement>(null);
   const commentInputRef = useRef<HTMLTextAreaElement>(null);
 
-  const [activeMediaTab, setActiveMediaTab] = useState<'image' | 'video'>('image');
   const [routeImages, setRouteImages] = useState<RouteImage[]>([]);
   const [uploadingRouteImage, setUploadingRouteImage] = useState(false);
   const [selectedGalleryImg, setSelectedGalleryImg] = useState<string | null>(null);
@@ -196,6 +166,7 @@ export default function PublicTripDetail() {
     setEditDesc(tripData.user_description ?? '');
     setEditPOI((tripData as any).points_of_interest ?? '');
     setEditRecommendedStops((tripData as any).recommended_stops ?? '');
+    setPractical(practicalOf(tripData));
     setEditStops(tripData.locations.map(l => ({
       id: l.location_id, name: l.name,
       category: l.category, main_image: l.main_image,
@@ -203,6 +174,19 @@ export default function PublicTripDetail() {
   }, [tripData]);
 
   const isAuth = !!user && !isGuest;
+  const setSaved = useSetRouteSaved();
+  const invalidate = useInvalidateTrip();
+  /** After an edit: this page, the community list and My Trips ask the server again. */
+  const refreshEverywhere = () => { invalidate(tripId); invalidate(); };
+
+  // One view per visit of the browser tab; the server also counts each viewer once a day.
+  const loadedId = tripData?.id;
+  useEffect(() => {
+    if (!loadedId) return;
+    const key = `route_viewed_${loadedId}`;
+    try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch { /* storage blocked: count it anyway */ }
+    api.publicTrips.countView(loadedId).catch(() => { /* a counter only */ });
+  }, [loadedId]);
 
   const { data: likesData }  = useTripLikes(tripId, isAuth);
   const { data: ratingData } = useTripRating(tripId, isAuth);
@@ -231,20 +215,28 @@ export default function PublicTripDetail() {
   const isOwner = !!user && Number(user.id) === trip?.user_id;
 
   const handleLike = async () => {
-    if (!user) { navigate('/login'); return; }
+    if (!isAuth) { navigate('/Login'); return; }
     if (isOwner) return;
     setLikeLoading(true);
-    setLikeAnim(true);
-    setTimeout(() => setLikeAnim(false), 400);
     try {
       const res = await toggleLikeMut.mutateAsync();
       setLiked(res.liked); setLikesCount(res.likes_count);
-    } catch { /* intentional */ } finally { setLikeLoading(false); }
+    } catch { toast.error('הלייק לא נשמר. נסו שוב.'); } finally { setLikeLoading(false); }
+  };
+
+  const handleSave = () => {
+    if (!isAuth) { navigate('/Login'); return; }
+    if (!trip || setSaved.isPending) return;
+    const saved = !trip.user_saved;
+    setSaved.mutate({ trip, saved }, {
+      onSuccess: () => toast.success(saved ? 'המסלול נשמר במועדפים' : 'המסלול הוסר מהשמורים'),
+      onError: err => toast.error(err instanceof Error ? err.message : 'השמירה לא הצליחה'),
+    });
   };
 
   // A star click only picks; "שמור דירוג" saves it, "ביטול" drops the pick, null removes the rating.
   const handleRate = async (r: number | null) => {
-    if (!user) { navigate('/login'); return; }
+    if (!user) { navigate('/Login'); return; }
     setRatingLoading(true);
     try {
       const res = await setRatingMut.mutateAsync(r);
@@ -257,7 +249,7 @@ export default function PublicTripDetail() {
   };
 
   const handleComment = async () => {
-    if (!user) { navigate('/login'); return; }
+    if (!user) { navigate('/Login'); return; }
     if (!commentText.trim()) return;
     setCommentLoading(true);
     try {
@@ -287,15 +279,19 @@ export default function PublicTripDetail() {
         user_description: editDesc,
         points_of_interest: editPOI,
         recommended_stops: editRecommendedStops,
+        ...practical,
       });
+      refreshEverywhere();
+      toast.success('השינויים נשמרו');
       setTrip(prev => prev ? {
         ...prev,
         user_description: editDesc,
         points_of_interest: editPOI,
         recommended_stops: editRecommendedStops,
-      } as any : prev);
+        ...practical,
+      } : prev);
       setEditMode(false);
-    } catch { /* intentional */ } finally { setSavingMedia(false); }
+    } catch (err) { toast.error(err instanceof Error ? err.message : 'השמירה לא הצליחה'); } finally { setSavingMedia(false); }
   };
 
   const handleStopSearch = (q: string) => {
@@ -335,8 +331,10 @@ export default function PublicTripDetail() {
     try {
       const updated = await api.publicTrips.updateStops(tripId, editStops.map(s => s.id));
       setTrip(updated);
+      refreshEverywhere();
+      toast.success('העצירות נשמרו');
       setEditMode(false);
-    } catch { /* intentional */ } finally { setSavingStops(false); }
+    } catch (err) { toast.error(err instanceof Error ? err.message : 'העצירות לא נשמרו'); } finally { setSavingStops(false); }
   };
 
   const handleRouteImageUpload = async (file: File) => {
@@ -346,7 +344,7 @@ export default function PublicTripDetail() {
       const img = await api.publicTrips.addImage(tripId, storageUrl);
       setRouteImages(prev => [...prev, img]);
     } catch (err) {
-      console.error('[handleRouteImageUpload]', err);
+      toast.error(err instanceof Error ? err.message : 'ההעלאה לא הצליחה');
     } finally { setUploadingRouteImage(false); }
   };
 
@@ -359,7 +357,7 @@ export default function PublicTripDetail() {
       setShowAddMedia(false);
       setMediaCaption('');
     } catch (err) {
-      console.error('[handleAddCommunityMedia]', err);
+      toast.error(err instanceof Error ? err.message : 'ההעלאה לא הצליחה');
     } finally { setAddingMedia(false); }
   };
 
@@ -383,8 +381,9 @@ export default function PublicTripDetail() {
       const storageUrl = await api.locations.uploadPendingMedia(file);
       await api.publicTrips.updateMedia(tripId, { image_url: storageUrl });
       setTrip(prev => prev ? { ...prev, image_url: storageUrl } : prev);
+      refreshEverywhere();
     } catch (err) {
-      console.error('[handleImageUpload]', err);
+      toast.error(err instanceof Error ? err.message : 'ההעלאה לא הצליחה');
     } finally { setUploadingImage(false); }
   };
 
@@ -394,8 +393,9 @@ export default function PublicTripDetail() {
       const storageUrl = await api.locations.uploadPendingMedia(file);
       await api.publicTrips.updateMedia(tripId, { video_url: storageUrl });
       setTrip(prev => prev ? { ...prev, video_url: storageUrl } : prev);
+      refreshEverywhere();
     } catch (err) {
-      console.error('[handleVideoUpload]', err);
+      toast.error(err instanceof Error ? err.message : 'ההעלאה לא הצליחה');
     } finally { setUploadingVideo(false); }
   };
 
@@ -429,178 +429,147 @@ export default function PublicTripDetail() {
 
   const validStops = trip.locations.filter(l => l.latitude && l.longitude);
   const pts = validStops.map(l => [l.latitude, l.longitude] as [number, number]);
-  const center = pts.length ? pts[0] : [31.5, 34.8] as [number, number];
-  const hasImage = !!trip.image_url;
-  const hasVideo = !!trip.video_url;
+  const start = validStops[0];
+  const saved = !!trip.user_saved;
+  const profile = profilePath(trip.creator_username, trip.user_id);
+  const names = (known: (l: PublicTripLocation) => unknown) => trip.locations.filter(known).map(l => l.name).join(', ');
+  // Known facts only: from the places' own data, and from the creator.
+  const water = names(l => l.has_water), shade = names(l => l.has_shade), access = names(l => l.accessible);
+  const facts = ([
+    [CalendarDays, 'עונה מומלצת', seasonsText(trip.best_seasons), true],
+    [Ticket, 'עלות', costText(trip.entry_cost), true],
+    [CircleCheck, 'הזמנה מראש', trip.needs_booking == null ? null : trip.needs_booking ? 'צריך להזמין מקום מראש' : 'לא צריך להזמין', true],
+    [RefreshCw, 'צורת המסלול', trip.is_circular == null ? null : trip.is_circular ? 'מעגלי' : 'לא מעגלי', true],
+    [Droplets, 'מים', water, false],
+    [Leaf, 'צל', shade, false],
+    [Accessibility, 'נגישות', access && (trip.accessible === 'all' ? accessibleText('all') : access), false],
+  ] as [LucideIcon, string, string | null, boolean][]).filter(([, , v]) => v);
+  const chips = [
+    trip.region && [MapPin, trip.region], groupLabel(trip.group_type) && [Users, groupLabel(trip.group_type)],
+    hoursText(trip.total_duration_hours) && [Clock, hoursText(trip.total_duration_hours)], kmText(trip.total_distance_km) && [Car, kmText(trip.total_distance_km)],
+  ].filter(Boolean) as [LucideIcon, string][];
+  const paragraphs = [trip.user_description, trip.description].filter((p, i, all): p is string => !!p && all.indexOf(p) === i).map(plainText);
 
   return (
-    <div style={{ background: '#f8fafc', minHeight: '100vh', direction: 'rtl', paddingBottom: 60, fontFamily: 'Heebo, sans-serif' }}>
-      <style>{`@keyframes spin { to { transform: rotate(360deg); } } @keyframes heartPop { 0%{transform:scale(1)} 50%{transform:scale(1.5)} 100%{transform:scale(1)} }`}</style>
+    <div style={{ background: C.bg, minHeight: '100vh', direction: 'rtl', paddingBottom: 96, fontFamily: 'Heebo, sans-serif' }}>
+      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
 
-      {/* ── Sticky top bar ─────────────────────────────────────────────── */}
-      <div style={{ background: '#fff', borderBottom: '1px solid #f0f0f0', padding: '14px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', position: 'sticky', top: 0, zIndex: 100, boxShadow: '0 1px 8px rgba(0,0,0,0.06)' }}>
-        <button onClick={() => navigate(-1)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, color: '#64748b', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderRadius: 10, transition: 'background 0.15s' }}
-          onMouseEnter={e => (e.currentTarget as HTMLElement).style.background = '#f1f5f9'}
-          onMouseLeave={e => (e.currentTarget as HTMLElement).style.background = 'none'}>
-          ← חזור
+      <div className="wide-on-desktop" style={{ maxWidth: 660, margin: '0 auto', padding: '0 16px' }}>
+        <button type="button" onClick={() => (globalThis.history.length > 1 ? navigate(-1) : navigate('/trips'))}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minHeight: 48, background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, fontWeight: 700, color: '#475569', fontFamily: 'inherit', padding: 0 }}>
+          <ChevronRight size={18} aria-hidden="true" /> חזרה
         </button>
 
-        <div style={{ fontWeight: 700, fontSize: 14, color: '#0f172a', flex: 1, textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', paddingInline: 12 }}>
-          {trip.title}
-        </div>
+        <header style={{ background: '#fff', borderRadius: 16, overflow: 'hidden', boxShadow: '0 2px 12px rgba(0,0,0,0.05)', marginBottom: 14 }}>
+          <div style={{ position: 'relative', height: 'clamp(200px, 30vw, 340px)', background: 'linear-gradient(160deg, #0d9e6e 0%, #34d399 100%)' }}>
+            <TripCover image={trip.image_url} stops={trip.locations} />
+          </div>
+          <div style={{ padding: 20 }}>
+            <h1 style={{ margin: 0, fontSize: 28, lineHeight: 1.25, fontWeight: 800, color: C.ink, textWrap: 'balance' }}>{trip.title}</h1>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px', alignItems: 'center', marginTop: 10, fontSize: 14, fontWeight: 600, color: '#475569' }}>
+              {trip.difficulty && <span style={{ fontWeight: 800, color: DIFF_COLOR[trip.difficulty] || C.muted }}>{trip.difficulty}</span>}
+              {chips.map(([icon, text]) => <IconText key={text} icon={icon} size={15}>{text}</IconText>)}
+              {splitStyles(trip.style).map(s => <span key={s} style={{ background: '#f1f5f9', borderRadius: 8, padding: '3px 10px', fontSize: 13 }}>{s}</span>)}
+              {trip.planned_by === 'ai' && <IconText icon={Sparkles} size={15} color={C.purple}>תוכנן ע״י הסוכנים</IconText>}
+            </div>
 
-        {/* Like button */}
-        <button type="button" onClick={handleLike} disabled={likeLoading || isOwner}
-          aria-pressed={liked}
-          aria-label={isOwner ? `${likesCount} לייקים למסלול שלך` : liked ? 'בטל לייק' : 'לייק למסלול'}
-          title={isOwner ? 'אי אפשר לעשות לייק למסלול שלך' : undefined}
-          style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 12, border: `2px solid ${liked ? '#ef4444' : '#e2e8f0'}`, background: liked ? '#fef2f2' : '#fff', color: liked ? '#ef4444' : '#64748b', fontFamily: 'Heebo, sans-serif', cursor: isOwner ? 'default' : 'pointer', fontWeight: 700, fontSize: 14, transition: 'all 0.2s', flexShrink: 0 }}>
-          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"
-            fill={liked ? '#ef4444' : 'none'} stroke={liked ? '#ef4444' : '#94a3b8'} strokeWidth="2"
-            style={{ transition: 'transform 0.25s', transform: likeAnim ? 'scale(1.5)' : 'scale(1)' }}>
-            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-          </svg>
-          {likesCount > 0 && <span>{likesCount}</span>}
-        </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 16 }}>
+              <Link to={profile} aria-label={`הפרופיל של ${creatorName(trip)}`}
+                style={{ width: 44, height: 44, borderRadius: '50%', flexShrink: 0, background: 'linear-gradient(135deg,#0d9e6e,#34d399)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 16, fontWeight: 800, textDecoration: 'none' }}>
+                {trip.creator_avatar ? <img src={trip.creator_avatar} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" /> : creatorName(trip).charAt(0).toUpperCase()}
+              </Link>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <Link to={profile} style={{ fontSize: 15, fontWeight: 800, color: C.ink, textDecoration: 'none' }}>{creatorName(trip)}</Link><RouterBadge badge={trip.creator_badge} />
+                <div style={{ fontSize: 13, color: C.muted, display: 'flex', flexWrap: 'wrap', gap: '2px 12px' }}>
+                  <span>{new Date(trip.created_at).toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+                  {!!trip.views_count && <IconText icon={Eye} size={14}>{trip.views_count === 1 ? 'צפייה אחת' : `${trip.views_count.toLocaleString('he-IL')} צפיות`}</IconText>}
+                  {ratingsCount > 0 && <span style={{ color: '#b45309', fontWeight: 700 }}>{avgRating.toFixed(1)} מתוך 5 ({ratingsCount === 1 ? 'דירוג אחד' : `${ratingsCount} דירוגים`})</span>}
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 18 }}>
+              {!isOwner && (
+                <button type="button" onClick={handleSave} aria-pressed={saved} style={{ ...action, background: saved ? C.soft : '#047857', color: saved ? '#047857' : '#fff', borderColor: '#047857' }}>
+                  <Bookmark size={17} aria-hidden="true" fill={saved ? 'currentColor' : 'none'} />{saved ? 'שמור אצלך' : 'שמירה'}
+                </button>
+              )}
+              <button type="button" onClick={() => shareLink({ title: trip.title, url: `${globalThis.location.origin}/trips/${trip.id}` })} style={action}>
+                <Share2 size={17} aria-hidden="true" />שיתוף
+              </button>
+              <button type="button" onClick={handleLike} disabled={likeLoading || isOwner} aria-pressed={liked}
+                aria-label={isOwner ? `${likesCount} לייקים למסלול שלך` : `${liked ? 'ביטול הלייק' : 'לייק למסלול'} (${likesCount})`}
+                style={{ ...action, color: liked ? '#dc2626' : action.color, borderColor: liked ? '#fca5a5' : C.line, cursor: isOwner ? 'default' : 'pointer' }}>
+                <Heart size={17} aria-hidden="true" fill={liked ? 'currentColor' : 'none'} />{likesCount}
+              </button>
+            </div>
+          </div>
+        </header>
       </div>
 
-      {/* ── Cover image ────────────────────────────────────────────────── */}
-      {hasImage && (
-        <div style={{ height: 240, overflow: 'hidden', position: 'relative' }}>
-          <img src={trip.image_url!} alt={trip.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-          <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, transparent 40%, rgba(0,0,0,0.5))' }} />
-        </div>
-      )}
+      <div className="wide-on-desktop desk-split spaced" style={{ maxWidth: 660, margin: '0 auto', padding: '0 16px' }}>
+        {(paragraphs.length > 0 || trip.points_of_interest || trip.recommended_stops) && (
+          <section aria-label="על המסלול" style={card}>
+            <h2 style={h2}>על המסלול</h2>
+            {paragraphs.map(p => <p key={p} style={prose}>{p}</p>)}
+            {trip.points_of_interest && <><h3 style={h3}>נקודות עניין</h3><p style={prose}>{trip.points_of_interest}</p></>}
+            {trip.recommended_stops && <><h3 style={h3}>המלצות לעצירה</h3><p style={prose}>{trip.recommended_stops}</p></>}
+          </section>
+        )}
 
-      {/* ── Interactive map ────────────────────────────────────────────── */}
-      {pts.length > 0 && (
-        <div style={{ height: hasImage ? 260 : 300, position: 'relative' }}>
-          <MapContainer center={center} zoom={9} style={{ height: '100%', width: '100%' }} zoomControl attributionControl={false}>
-            <BaseTileLayer />
-            {pts.length > 1 && (
-              <Polyline positions={pts} pathOptions={{ color: '#0d9e6e', weight: 3.5, opacity: 0.9, dashArray: '10,6' }} />
-            )}
-            {validStops.map((loc, i) => <StopMarker key={`${loc.latitude}-${loc.longitude}`} loc={loc} index={i} />)}
-            <FitBounds points={pts} />
-          </MapContainer>
-          <div style={{ position: 'absolute', bottom: 12, right: 12, zIndex: 1000, background: 'rgba(255,255,255,0.92)', borderRadius: 16, padding: '6px 14px', fontSize: 12, fontWeight: 700, color: '#374151', backdropFilter: 'blur(4px)', boxShadow: '0 2px 8px rgba(0,0,0,0.12)' }}>
-            <IconText icon={MapPin} size={12}>{validStops.length} עצירות</IconText>
-          </div>
-        </div>
-      )}
-
-      <div className="wide-on-desktop desk-split" style={{ maxWidth: 660, margin: '0 auto', padding: '20px 16px' }}>
-
-        {/* ── Title + meta card ────────────────────────────────────────── */}
-        <div style={{ background: '#fff', borderRadius: 14, padding: '20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#0f172a', marginBottom: 10 }}>{trip.title}</div>
-
-          {/* Rating display */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-            <StarRating value={Math.round(avgRating)} readonly size={18} />
-            <span style={{ fontSize: 14, color: '#64748b', fontWeight: 600 }}>
-              {avgRating > 0 ? avgRating.toFixed(1) : 'אין דירוג'}
-              {ratingsCount > 0 && <span style={{ color: '#64748b', fontWeight: 400 }}> ({ratingsCount} דירוגים)</span>}
-            </span>
-          </div>
-
-          {/* Chips */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
-            {(trip as any).region && <span style={{ fontSize: 13, background: '#f0fdf4', color: '#0d9e6e', borderRadius: 10, padding: '5px 12px', fontWeight: 700 }}><IconText icon={MapPin} size={13}>{(trip as any).region}</IconText></span>}
-            {(trip as any).difficulty && <span style={{ fontSize: 13, background: `${DIFF_COLOR[(trip as any).difficulty] || '#64748b'}18`, color: DIFF_COLOR[(trip as any).difficulty] || '#64748b', borderRadius: 10, padding: '5px 12px', fontWeight: 700 }}>{(trip as any).difficulty}</span>}
-            {splitStyles((trip as any).style).map(s => <span key={s} style={{ fontSize: 13, background: '#f8fafc', color: '#475569', borderRadius: 10, padding: '5px 12px', fontWeight: 600 }}>{s}</span>)}
-            {(trip as any).total_duration_hours && <span style={{ fontSize: 13, background: '#f8fafc', color: '#64748b', borderRadius: 10, padding: '5px 12px', fontWeight: 600 }}><IconText icon={Clock} size={13}>{(trip as any).total_duration_hours} שע'</IconText></span>}
-            {(trip as any).total_distance_km && <span style={{ fontSize: 13, background: '#f8fafc', color: '#64748b', borderRadius: 10, padding: '5px 12px', fontWeight: 600 }}><IconText icon={Ruler} size={13}>{Number.parseFloat((trip as any).total_distance_km).toFixed(1)} ק"מ</IconText></span>}
-            {(trip as any).group_type && GROUP_LABEL[(trip as any).group_type] && <span style={{ fontSize: 13, background: '#f8fafc', color: '#64748b', borderRadius: 10, padding: '5px 12px', fontWeight: 600 }}><IconText icon={Users} size={13}>{GROUP_LABEL[(trip as any).group_type]}</IconText></span>}
-          </div>
-
-          {/* The agents' text, when the creator didn't write their own */}
-          {trip.description && !trip.user_description && <p style={{ fontSize: 14, color: '#475569', lineHeight: 1.7, margin: '0 0 16px' }}>{trip.description}</p>}
-
-          {/* Creator row */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, paddingTop: 14, borderTop: '1px solid #f1f5f9' }}>
-            <button type="button"
-              onClick={() => navigate(profilePath(trip.creator_username, trip.user_id))}
-              style={{ width: 44, height: 44, borderRadius: '50%', flexShrink: 0, background: 'linear-gradient(135deg,#0d9e6e,#34d399)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 16, fontWeight: 800, cursor: 'pointer', border: '2px solid #e2e8f0' }}>
-              {trip.creator_avatar ? <img src={trip.creator_avatar} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" /> : creatorName(trip).charAt(0).toUpperCase()}
-            </button>
-            <div style={{ flex: 1 }}>
-              <button type="button"
-                onClick={() => navigate(profilePath(trip.creator_username, trip.user_id))}
-                style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', cursor: 'pointer', background: 'none', border: 'none', padding: 0 }}>
-                {creatorName(trip)}
-              </button>
-              <div style={{ fontSize: 12, color: '#64748b' }}>{trip.creator_xp} XP · {new Date(trip.created_at).toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
+        {pts.length > 0 && (
+          <div className="desk-side desk-map" style={{ marginBottom: 14, borderRadius: 16, overflow: 'hidden' }}>
+            <div style={{ height: 280 }}>
+              <MapContainer center={pts[0]} zoom={9} style={{ height: '100%', width: '100%', zIndex: 0 }} zoomControl attributionControl={false}>
+                <BaseTileLayer />
+                {pts.length > 1 && <Polyline positions={pts} pathOptions={{ color: '#0d9e6e', weight: 3.5, opacity: 0.9, dashArray: '10,6' }} />}
+                {validStops.map((loc, i) => <StopMarker key={loc.id} loc={loc} index={i} />)}
+                <FitBounds points={pts} />
+              </MapContainer>
             </div>
-            <button
-              onClick={() => navigate(profilePath(trip.creator_username, trip.user_id))}
-              style={{ padding: '7px 16px', border: '1.5px solid #e2e8f0', borderRadius: 12, background: '#fff', color: '#374151', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
-              פרופיל
-            </button>
-          </div>
-        </div>
-
-        {/* ── User description (public view) ───────────────────────────── */}
-        {trip.user_description && !isOwner && (
-          <div style={{ background: '#fff', borderRadius: 14, padding: '18px 20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)', borderRight: '4px solid #0d9e6e' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-              <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'linear-gradient(135deg,#0d9e6e,#34d399)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, color: '#fff', fontWeight: 800, flexShrink: 0 }}>
-                {trip.creator_avatar ? <img src={trip.creator_avatar} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" /> : creatorName(trip).charAt(0).toUpperCase()}
-              </div>
-              <div style={{ fontSize: 14, fontWeight: 800, color: '#0d9e6e' }}><IconText icon={Quote} size={14}>מהיוצר</IconText></div>
-            </div>
-            <div style={{ fontSize: 14, color: '#475569', lineHeight: 1.7, fontStyle: 'italic' }}>{trip.user_description}</div>
           </div>
         )}
 
-        {/* ── Points of interest + Recommended stops (public view) ─────── */}
-        {((trip as any).points_of_interest || (trip as any).recommended_stops) && (
-          <div style={{ background: '#fff', borderRadius: 14, padding: '18px 20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
-            {(trip as any).points_of_interest && (
-              <div style={{ marginBottom: (trip as any).recommended_stops ? 16 : 0 }}>
-                <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Sparkles size={16} color="#7c3aed" aria-hidden="true" /> נקודות עניין מיוחדות
+        <section aria-label="לוח הזמנים" style={card}>
+          <h2 style={h2}>{trip.locations.length === 1 ? 'עצירה אחת' : `לוח הזמנים, ${trip.locations.length} עצירות`}</h2>
+          <RouteTimeline stops={trip.locations} />
+        </section>
+
+        {facts.length > 0 && (
+          <section aria-label="מידע מעשי" style={card}>
+            <h2 style={h2}>מידע מעשי</h2>
+            <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14 }}>
+              {facts.map(([Icon, label, value]) => (
+                <div key={label} style={{ display: 'flex', gap: 10 }}>
+                  <Icon size={18} color={C.accent} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+                  <div><dt style={{ fontSize: 13, color: C.muted }}>{label}</dt><dd style={{ margin: 0, fontSize: 14, fontWeight: 700, color: C.ink, lineHeight: 1.5 }}>{value}</dd></div>
                 </div>
-                <div style={{ fontSize: 14, color: '#475569', lineHeight: 1.7 }}>{(trip as any).points_of_interest}</div>
-              </div>
-            )}
-            {(trip as any).recommended_stops && (
-              <div>
-                <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <MapPin size={16} color="#0d9e6e" aria-hidden="true" /> עצירות מומלצות
-                </div>
-                <div style={{ fontSize: 14, color: '#475569', lineHeight: 1.7 }}>{(trip as any).recommended_stops}</div>
-              </div>
-            )}
-          </div>
+              ))}
+            </dl>
+            {facts.some(([, , , fromCreator]) => fromCreator) && <p style={{ margin: '14px 0 0', fontSize: 13, color: C.muted }}>עונה, עלות, הזמנה וצורת המסלול נמסרו על ידי {creatorName(trip)}. כדאי לוודא לפני היציאה.</p>}
+          </section>
         )}
 
-        {/* ── Media tabs (image + video) ────────────────────────────────── */}
-        {(hasImage || hasVideo) && (
-          <div style={{ background: '#fff', borderRadius: 14, overflow: 'hidden', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
-            {(hasImage && hasVideo) && (
-              <div style={{ display: 'flex', borderBottom: '1px solid #f1f5f9' }}>
-                {(['image', 'video'] as const).map(tab => (
-                  <button key={tab} onClick={() => setActiveMediaTab(tab)}
-                    style={{ flex: 1, padding: '12px 0', border: 'none', background: 'none', fontWeight: 700, fontSize: 14, cursor: 'pointer', color: activeMediaTab === tab ? '#0d9e6e' : '#94a3b8', borderBottom: activeMediaTab === tab ? '2px solid #0d9e6e' : '2px solid transparent', fontFamily: 'Heebo, sans-serif', transition: 'all 0.15s' }}>
-                    {tab === 'image' ? <IconText icon={ImageIcon}>תמונה</IconText> : <IconText icon={Video}>סרטון</IconText>}
-                  </button>
-                ))}
-              </div>
-            )}
-            {hasImage && (!hasVideo || activeMediaTab === 'image') && (
-              <div style={{ height: 240, overflow: 'hidden' }}>
-                <img src={trip.image_url!} alt={trip.title} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-              </div>
-            )}
-            {hasVideo && (!hasImage || activeMediaTab === 'video') && (
-              <div style={{ background: '#0f172a' }}>
-                <video controls style={{ width: '100%', maxHeight: 300, display: 'block' }} src={trip.video_url!}>
-                  <track kind="captions" />
-                </video>
-              </div>
-            )}
-          </div>
+        {start && (
+          <section aria-label="הגעה לנקודת ההתחלה" style={card}>
+            <h2 style={h2}>הגעה לנקודת ההתחלה</h2>
+            <p style={{ ...prose, marginBottom: 12 }}>המסלול מתחיל ב{start.name}. פרטי החניה במקום לא רשומים אצלנו, ואפשר לחפש חניה קרובה במפה.</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <a href={`https://waze.com/ul?ll=${start.latitude},${start.longitude}&navigate=yes`} target="_blank" rel="noopener noreferrer" style={{ ...action, background: '#047857', borderColor: '#047857', color: '#fff' }}><Navigation size={17} aria-hidden="true" />Waze</a>
+              <a href={`https://www.google.com/maps/dir/?api=1&destination=${start.latitude},${start.longitude}`} target="_blank" rel="noopener noreferrer" style={action}><MapPin size={17} aria-hidden="true" />Google Maps</a>
+              <a href={`https://www.google.com/maps/search/${encodeURIComponent('חניה')}/@${start.latitude},${start.longitude},15z`} target="_blank" rel="noopener noreferrer" style={action}><CircleParking size={17} aria-hidden="true" />חניה באזור</a>
+              {validStops.length > 1 && <a href={googleMapsRouteUrl(validStops.map(l => ({ lat: l.latitude, lng: l.longitude }))) ?? undefined} target="_blank" rel="noopener noreferrer" style={action}><Car size={17} aria-hidden="true" />כל המסלול במפה</a>}
+            </div>
+          </section>
+        )}
+
+        <RouteWeather tripId={trip.id} cardStyle={card} />
+        <RouteReports tripId={trip.id} cardStyle={card} />
+
+        {trip.video_url && (
+          <section aria-label="סרטון" style={{ ...card, padding: 0, overflow: 'hidden', background: '#0f172a' }}>
+            <video controls style={{ width: '100%', maxHeight: 420, display: 'block' }} src={trip.video_url}><track kind="captions" /></video>
+          </section>
         )}
 
         {/* ── Owner edit panel ──────────────────────────────────────────── */}
@@ -616,6 +585,12 @@ export default function PublicTripDetail() {
               </button>
             </div>
 
+            {trip.review_status && !editMode && (
+              <p style={{ margin: '0 20px 12px', fontSize: 13, lineHeight: 1.6, color: '#475569' }}>
+                {trip.review_status === 'approved' ? 'המסלול אושר.' : 'המסלול מפורסם וממתין לאישור הצוות. אחרי האישור מתקבלים קרדיטים לתכנון AI.'}
+              </p>
+            )}
+
             {/* Status badges (collapsed) */}
             {!editMode && (
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', paddingInline: 20, paddingBottom: 16 }}>
@@ -623,7 +598,7 @@ export default function PublicTripDetail() {
                   { ok: !!trip.user_description, label: 'תיאור' },
                   { ok: !!trip.image_url, label: 'תמונה' },
                   { ok: !!trip.video_url, label: 'סרטון' },
-                  { ok: !!(trip as any).points_of_interest, label: 'נקודות עניין' },
+                  { ok: !!trip.points_of_interest, label: 'נקודות עניין' },
                   { ok: trip.locations.length > 0, label: `${trip.locations.length} עצירות` },
                 ].map(b => (
                   <span key={b.label} style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 16, background: b.ok ? '#f0fdf4' : '#f8fafc', color: b.ok ? '#16a34a' : '#94a3b8', border: `1px solid ${b.ok ? '#bbf7d0' : '#e2e8f0'}` }}>
@@ -675,6 +650,8 @@ export default function PublicTripDetail() {
                         onFocus={e => e.currentTarget.style.borderColor = '#7c3aed'}
                         onBlur={e => e.currentTarget.style.borderColor = '#e2e8f0'} />
                     </div>
+
+                    <PracticalFields value={practical} onChange={setPractical} />
 
                     <button onClick={handleSaveDesc} disabled={savingMedia}
                       style={{ padding: '11px 24px', borderRadius: 12, border: 'none', background: savingMedia ? '#94a3b8' : '#0d9e6e', color: '#fff', fontFamily: 'Heebo, sans-serif', cursor: savingMedia ? 'default' : 'pointer', fontWeight: 700, fontSize: 14, alignSelf: 'flex-start' }}>
@@ -919,7 +896,7 @@ export default function PublicTripDetail() {
                 onChange={e => { const f = e.target.files?.[0]; if (f) { handleAddCommunityMedia(f, 'video'); } e.target.value = ''; }} />
               {(() => {
                 const uploadMediaType = communityMediaTab === 'image' ? 'תמונה' : 'סרטון';
-                const uploadLabel = addingMedia ? 'מעלה...' : `העלה ${uploadMediaType} (+10 XP)`;
+                const uploadLabel = addingMedia ? 'מעלה...' : `העלאת ${uploadMediaType}`;
                 const handleUploadClick = () => {
                   if (communityMediaTab === 'image') { communityImageRef.current?.click(); }
                   else { communityVideoRef.current?.click(); }
@@ -952,7 +929,7 @@ export default function PublicTripDetail() {
                       : <div style={{ width: 28, height: 28, borderRadius: '50%', background: '#7c3aed', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 800 }}>{nameOf(m).charAt(0).toUpperCase()}</div>
                     }
                     <div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>{nameOf(m)}</div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>{nameOf(m)}<RouterBadge badge={m.author_badge} size={10} /></div>
                       {m.caption && <div style={{ fontSize: 11, color: '#64748b' }}>{m.caption}</div>}
                     </div>
                   </div>
@@ -980,7 +957,7 @@ export default function PublicTripDetail() {
           <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', marginBottom: 12 }}>{isOwner ? 'דירוג המסלול שלך' : 'דרגו את המסלול'}</div>
           {isAuth ? (
             <div>
-              <StarRating value={isOwner ? Math.round(avgRating) : pendingRating || userRating} onChange={setPendingRating} readonly={ratingLoading || isOwner} size={32} />
+              {isOwner ? ratingsCount > 0 && <StarRating value={avgRating} readonly size={28} /> : <StarRating value={pendingRating || userRating} onChange={setPendingRating} readonly={ratingLoading} size={32} />}
               {pendingRating > 0 && pendingRating !== userRating ? (
                 <div style={{ marginTop: 10, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <button type="button" onClick={() => handleRate(pendingRating)} disabled={ratingLoading} aria-busy={ratingLoading}
@@ -1002,47 +979,13 @@ export default function PublicTripDetail() {
                 </div>
               )}
               <div style={{ marginTop: 6, fontSize: 12, color: '#64748b' }}>
-                ממוצע: {avgRating > 0 ? avgRating.toFixed(1) : '—'}{ratingsCount > 0 && ` · ${ratingsCount} דירוגים`}
+                {ratingsCount > 0 ? `ממוצע ${avgRating.toFixed(1)} · ${ratingsCount === 1 ? 'דירוג אחד' : `${ratingsCount} דירוגים`}` : 'עדיין אין דירוגים'}
               </div>
             </div>
           ) : (
             <div style={{ fontSize: 13, color: '#64748b' }}>
-              <button onClick={() => navigate('/login')} style={{ color: '#0d9e6e', fontWeight: 700, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 13 }}>התחברו</button> כדי לדרג
+              <button onClick={() => navigate('/Login')} style={{ color: '#0d9e6e', fontWeight: 700, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 13 }}>התחברו</button> כדי לדרג
             </div>
-          )}
-        </div>
-
-        {/* ── Stops list ────────────────────────────────────────────────── */}
-        <div className="desk-side" style={{ background: '#fff', borderRadius: 14, padding: '20px', marginBottom: 14, boxShadow: '0 2px 16px rgba(0,0,0,0.06)' }}>
-          <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', marginBottom: 14 }}>{trip.locations.length} עצירות במסלול</div>
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            {trip.locations.map((loc, i) => (
-              <button type="button" key={`${loc.location_id ?? loc.name ?? i}`}
-                onClick={() => loc.location_id && navigate(`/POIDetail?id=${loc.location_id}`)}
-                style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: '12px 0', borderBottom: i < trip.locations.length - 1 ? '1px solid #f1f5f9' : 'none', cursor: loc.location_id ? 'pointer' : 'default', transition: 'background 0.15s', borderRadius: 8, background: 'none', border: 'none', width: '100%', textAlign: 'right' }}>
-                <div style={{ minWidth: 30, height: 30, borderRadius: '50%', background: CAT_COLOR[loc.category] || '#0d9e6e', color: '#fff', fontWeight: 800, fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginTop: 2, boxShadow: '0 2px 6px rgba(0,0,0,0.15)' }}>{i + 1}</div>
-                {loc.main_image && <img src={loc.main_image} alt="" loading="lazy" decoding="async" style={{ width: 52, height: 52, borderRadius: 11, objectFit: 'cover', flexShrink: 0 }} />}
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 15, fontWeight: 700, color: '#0f172a' }}>{loc.name}</div>
-                  <div style={{ display: 'flex', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
-                    {loc.category && <span style={{ fontSize: 12, color: CAT_COLOR[loc.category] || '#64748b', fontWeight: 600 }}>{loc.category}</span>}
-                    {loc.region_name && <span style={{ fontSize: 12, color: '#64748b' }}>{loc.region_name}</span>}
-                  </div>
-                </div>
-                {!!loc.location_id && <div style={{ fontSize: 20, color: '#cbd5e1', alignSelf: 'center' }}>›</div>}
-              </button>
-            ))}
-          </div>
-
-          {validStops.length > 0 && (
-            <button
-              onClick={() => globalThis.open(`https://waze.com/ul?ll=${validStops[0].latitude},${validStops[0].longitude}&navigate=yes`, '_blank')}
-              style={{ width: '100%', marginTop: 18, padding: '14px', border: 'none', borderRadius: 14, background: 'linear-gradient(135deg,#0d9e6e,#059669)', color: '#fff', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, boxShadow: '0 4px 14px rgba(13,158,110,0.25)', transition: 'opacity 0.2s' }}
-              onMouseEnter={e => (e.currentTarget as HTMLElement).style.opacity = '0.9'}
-              onMouseLeave={e => (e.currentTarget as HTMLElement).style.opacity = '1'}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11" /></svg>
-              נווט לנקודת ההתחלה
-            </button>
           )}
         </div>
 
@@ -1083,7 +1026,7 @@ export default function PublicTripDetail() {
             </div>
           ) : (
             <div style={{ marginBottom: 16, textAlign: 'center', padding: '14px', background: '#f8fafc', borderRadius: 13, fontSize: 14, color: '#64748b' }}>
-              <button onClick={() => navigate('/login')} style={{ color: '#0d9e6e', fontWeight: 800, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 14 }}>התחברו</button> כדי להגיב על המסלול
+              <button onClick={() => navigate('/Login')} style={{ color: '#0d9e6e', fontWeight: 800, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'Heebo, sans-serif', fontSize: 14 }}>התחברו</button> כדי להגיב על המסלול
             </div>
           )}
 
@@ -1111,6 +1054,7 @@ export default function PublicTripDetail() {
                         style={{ fontSize: 13, fontWeight: 800, color: '#0f172a', cursor: 'pointer', background: 'none', border: 'none', padding: 0 }}>
                         {nameOf(c)}
                       </button>
+                      <RouterBadge badge={c.author_badge} size={10} />
                       <span style={{ fontSize: 11, color: '#64748b' }}>{new Date(c.created_at).toLocaleDateString('he-IL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
                       {user && (Number(user.id) === c.user_id || (user as any).is_admin) && (
                         <ConfirmDelete label="מחק תגובה" onConfirm={() => handleDeleteComment(c.id)} style={{ marginRight: 'auto' }} />

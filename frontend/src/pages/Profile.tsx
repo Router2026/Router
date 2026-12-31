@@ -1,307 +1,208 @@
-// src/pages/Profile.tsx
-//
-// PERFORMANCE OPTIMIZATIONS:
-//  1. Removed the all-or-nothing loading gate: previously the page waited for
-//     profile + reports + reviews to ALL resolve before rendering anything.
-//     Now the header renders as soon as the profile arrives (fastest query),
-//     and the activity section fills in progressively.
-//  2. Reduced reviews/reports fetch from 50 rows to 10 (service also capped).
-//  3. "select: data => data.slice(0, 3)" no longer needed since the server
-//     already returns ≤10; kept for safety.
+// src/pages/Profile.tsx — my own page: who I am, what I gave the community, AI plans and credits,
+// and the way to everything that is mine. The parts load on their own; only the header waits.
 
-import { useState } from 'react';
-import { openOnboardingTour } from '../components/OnboardingTour';
-import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { api, type CommunityReport, type Review } from '../api';
+import { useState, type CSSProperties } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  Bell, ChevronLeft, CirclePlus, Clapperboard, Compass, Download, Globe, Heart, Images, LogOut, MapPin, Pencil, Route, Shield, UserRound, Users, type LucideIcon,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import CreditsCard from '../components/CreditsCard';
+import IconText from '../components/IconText';
+import { openOnboardingTour } from '../components/OnboardingTour';
 import Spinner from '../components/Spinner';
-import { useMe } from '../hooks/useUserProfile';
-import { profilePath } from '../utils/profileLinks';
+import ProfileStats, { ContributionBadges } from '../components/community/ProfileStats';
+import RouterBadge from '../components/community/RouterBadge';
+import { C } from '../components/community/routeFacts';
 import { useInstallPrompt } from '../hooks/useInstallPrompt';
-import Glyph from '../components/Glyph';
+import { useMyReports } from '../hooks/useReports';
+import { useMe, useMyFollows, useUnreadCount } from '../hooks/useUserProfile';
+import { instagramHandle, profilePath, webUrl } from '../utils/profileLinks';
+import { formatReportAge } from '../utils/reportAge';
 
-function LevelBar({ xp }: Readonly<{ xp: number }>) {
-  const level = Math.floor(Math.sqrt(xp / 50));
-  const nextLevelXp = (level + 1) * (level + 1) * 50;
-  const currentLevelXp = level * level * 50;
-  const progress = nextLevelXp > currentLevelXp
-    ? Math.min(((xp - currentLevelXp) / (nextLevelXp - currentLevelXp)) * 100, 100) : 100;
+const card: CSSProperties = { background: '#fff', borderRadius: 16, padding: 20, marginBottom: 14, boxShadow: '0 2px 10px rgba(0,0,0,0.05)' };
+const h2: CSSProperties = { margin: '0 0 12px', fontSize: 18, fontWeight: 800, color: C.ink };
+const rowStyle: CSSProperties = {
+  display: 'flex', alignItems: 'center', gap: 12, width: '100%', minHeight: 52, padding: '0 4px', border: 'none', background: 'none', color: C.ink,
+  fontFamily: 'Heebo, sans-serif', fontWeight: 700, fontSize: 15, cursor: 'pointer', textAlign: 'right', textDecoration: 'none', boxSizing: 'border-box',
+};
+
+function RowContent({ icon: Icon, label, count, color = C.accent }: Readonly<{ icon: LucideIcon; label: string; count?: number; color?: string }>) {
   return (
-    <div style={{ marginTop: 8 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#64748b', marginBottom: 4 }}>
-        <span>רמה {level}</span><span>{xp} / {nextLevelXp} XP</span>
-      </div>
-      <div style={{ height: 6, borderRadius: 999, background: '#e2e8f0', overflow: 'hidden' }}>
-        <div style={{ height: '100%', width: `${progress}%`, background: 'linear-gradient(90deg,#0d9e6e,#34d399)', borderRadius: 999, transition: 'width 0.6s ease' }} />
-      </div>
-    </div>
+    <>
+      <Icon size={20} color={color} aria-hidden="true" style={{ flexShrink: 0 }} />
+      <span style={{ flex: 1 }}>{label}</span>
+      {!!count && <span style={{ minWidth: 22, padding: '2px 7px', boxSizing: 'border-box', borderRadius: 999, background: '#dc2626', color: '#fff', fontSize: 12, fontWeight: 800, textAlign: 'center' }}>{count}</span>}
+      <ChevronLeft size={18} color={C.faint} aria-hidden="true" />
+    </>
   );
 }
 
-// Skeleton placeholder for progressive rendering
-function SkeletonLine({ width = '100%', height = 14, style = {} }: Readonly<{ width?: string | number; height?: number; style?: React.CSSProperties }>) {
+/** Mine only: other people see how many, not who. */
+function Follows({ list }: Readonly<{ list: 'followers' | 'following' }>) {
+  const { data, isLoading } = useMyFollows(list);
+  if (isLoading) return <p style={{ margin: '12px 0 0', fontSize: 14, color: C.muted }}>טוען…</p>;
+  if (!data?.length) return <p style={{ margin: '12px 0 0', fontSize: 14, color: C.muted }}>{list === 'followers' ? 'אין עוקבים עדיין.' : 'עוד לא עקבת אחרי אף אחד. כפתור המעקב נמצא בדף הציבורי של כל מטייל.'}</p>;
   return (
-    <div style={{ width, height, borderRadius: 6, background: 'linear-gradient(90deg,#e2e8f0 25%,#f1f5f9 50%,#e2e8f0 75%)', backgroundSize: '200% 100%', animation: 'shimmer 1.4s infinite', ...style }} />
+    <ul style={{ listStyle: 'none', margin: '12px 0 0', padding: 0, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+      {data.map(p => (
+        <li key={p.id}>
+          <Link to={profilePath(p.username, p.id)} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, padding: '0 14px 0 12px', borderRadius: 999, border: `1px solid ${C.line}`, color: C.ink, fontSize: 14, fontWeight: 700, textDecoration: 'none' }}>
+            {p.avatar_url ? <img src={p.avatar_url} alt="" loading="lazy" style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover' }} /> : <UserRound size={18} color={C.muted} aria-hidden="true" />}
+            {p.name}<RouterBadge badge={p.badge_type} size={10} />
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 
 export default function Profile() {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
-  const { available: installAvailable, isIos: installIsIos, triggerInstall } = useInstallPrompt();
-  const [showIosInstructions, setShowIosInstructions] = useState(false);
-  let installToggleIcon = '›';
-  if (installIsIos) { installToggleIcon = showIosInstructions ? '▲' : '▼'; }
-
-  // ── OPTIMIZATION: three independent queries, not a single blocking gate ──
-  // Reports and reviews load independently; the page renders progressively.
+  const { available: installAvailable, isIos, triggerInstall } = useInstallPrompt();
+  const [showIosSteps, setShowIosSteps] = useState(false);
+  const [follows, setFollows] = useState<'followers' | 'following' | null>(null);
   // Same cache entry as ProfileEdit (useMe), so a saved bio shows at once.
-  const { data: profile, isLoading: profileLoading, isError: profileError, refetch: refetchProfile, isFetching: profileFetching } = useMe(!!user);
+  const { data: profile, isLoading, isError, refetch, isFetching } = useMe(!!user);
+  const { data: reports } = useMyReports(user?.id);
+  const { data: unread = 0 } = useUnreadCount(!!user);
 
-  const { data: recentReports = [], isLoading: reportsLoading } = useQuery<CommunityReport[]>({
-    queryKey: ['reports', 'mine', user?.id],
-    queryFn: () => api.reports.myReports(),
-    enabled: !!user,
-    staleTime: 2 * 60 * 1000,
-    select: (data) => data.slice(0, 3),
-  });
-
-  const { data: recentReviews = [] } = useQuery<Review[]>({
-    queryKey: ['reviews', 'mine', user?.id],
-    queryFn: () => api.reviews.myReviews(),
-    enabled: !!user,
-    staleTime: 2 * 60 * 1000,
-    select: (data) => data.slice(0, 3),
-  });
-
-  const handleLogout = () => { logout(); navigate('/Login'); };
-
-  if (!user && !profileLoading) {
+  if (!user && !isLoading) {
     return (
-      <div style={{ background: '#f8fafc', minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', direction: 'rtl', padding: 20 }}>
-        <div style={{ fontSize: 48, marginBottom: 16 }}><Glyph e="👤" /></div>
-        <div style={{ fontSize: 22, fontWeight: 800, color: '#1a2e2a', marginBottom: 8 }}>אינך מחובר</div>
-        <div style={{ fontSize: 14, color: '#64748b', textAlign: 'center', marginBottom: 24, maxWidth: 280 }}>כדי לראות את הפרופיל, המסלולים וההתקדמות שלך, אנא התחברו לחשבון.</div>
-        <button onClick={() => navigate('/Login')} style={{ padding: '12px 32px', border: 'none', borderRadius: 16, background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)', color: '#fff', fontSize: 16, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', boxShadow: '0 4px 14px rgba(13,158,110,0.3)' }}>
-          התחברו עכשיו
-        </button>
+      <div style={{ background: C.bg, minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', direction: 'rtl', padding: 20, fontFamily: 'Heebo, sans-serif' }}>
+        <h1 style={{ margin: '0 0 8px', fontSize: 22, fontWeight: 800, color: C.ink }}>אינך מחובר</h1>
+        <p style={{ margin: '0 0 24px', fontSize: 15, lineHeight: 1.6, color: C.muted, textAlign: 'center', maxWidth: 300 }}>כדי לראות את הפרופיל והמסלולים שלך צריך להיכנס לחשבון.</p>
+        <Link to="/Login" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 48, padding: '0 32px', borderRadius: 14, background: '#047857', color: '#fff', fontSize: 16, fontWeight: 800, textDecoration: 'none' }}>כניסה לחשבון</Link>
       </div>
     );
   }
 
-  // ── Only block on the profile itself (the header); sub-sections render progressively ──
-  if (profileLoading) {
+  if (isLoading) {
     return (
-      <div style={{ background: '#f8fafc', minHeight: '100vh', direction: 'rtl' }}>
-        <div style={{ height: 120, background: 'linear-gradient(135deg, #0d9e6e 0%, #34d399 60%, #0284c7 100%)' }} />
-        <div style={{ background: '#fff', borderBottom: '1px solid #f0f0f0', paddingBottom: 20 }}>
-          <div className="wide-on-desktop" style={{ maxWidth: 600, margin: '0 auto', padding: '0 20px' }}>
-            <div style={{ transform: 'translateY(-32px)', marginBottom: -16 }}>
-              <div style={{ width: 72, height: 72, borderRadius: '50%', background: '#e2e8f0' }} />
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 8 }}>
-              <SkeletonLine width={160} height={20} />
-              <SkeletonLine width={100} height={14} />
-              <SkeletonLine width="100%" height={6} style={{ marginTop: 8, borderRadius: 999 }} />
-            </div>
-            {/* Visible from the first frame: the skeleton alone read as a blank page on a slow phone. */}
-            <output aria-live="polite" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 18, color: '#475569', fontSize: 14, fontWeight: 600, fontFamily: 'Heebo, sans-serif' }}>
-              <Spinner size={16} color="#0d9e6e" /> טוען את הפרופיל…
-            </output>
-          </div>
-        </div>
-        <style>{`@keyframes shimmer { to { background-position: -200% 0; } }`}</style>
+      <div style={{ background: C.bg, minHeight: '100vh', direction: 'rtl', fontFamily: 'Heebo, sans-serif' }}>
+        <div style={{ height: 130, background: '#047857' }} />
+        {/* Visible from the first frame: shapes alone read as a blank page on a slow phone. */}
+        <output aria-live="polite" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 32, color: '#475569', fontSize: 15, fontWeight: 600 }}>
+          <Spinner size={16} color="#0d9e6e" /> טוען את הפרופיל…
+        </output>
       </div>
     );
   }
 
-  // The profile didn't load (a timeout or server error): say so, with a retry, instead of showing
-  // made-up defaults ("מטייל מתחיל", 0 XP) as if they were the user's.
-  if (profileError && !profile) {
+  // It didn't load (a timeout or server error): say so, instead of showing made-up zeros as if they were the user's.
+  if (isError && !profile) {
     return (
-      <div role="alert" style={{ background: '#f8fafc', minHeight: '70vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, direction: 'rtl', padding: 24, textAlign: 'center', fontFamily: 'Heebo, sans-serif' }}>
-        <h1 style={{ fontSize: 20, fontWeight: 800, color: '#1a2e2a', margin: 0 }}>הפרופיל לא נטען</h1>
+      <div role="alert" style={{ background: C.bg, minHeight: '70vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, direction: 'rtl', padding: 24, textAlign: 'center', fontFamily: 'Heebo, sans-serif' }}>
+        <h1 style={{ fontSize: 20, fontWeight: 800, color: C.ink, margin: 0 }}>הפרופיל לא נטען</h1>
         <p style={{ fontSize: 15, color: '#475569', margin: 0, maxWidth: 320, lineHeight: 1.6 }}>החיבור איטי או שהשרת לא ענה. אפשר לנסות שוב.</p>
-        <button type="button" onClick={() => { void refetchProfile(); }} disabled={profileFetching} aria-busy={profileFetching}
-          style={{ padding: '12px 28px', border: 'none', borderRadius: 14, background: '#0d9e6e', color: '#fff', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', minHeight: 44, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-          {profileFetching && <Spinner size={14} />} נסה שוב
+        <button type="button" onClick={() => { void refetch(); }} disabled={isFetching} aria-busy={isFetching}
+          style={{ padding: '12px 28px', border: 'none', borderRadius: 14, background: '#047857', color: '#fff', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', minHeight: 44, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          {isFetching && <Spinner size={14} />} ניסיון נוסף
         </button>
       </div>
     );
   }
 
-  const xp = profile?.xp_points ?? 0;
-  const level = profile?.level || 'מטייל מתחיל';
-  const levelNum = profile?.level_number ?? Math.floor(Math.sqrt(xp / 50));
+  const name = profile?.full_name || user?.full_name || profile?.username || 'הפרופיל שלי';
+  const username = profile?.username || user?.username;
+  const site = webUrl(profile?.website), instagram = instagramHandle(profile?.instagram);
+  const mine: [LucideIcon, string, string, number?][] = [
+    [Bell, 'התראות', '/notifications', unread], [Route, 'המסלולים שלי', '/MyTrips'], [Heart, 'מועדפים ומסלולים שמורים', '/favorites'], [MapPin, 'המקומות שהוספתי', '/my-places'],
+  ];
+  const community: [LucideIcon, string, string][] = [
+    ...(profile ? [[Globe, 'הדף הציבורי שלי', profilePath(profile.username, profile.id)] as [LucideIcon, string, string]] : []),
+    [Images, 'מסלולי הקהילה', '/trips'], [Users, 'התורמים לקהילה', '/Leaderboard'], [Clapperboard, 'סרטונים מהקהילה', '/CommunityVideos'], [CirclePlus, 'הוספת מקום', '/ContributePOI'],
+  ];
+  const list = (rows: [LucideIcon, string, string, number?][]) => (
+    <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+      {rows.map(([icon, label, to, count], i) => (
+        <li key={to} style={{ borderTop: i ? `1px solid ${C.line}` : 'none' }}><Link to={to} style={rowStyle}><RowContent icon={icon} label={label} count={count} /></Link></li>
+      ))}
+    </ul>
+  );
 
   return (
-    <div style={{ background: '#f8fafc', minHeight: '100vh', width: '100%', direction: 'rtl' }}>
-      {/* Cover */}
-      <div style={{ height: 120, position: 'relative', background: profile?.cover_image ? `url(${profile.cover_image}) center/cover no-repeat` : 'linear-gradient(135deg, #0d9e6e 0%, #34d399 60%, #0284c7 100%)' }}>
-        <button onClick={() => navigate('/profile/edit')} style={{ position: 'absolute', top: 12, left: 12, background: 'rgba(0,0,0,0.35)', border: 'none', borderRadius: 10, padding: '6px 12px', color: '#fff', fontSize: 13, fontFamily: 'Heebo, sans-serif', cursor: 'pointer', fontWeight: 600 }}>עריכה</button>
-      </div>
+    <div style={{ background: C.bg, minHeight: '100vh', direction: 'rtl', paddingBottom: 96, fontFamily: 'Heebo, sans-serif' }}>
+      <div style={{ height: 150, background: profile?.cover_image ? `url(${profile.cover_image}) center/cover no-repeat` : '#047857' }} />
 
-      {/* Avatar + header */}
-      <div style={{ background: '#fff', borderBottom: '1px solid #f0f0f0', paddingBottom: 20 }}>
-        <div className="wide-on-desktop" style={{ maxWidth: 600, margin: '0 auto', padding: '0 20px' }}>
-          <div style={{ transform: 'translateY(-32px)', marginBottom: -16 }}>
-            <div style={{ width: 72, height: 72, borderRadius: '50%', border: '3px solid #fff', background: profile?.avatar_url ? 'none' : 'linear-gradient(135deg, #0d9e6e, #34d399)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 28, color: '#fff', fontWeight: 800, boxShadow: '0 2px 12px rgba(0,0,0,0.12)' }}>
-              {profile?.avatar_url
-                ? <img src={profile.avatar_url} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" />
-                : (user?.full_name?.charAt(0) || user?.email?.charAt(0) || 'ע')}
+      <div className="wide-on-desktop" style={{ maxWidth: 640, margin: '-44px auto 0', padding: '0 16px' }}>
+        <header style={card}>
+          <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
+            <div style={{ width: 76, height: 76, borderRadius: '50%', flexShrink: 0, overflow: 'hidden', background: 'linear-gradient(135deg, #0d9e6e, #34d399)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 28, color: '#fff', fontWeight: 800 }}>
+              {profile?.avatar_url ? <img src={profile.avatar_url} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" /> : name.charAt(0).toUpperCase()}
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h1 style={{ margin: 0, fontSize: 22, lineHeight: 1.3, fontWeight: 800, color: C.ink, overflowWrap: 'anywhere' }}>{name}<RouterBadge badge={profile?.badge_type} size={12} /></h1>
+              {username && <div style={{ fontSize: 14, color: C.muted }}><bdi dir="ltr">@{username}</bdi></div>}
             </div>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <div>
-              <div style={{ fontSize: 20, fontWeight: 800, color: '#1a2e2a' }}>{profile?.full_name || user?.full_name || 'משתמש'}</div>
-              <div style={{ fontSize: 13, color: '#64748b' }}>@{profile?.username || user?.username}</div>
-              {profile?.bio && <div style={{ fontSize: 14, color: '#475569', marginTop: 6, maxWidth: 320, lineHeight: 1.5 }}>{profile.bio}</div>}
-            </div>
-            <div style={{ background: '#ecfdf5', border: '2px solid #0d9e6e', borderRadius: 12, padding: '6px 12px', textAlign: 'center' }}>
-              <div style={{ fontSize: 11, color: '#0d9e6e', fontWeight: 600 }}>רמה {levelNum}</div>
-              <div style={{ fontSize: 14, fontWeight: 800, color: '#0d9e6e' }}>⚡ {xp} XP</div>
-              <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>{level}</div>
-            </div>
-          </div>
-          <LevelBar xp={xp} />
-          {(profile?.instagram || profile?.website) && (
-            <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
-              {profile.instagram && <a href={`https://instagram.com/${profile.instagram.replace('@', '')}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: '#475569', textDecoration: 'none' }}><Glyph e="📸" /> {profile.instagram}</a>}
-              {profile.website && <a href={profile.website} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: '#0284c7', textDecoration: 'none' }}>אתר אישי</a>}
+          {profile?.bio && <p style={{ margin: '14px 0 0', fontSize: 15, lineHeight: 1.7, color: C.text, whiteSpace: 'pre-line', overflowWrap: 'anywhere', maxWidth: '70ch' }}>{profile.bio}</p>}
+          {(instagram || site || !!profile?.favorite_regions?.length) && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 18px', marginTop: 12, fontSize: 14, color: '#475569' }}>
+              {!!profile?.favorite_regions?.length && <IconText icon={MapPin} size={15}>{profile.favorite_regions.join(', ')}</IconText>}
+              {instagram && <a href={`https://instagram.com/${instagram}`} target="_blank" rel="noopener noreferrer" style={{ color: '#047857', fontWeight: 700 }}><bdi dir="ltr">@{instagram}</bdi> באינסטגרם</a>}
+              {site && <a href={site} target="_blank" rel="noopener noreferrer" style={{ color: '#047857', fontWeight: 700 }}>אתר אישי</a>}
             </div>
           )}
-          {profile?.favorite_regions?.length ? (
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
-              {profile.favorite_regions.map(r => (
-                <span key={r} style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 16, padding: '3px 10px', fontSize: 12, color: '#166534', fontWeight: 600 }}><Glyph e="📍" /> {r}</span>
-              ))}
-            </div>
-          ) : null}
-        </div>
-      </div>
-
-      <div className="wide-on-desktop" style={{ maxWidth: 600, margin: '0 auto', padding: '16px 20px' }}>
-        {/* Stats */}
-        <div style={{ background: '#fff', borderRadius: 16, padding: '16px 20px', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', marginBottom: 14 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, textAlign: 'center' }}>
-            {[
-              { label: 'דיווחים', value: profile?.reports_count ?? recentReports.length, emoji: '📊' },
-              { label: 'ביקורות', value: profile?.reviews_count ?? recentReviews.length, emoji: '⭐' },
-              { label: 'מיקומים', value: profile?.places_count ?? 0, emoji: '📍' },
-              { label: 'מסלולים', value: profile?.trips_count ?? 0, emoji: '🗺️' },
-            ].map(stat => (
-              <div key={stat.label}>
-                <div style={{ fontSize: 20, fontWeight: 800, color: '#1a2e2a' }}>{stat.emoji} {stat.value}</div>
-                <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>{stat.label}</div>
-              </div>
-            ))}
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 14 }}>
+            {(['followers', 'following'] as const).map(k => {
+              const n = (k === 'followers' ? profile?.followers_count : profile?.following_count) ?? 0;
+              return (
+                <button key={k} type="button" aria-expanded={follows === k} onClick={() => setFollows(f => (f === k ? null : k))}
+                  style={{ minHeight: 44, padding: '0 14px', borderRadius: 12, border: `1.5px solid ${follows === k ? C.accent : C.line}`, background: '#fff', color: C.text, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' }}>
+                  <b style={{ color: C.ink }}>{n}</b> {k === 'followers' ? 'עוקבים' : 'במעקב'}
+                </button>
+              );
+            })}
+            <Link to="/profile/edit" style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minHeight: 44, padding: '0 16px', boxSizing: 'border-box', borderRadius: 12, border: '1.5px solid #047857', color: '#047857', fontSize: 14, fontWeight: 700, textDecoration: 'none', marginInlineStart: 'auto' }}><Pencil size={15} aria-hidden="true" />עריכת פרופיל</Link>
           </div>
-        </div>
+          {follows && <Follows list={follows} />}
+        </header>
 
-        {/* Recent activity — progressive: shows skeleton while loading */}
-        {(() => {
-          if (reportsLoading) {
-            return (
-              <div style={{ background: '#fff', borderRadius: 16, padding: '16px 20px', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', marginBottom: 14 }}>
-                <SkeletonLine width={160} height={15} style={{ marginBottom: 12 }} />
-                {[1, 2, 3].map(i => <SkeletonLine key={i} height={32} style={{ marginBottom: 8, borderRadius: 8 }} />)}
-              </div>
-            );
-          }
-          if (recentReports.length > 0) {
-            return (
-              <div style={{ background: '#fff', borderRadius: 16, padding: '16px 20px', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', marginBottom: 14 }}>
-                <div style={{ fontSize: 15, fontWeight: 800, color: '#1a2e2a', marginBottom: 12 }}>הדיווחים האחרונים שלי</div>
-                {recentReports.map(r => (
-                  <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #f0f0f0', direction: 'rtl' }}>
-                    <span style={{ fontSize: 13, color: '#64748b' }}>{r.poi_name || 'מיקום לא ידוע'}</span>
-                    <span style={{ fontSize: 11, background: '#fffbeb', color: '#d97706', borderRadius: 6, padding: '2px 8px', fontWeight: 700 }}>{r.report_type}</span>
-                  </div>
+        <div className="cards-2col">
+          <section aria-labelledby="gave-title" style={card}>
+            <h2 id="gave-title" style={h2}>התרומה שלי לקהילה</h2>
+            <ProfileStats user={profile ?? {}} />
+            <ContributionBadges badges={profile?.badges} style={{ marginTop: 16 }} />
+          </section>
+
+          <CreditsCard style={card} />
+
+          <nav aria-label="שלי" style={{ ...card, padding: '8px 16px' }}>{list(mine)}</nav>
+          <nav aria-label="קהילה" style={{ ...card, padding: '8px 16px' }}>{list(community)}</nav>
+
+          {!!reports?.length && (
+            <section aria-labelledby="my-reports" style={card}>
+              <h2 id="my-reports" style={h2}>הדיווחים האחרונים שלי</h2>
+              <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+                {reports.slice(0, 3).map((r, i) => (
+                  <li key={r.id} style={{ padding: '10px 0', borderTop: i ? `1px solid ${C.line}` : 'none' }}>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: C.ink }}>{r.poi_name || 'דיווח כללי'}</div>
+                    <div style={{ fontSize: 13, color: C.muted }}>{r.report_type} · {formatReportAge(r.created_date)}{r.verified ? ' · אומת' : ''}</div>
+                  </li>
                 ))}
-              </div>
-            );
-          }
-          return null;
-        })()}
-
-        {/* Quick actions: one column on phones, two on desktop (index.css .actions-2col) */}
-        <div className="actions-2col" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {user?.is_admin && (
-            <button className="span-all" onClick={() => navigate('/Admin')} style={{ width: '100%', padding: '14px 18px', border: '2px solid #7c3aed', borderRadius: 14, background: 'linear-gradient(135deg, #faf5ff, #ede9fe)', color: '#6d28d9', fontFamily: 'Heebo, sans-serif', fontWeight: 800, fontSize: 15, cursor: 'pointer', textAlign: 'right', boxShadow: '0 2px 8px rgba(124,58,237,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ color: '#7c3aed', fontSize: 18 }}>›</span>
-              <span>🛡️ לוח ניהול</span>
-            </button>
+              </ul>
+            </section>
           )}
-          {[
-            { label: '📍 המיקומים שלי', path: '/my-places' },
-            { label: '❤️ המועדפים שלי', path: '/favorites' },
-            { label: '🗺️ המסלולים שלי', path: '/MyTrips' },
-            { label: '🌍 מסלולים ציבוריים', path: '/trips' },
-            { label: '🎥 צפייה בוידאו קהילתי', path: '/CommunityVideos' },
-            { label: '✏️ עריכת פרופיל', path: '/profile/edit' },
-            ...(profile ? [{ label: '👤 הדף הציבורי שלי', path: profilePath(profile.username, profile.id) }] : []),
-          ].map(item => (
-            <button key={item.path} onClick={() => navigate(item.path)} style={{ width: '100%', padding: '14px 18px', border: 'none', borderRadius: 14, background: '#fff', color: '#1a2e2a', fontFamily: 'Heebo, sans-serif', fontWeight: 700, fontSize: 15, cursor: 'pointer', textAlign: 'right', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              {item.label} <span style={{ color: '#64748b', fontSize: 18 }}>›</span>
-            </button>
-          ))}
-          <button onClick={openOnboardingTour} style={{ width: '100%', padding: '14px 18px', border: 'none', borderRadius: 14, background: '#fff', color: '#1a2e2a', fontFamily: 'Heebo, sans-serif', fontWeight: 700, fontSize: 15, cursor: 'pointer', textAlign: 'right', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            🧭 הדרכה על האפליקציה <span style={{ color: '#64748b', fontSize: 18 }}>›</span>
-          </button>
-          <button className="span-all" onClick={handleLogout} style={{ width: '100%', padding: '14px 18px', border: '1.5px solid #fecaca', borderRadius: 14, background: '#fff', color: '#ef4444', fontFamily: 'Heebo, sans-serif', fontWeight: 700, fontSize: 15, cursor: 'pointer', marginTop: 8 }}>
-            🚪 התנתקות
-          </button>
 
-          {installAvailable && (
-            <div className="span-all" style={{ marginTop: 4 }}>
-              <button
-                onClick={() => installIsIos ? setShowIosInstructions(v => !v) : triggerInstall()}
-                style={{
-                  width: '100%', padding: '14px 18px',
-                  border: 'none', borderRadius: 14,
-                  background: 'linear-gradient(135deg, #0d9e6e, #0bba7e)',
-                  color: '#fff', fontFamily: 'Heebo, sans-serif',
-                  fontWeight: 800, fontSize: 15, cursor: 'pointer',
-                  display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                  boxShadow: '0 4px 14px rgba(13,158,110,0.3)',
-                }}
-              >
-                <span style={{ fontSize: 18 }}>{installToggleIcon}</span>
-                <span>📲 התקנת האפליקציה</span>
-              </button>
-
-              {installIsIos && showIosInstructions && (
-                <div style={{
-                  marginTop: 8, background: '#fff', borderRadius: 14,
-                  padding: '14px 16px', boxShadow: '0 2px 10px rgba(0,0,0,0.07)',
-                  direction: 'rtl',
-                }}>
-                  <div style={{ fontSize: 13, fontWeight: 800, color: '#1a2e2a', marginBottom: 10 }}>
-                    הוספה למסך הבית ב-iOS:
-                  </div>
-                  {[
-                    { icon: '⬆️', text: 'לחצו על כפתור השיתוף בסרגל התחתון' },
-                    { icon: '➕', text: 'גלול למטה ובחר "הוסף למסך הבית"' },
-                    { icon: '✅', text: 'לחצו "הוסף" לאישור' },
-                  ].map((step, i) => (
-                    <div key={step.text} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}>
-                      <div style={{ width: 26, height: 26, borderRadius: '50%', background: '#0d9e6e', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 800, flexShrink: 0 }}>{i + 1}</div>
-                      <div style={{ fontSize: 13, color: '#374151', flex: 1 }}>
-                        <span style={{ marginLeft: 4 }}><Glyph e={step.icon} /></span>{step.text}
-                      </div>
-                    </div>
-                  ))}
-                  <div style={{ marginTop: 8, fontSize: 11, color: '#64748b', textAlign: 'center' }}>
-                    פועל ב-Safari — Chrome ב-iOS אינו תומך בהתקנה
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
+          <div style={{ ...card, padding: '8px 16px' }}>
+            {user?.is_admin && <Link to="/Admin" style={{ ...rowStyle, borderBottom: `1px solid ${C.line}` }}><RowContent icon={Shield} label="לוח ניהול" color={C.purple} /></Link>}
+            <button type="button" onClick={openOnboardingTour} style={rowStyle}><RowContent icon={Compass} label="הדרכה על האפליקציה" /></button>
+            {installAvailable && (
+              <>
+                <button type="button" aria-expanded={isIos ? showIosSteps : undefined} onClick={() => (isIos ? setShowIosSteps(v => !v) : triggerInstall())} style={{ ...rowStyle, borderTop: `1px solid ${C.line}` }}><RowContent icon={Download} label="התקנת האפליקציה" /></button>
+                {isIos && showIosSteps && (
+                  <ol style={{ margin: '0 0 12px', paddingInlineStart: 36, fontSize: 14, lineHeight: 1.9, color: C.text }}>
+                    <li>לוחצים על כפתור השיתוף בסרגל התחתון של Safari</li><li>גוללים למטה ובוחרים ״הוספה למסך הבית״</li><li>לוחצים ״הוספה״</li>
+                  </ol>
+                )}
+              </>
+            )}
+            <button type="button" onClick={() => { logout(); navigate('/Login'); }} style={{ ...rowStyle, borderTop: `1px solid ${C.line}`, color: '#b91c1c' }}><LogOut size={20} aria-hidden="true" /><span>יציאה מהחשבון</span></button>
+          </div>
         </div>
       </div>
-      <style>{`@keyframes shimmer { to { background-position: -200% 0; } }`}</style>
     </div>
   );
 }

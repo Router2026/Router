@@ -1,9 +1,9 @@
 // POST /api/ai/trip-agents — free-text request → full day plan by the six trip agents.
-// Any signed-in user. Non-admins share the route planner's daily quota (consumeRouteQuota), on
-// top of a per-minute limit; the tuning data (`debug`) goes to admins only.
+// Any verified user. A plan costs a free plan of the month or a credit, shared with the planner form
+// (lib/ai-credits/plans.ts), on top of a per-minute limit; the tuning data (`debug`) goes to admins only.
 // Body: { query, tweak?, near? }; `tweak` re-runs the request with one change ("easier", ...).
-// When the agents fail, time out, are switched off (ROUTE_PLANNER=basic) or the daily AI budget is
-// spent, the non-AI backup planner builds the day for the region named in the text.
+// When the agents fail, time out or are switched off (ROUTE_PLANNER=basic), the non-AI backup planner
+// builds the day for the region named in the text, and the plan is given back.
 //
 // Response: NDJSON stream (one JSON object per line), so the UI can show progress during the
 // ~25 s run:
@@ -17,8 +17,8 @@ import { z } from "zod";
 import { errorResponse } from "@/lib/api/response";
 import { ndjsonResponse } from "@/lib/api/ndjson";
 import { checkRateLimit } from "@/lib/auth/rate-limit";
-import { consumeRouteQuota, refundRouteQuota } from "@/lib/ai-route/rate-limit";
-import { consumeDailyAiBudget } from "@/lib/ai-route/daily-budget";
+import { startPlan, type AiRun } from "@/lib/ai-credits/plans";
+import { rememberDevice } from "@/lib/ai-credits/devices";
 import { MAX_QUERY_CHARS } from "@/lib/trip-agents/intent-agent";
 import { applyTweak, NearSchema, TweakSchema } from "@/lib/trip-agents/tweaks";
 import { AGENTS_BUDGET_MS, AgentsTimeoutError, routePlanner } from "@/lib/trip-agents/wizard-planner";
@@ -67,43 +67,38 @@ export async function POST(req: NextRequest) {
   }
   const { query, tweak, near } = parsed.data;
 
-  // Counted only for valid requests. Admins tune the agents and aren't capped daily.
-  if (!isAdmin) {
-    const quota = await consumeRouteQuota(user.id);
-    if (!quota.allowed) {
-      const retryAfter = Math.max(1, Math.ceil((quota.resetAt.getTime() - Date.now()) / 1000));
-      return NextResponse.json(errorResponse(`ניצלת את ${quota.limit} התכנונים של היום. אפשר לתכנן שוב מחר`, "DAILY_QUOTA"), {
-        status: 429,
-        headers: { "Retry-After": String(retryAfter) },
-      });
+  // Charged only for valid requests.
+  let run: AiRun | null = null;
+  if (routePlanner() === "agents") {
+    await rememberDevice(req, user.id);
+    const started = await startPlan(user, "plan_text");
+    if ("refused" in started) {
+      const { status, code, message, allowance } = started.refused;
+      return NextResponse.json({ data: null, error: { code, message, allowance } }, { status });
     }
+    run = started.run;
   }
-  // Site-wide daily cap on paid AI: past it, the backup planner (no models) takes over.
-  const useModels = isAdmin || (await consumeDailyAiBudget());
-  const agentsOn = useModels && routePlanner() === "agents";
 
   return ndjsonResponse(async (send) => {
-    const giveBack = async () => { if (!isAdmin) await refundRouteQuota(user.id); };
-
     // 1. The trip agents, within a time budget (the request has 90 s; the backup needs a few).
     let agentsError: unknown = null;
-    if (agentsOn) {
+    if (run) {
       try {
         const [{ runTripPipeline }, { toClientPlan, toDebug }] = await Promise.all([
           import("@/lib/trip-agents/pipeline"),
           import("@/lib/trip-agents/client"),
         ]);
-        const result = await withTimeBudget(AGENTS_BUDGET_MS, (live) => runTripPipeline(query, {
+        const result = await run.track(() => withTimeBudget(AGENTS_BUDGET_MS, (live) => runTripPipeline(query, {
           // A late run keeps going in the background: its progress must not reach the client any more.
           onStep: (step, phase, detail) => { if (live()) send({ type: "step", step, phase, ...(detail ? { detail } : {}) }); },
           refineIntent: (intent) => applyTweak(intent, tweak, near),
-        }));
+        })));
         if (result.plan.stops.length === 0) {
-          // Nothing to show: don't charge one of the user's daily plans for it.
-          await giveBack();
+          await run.finish(false); // nothing to show, nothing to pay
           send({ type: "error", code: "NO_PLACES", message: "לא מצאנו מקומות שמתאימים לבקשה. נסו לנסח אחרת או להרחיב את האזור." });
         } else {
-          send({ type: "result", data: { plan: toClientPlan(result), ...(isAdmin ? { debug: toDebug(result) } : {}) } });
+          await run.finish(true);
+          send({ type: "result", data: { plan: { ...toClientPlan(result), ai_run_id: run.id }, ...(isAdmin ? { debug: toDebug(result) } : {}) } });
         }
         return;
       } catch (err) {
@@ -112,14 +107,12 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 2. The backup planner, for the region named in the text (read without a model).
+    // 2. The backup planner, for the region named in the text (read without a model). Not an AI plan.
+    await run?.finish(false);
     try {
       const region = await resolveBackupRegion(query);
       if (!region) {
-        await giveBack();
-        send(agentsError
-          ? { type: "error", code: "GENERATION_ERROR", message: "לא הצלחנו לבנות מסלול כרגע. נסו שוב בעוד רגע, או כתבו גם את האזור." }
-          : { type: "error", code: "AI_DAILY_LIMIT", message: "מתכנן ה-AI עמוס היום. כתבו גם את האזור (למשל \"בגליל העליון\") ונבנה לכם מסלול מהיר." });
+        send({ type: "error", code: "GENERATION_ERROR", message: "לא הצלחנו לבנות מסלול כרגע. נסו שוב בעוד רגע, או כתבו גם את האזור." });
         return;
       }
       send({ type: "step", step: "fallback", phase: "start", detail: agentsError ? "הסוכנים לא הצליחו הפעם, עובר לתכנון מהיר" : "בונה מסלול מהיר מהמקומות המומלצים" });
@@ -127,7 +120,6 @@ export async function POST(req: NextRequest) {
       const route = await planBasicRoute(backupRequest(query, region, { date: day.date, start: day.dayStart, end: day.dayEnd }), region, user.id, send);
       send({ type: "result", data: { plan: backupToClientPlan({ ...route, trip_date: day.date, notice: day.notice }, day.date) } });
     } catch (err) {
-      await giveBack();
       if (err instanceof NoCandidatesError) {
         send({ type: "error", code: "NO_PLACES", message: "לא מצאנו מקומות באזור הזה. נסו אזור אחר." });
       } else if (err instanceof WeatherBlockedError) {

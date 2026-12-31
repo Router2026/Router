@@ -53,16 +53,16 @@ describe('createReview', () => {
     expect(sql).toContain('INSERT INTO reviews')
   })
 
-  it('awards 20 XP to user after creating review', async () => {
+  it('counts the review on the user', async () => {
     mockDb.query.mockResolvedValue({ rows: [sampleReview] })
     await createReview({
       user_id: 5, location_id: 10, reviewer_name: 'Alice', rating: 4, content: 'Good',
     })
     expect(mockDb.query).toHaveBeenCalledTimes(3)
-    const [xpSql, xpParams] = mockDb.query.mock.calls[2]
-    expect(xpSql).toContain('xp_points')
-    expect(xpSql).toContain('+ 20')
-    expect(xpParams).toContain(5)
+    const [sql, params] = mockDb.query.mock.calls[2]
+    expect(sql).toContain('reviews_count = reviews_count + 1')
+    expect(sql).not.toContain('xp')
+    expect(params).toContain(5)
   })
 
   it('upserts on (user_id, location_id) so a second rating replaces the first', async () => {
@@ -73,10 +73,10 @@ describe('createReview', () => {
     expect(result).not.toHaveProperty('inserted')
   })
 
-  it('does not award XP again when the review replaced an earlier one', async () => {
+  it('does not count it again when the review replaced an earlier one', async () => {
     mockDb.query.mockResolvedValue({ rows: [{ ...sampleReview, rating: 2, inserted: false }] })
     const result = await createReview({ user_id: 5, location_id: 10, rating: 2, content: 'changed my mind' })
-    expect(mockDb.query).toHaveBeenCalledTimes(2) // review + location rating, no XP
+    expect(mockDb.query).toHaveBeenCalledTimes(2) // review + location rating, no counter
     expect(result.rating).toBe(2)
   })
 
@@ -95,7 +95,7 @@ describe('createReview', () => {
     expect(mockDb.query.mock.calls.some(([sql]) => String(sql).includes('location_ratings'))).toBe(false)
   })
 
-  it('does not update XP when user_id is null', async () => {
+  it('touches no user when user_id is null', async () => {
     mockDb.query.mockResolvedValue({ rows: [sampleReview] })
     await createReview({
       location_id: 10, reviewer_name: 'Anonymous', rating: 3, content: 'OK',

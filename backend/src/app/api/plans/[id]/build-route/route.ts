@@ -5,7 +5,7 @@
 
 import { NextRequest } from "next/server";
 import { checkRateLimit } from "@/lib/auth/rate-limit";
-import { consumeDailyAiBudget } from "@/lib/ai-route/daily-budget";
+import { withFreeRun } from "@/lib/ai-credits/plans";
 import { authorizePlan, fail, run } from "@/lib/group-plans/http";
 import { buildRouteFromPlan } from "@/lib/group-plans/build-route";
 import { getPlanState } from "@/lib/group-plans/plan-service";
@@ -21,8 +21,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!(await checkRateLimit(`plan-build:${actor.userId}`, 3, 60_000))) throw fail.limit("Too many builds, try again in a minute");
     const state = await getPlanState(plan, actor);
     // Site-wide daily cap: once it runs out, the write-up is the plain one (no model).
-    const useModel = await consumeDailyAiBudget();
-    return buildRouteFromPlan(plan, actor, state, { useModel });
+    return withFreeRun(actor.userId, "group_build", (useModel) => buildRouteFromPlan(plan, actor, state, { useModel }));
   }, 201);
 }
 

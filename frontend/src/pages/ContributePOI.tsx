@@ -324,7 +324,7 @@ export default function ContributePOI() {
           <div style={{ fontSize: 64, marginBottom: 16 }}><Glyph e="✅" /></div>
           <h2 style={{ fontSize: 20, fontWeight: 800, color: '#1a2e2a', marginBottom: 10 }}>המיקום נשלח לאישור!</h2>
           <p style={{ fontSize: 14, color: '#64748b', lineHeight: 1.6, marginBottom: 24 }}>
-            הצוות שלנו יבדוק את המיקום שהגשת. עם האישור תקבלו התראה ו-50 XP נוספים!
+            הצוות שלנו יבדוק את המיקום שהגשת. אחרי האישור הוא יופיע במפה לכולם.
           </p>
           {detectedRegion && (
             <div style={{ background: '#f0fdf8', borderRadius: 12, padding: '10px 14px', marginBottom: 16, fontSize: 13, color: '#0d9e6e', fontWeight: 700 }}>
@@ -364,7 +364,7 @@ export default function ContributePOI() {
         </button>
         <div style={{ flex: 1, textAlign: 'right' }}>
           <h1 style={{ fontSize: 18, fontWeight: 800, color: '#1a2e2a', margin: 0 }}>הוסף מיקום לקהילה</h1>
-          <p style={{ fontSize: 12, color: '#64748b', margin: 0 }}>אשר ← פרסום למפה + 50 XP</p>
+          <p style={{ fontSize: 12, color: '#64748b', margin: 0 }}>אשר ← פרסום למפה</p>
         </div>
       </div>
 
@@ -521,7 +521,7 @@ export default function ContributePOI() {
         {fileUploadError && <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 12, padding: '12px 16px', marginBottom: 12, fontSize: 13, color: '#dc2626', textAlign: 'right' }}>{fileUploadError}</div>}
 
         <button onClick={handleSubmit} disabled={submitting || !pickedPoint || !name.trim()} style={{ width: '100%', padding: '16px', border: 'none', borderRadius: 16, background: !submitting && pickedPoint && name.trim() ? 'linear-gradient(135deg, #0d9e6e, #0bba7e)' : '#e2e8f0', color: !submitting && pickedPoint && name.trim() ? '#fff' : '#94a3b8', fontSize: 16, fontWeight: 800, cursor: !submitting && pickedPoint && name.trim() ? 'pointer' : 'not-allowed', fontFamily: 'Heebo, sans-serif', boxShadow: !submitting && pickedPoint && name.trim() ? '0 8px 24px rgba(13,158,110,0.25)' : 'none' }}>
-          {submitting ? 'שולח...' : 'שלח לאישור — קבל 50 XP'}
+          {submitting ? 'שולח...' : 'שלח לאישור'}
         </button>
       </div>
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>

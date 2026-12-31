@@ -7,6 +7,7 @@ import { getReports, createReport } from "@/lib/reports/report-service";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { rawDb } from "@/lib/db/raw-client";
 import { resolveContributorUser } from "@/lib/auth/resolve-user";
+import { rememberDevice } from "@/lib/ai-credits/devices";
 
 export async function GET(req: NextRequest) {
   try {
@@ -58,6 +59,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    await rememberDevice(req, resolvedUserId);
     const content = stripHtml(body.content);
     if (!content) {
       return NextResponse.json(

@@ -4,8 +4,13 @@ vi.mock('@/lib/db/raw-client', () => ({
   rawDb: { query: vi.fn() },
 }))
 
+vi.mock('@/lib/ai-credits/contributions', () => ({ syncReportCredits: vi.fn() }))
+vi.mock('@/lib/notifications/notification-service', () => ({ notifyFollowers: vi.fn(), notifyUser: vi.fn() }))
+
 import { rawDb } from '@/lib/db/raw-client'
-import { getReports, createReport, upvoteReport, deleteReport } from './report-service'
+import { syncReportCredits } from '@/lib/ai-credits/contributions'
+import { notifyFollowers, notifyUser } from '@/lib/notifications/notification-service'
+import { getReports, createReport, confirmReport, deleteReport } from './report-service'
 
 const mockDb = rawDb as unknown as { query: ReturnType<typeof vi.fn> }
 
@@ -25,7 +30,7 @@ describe('getReports', () => {
     const result = await getReports()
     expect(result).toHaveLength(1)
     const [sql] = mockDb.query.mock.calls[0]
-    expect(sql).not.toContain('WHERE')
+    expect(sql).not.toContain('location_id = $')
   })
 
   it('filters by locationId when provided', async () => {
@@ -49,40 +54,51 @@ describe('createReport', () => {
     expect(sql).toContain('INSERT INTO community_reports')
   })
 
-  it('awards 10 XP when user_id is provided', async () => {
+  it("counts it on the user and tells their followers, without XP", async () => {
     mockDb.query.mockResolvedValue({ rows: [sampleReport] })
-    await createReport({
-      user_id: 3, report_type: 'danger', content: 'Hazard ahead',
-    })
+    await createReport({ user_id: 3, report_type: 'danger', content: 'Hazard ahead' })
     expect(mockDb.query).toHaveBeenCalledTimes(2)
-    const [xpSql, xpParams] = mockDb.query.mock.calls[1]
-    expect(xpSql).toContain('xp_points')
-    expect(xpSql).toContain('+ 10')
-    expect(xpParams).toContain(3)
+    const [sql, params] = mockDb.query.mock.calls[1]
+    expect(sql).toContain('reports_count = reports_count + 1')
+    expect(sql).not.toContain('xp')
+    expect(params).toContain(3)
+    expect(notifyFollowers).toHaveBeenCalledWith(3, { report: sampleReport.id })
   })
 
-  it('does not update XP when user_id is null', async () => {
+  it('an unsigned report is not announced under its writer', async () => {
+    mockDb.query.mockResolvedValue({ rows: [{ ...sampleReport, reporter_name: 'אנונימי' }] })
+    await createReport({ user_id: 3, report_type: 'crowd', content: 'Very busy' })
+    expect(notifyFollowers).not.toHaveBeenCalled()
+  })
+
+  it('touches no user when user_id is null', async () => {
     mockDb.query.mockResolvedValue({ rows: [sampleReport] })
     await createReport({ report_type: 'crowd', content: 'Very busy' })
     expect(mockDb.query).toHaveBeenCalledTimes(1)
   })
 })
 
-describe('upvoteReport', () => {
-  it('increments upvotes and returns updated report', async () => {
-    const upvoted = { ...sampleReport, upvotes: 3 }
-    mockDb.query.mockResolvedValue({ rows: [upvoted] })
-    const result = await upvoteReport(1, 1)
-    expect(result!.upvotes).toBe(3)
-    const [sql, params] = mockDb.query.mock.calls[0]
-    expect(sql).toContain('GREATEST(0, upvotes + $2)')
-    expect(params).toContain(1)
+describe('confirmReport', () => {
+  it('confirms once, thanks the reporter and settles their credit', async () => {
+    mockDb.query.mockResolvedValueOnce({ rows: [{ user_id: 3 }] }).mockResolvedValueOnce({ rows: [{ upvotes: 3, changed: 1 }] })
+    expect(await confirmReport(1, 8, true)).toEqual({ upvotes: 3, confirmed: true })
+    expect(mockDb.query.mock.calls[1][0]).toContain('ON CONFLICT DO NOTHING')
+    expect(syncReportCredits).toHaveBeenCalledWith(1, 3)
+    expect(notifyUser).toHaveBeenCalledWith(3, 'report_confirmed', { actor: 8, report: 1 })
   })
 
-  it('returns null when report not found', async () => {
-    mockDb.query.mockResolvedValue({ rows: [] })
-    const result = await upvoteReport(999, 1)
-    expect(result).toBeNull()
+  it('a second confirmation by the same person changes nothing', async () => {
+    mockDb.query.mockResolvedValueOnce({ rows: [{ user_id: 3 }] }).mockResolvedValueOnce({ rows: [{ upvotes: 3, changed: 0 }] })
+    await confirmReport(1, 8, true)
+    expect(syncReportCredits).not.toHaveBeenCalled()
+    expect(notifyUser).not.toHaveBeenCalled()
+  })
+
+  it('refuses your own report, and a missing one', async () => {
+    mockDb.query.mockResolvedValueOnce({ rows: [{ user_id: 8 }] })
+    await expect(confirmReport(1, 8, true)).rejects.toMatchObject({ code: 'SELF_CONFIRM' })
+    mockDb.query.mockResolvedValueOnce({ rows: [] })
+    expect(await confirmReport(999, 8, true)).toBeNull()
   })
 })
 describe('deleteReport', () => {

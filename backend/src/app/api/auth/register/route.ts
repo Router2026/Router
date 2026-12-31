@@ -54,9 +54,9 @@ export async function POST(req: NextRequest) {
     }
 
     const { rows } = await rawDb.query(
-      `INSERT INTO users (email, full_name, username, is_admin, xp_points, level, email_verified)
-       VALUES ($1, $2, $3, false, 0, 'מטייל מתחיל', false)
-       RETURNING id, email, full_name, username, is_admin, xp_points, level, email_verified`,
+      `INSERT INTO users (email, full_name, username, is_admin, email_verified)
+       VALUES ($1, $2, $3, false, false)
+       RETURNING id, email, full_name, username, is_admin, badge_type, email_verified`,
       [normalizedEmail, full_name.trim(), normalizedUsername]
     );
 

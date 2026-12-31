@@ -214,7 +214,6 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
 
     return NextResponse.json(successResponse({
       media: result.media,
-      xp: result.xp,
     }), { status: 201 });
 
   } catch (err: unknown) {

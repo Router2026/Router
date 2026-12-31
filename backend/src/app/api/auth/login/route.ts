@@ -29,26 +29,29 @@ export async function POST(req: NextRequest) {
       if (!data.user.email_confirmed_at)
         return NextResponse.json(errorResponse("Please verify your email before logging in", "EMAIL_NOT_VERIFIED"), { status: 403 });
       let { rows } = await rawDb.query(
-        "SELECT id, email, full_name, username, is_admin, xp_points, level, reports_count, reviews_count, trips_count FROM users WHERE email = $1",
+        "SELECT id, email, full_name, username, is_admin, badge_type, reports_count, reviews_count, trips_count FROM users WHERE email = $1",
         [normalizedEmail]
       );
       // User exists in Supabase Auth but not in router.users — create profile
       if (!rows.length) {
         const meta = data.user.user_metadata ?? {};
         const result = await rawDb.query(
-          `INSERT INTO users (email, full_name, username, is_admin, xp_points, level, email_verified)
-           VALUES ($1, $2, $3, false, 0, 'מטייל מתחיל', true)
-           RETURNING id, email, full_name, username, is_admin, xp_points, level, reports_count, reviews_count, trips_count`,
+          `INSERT INTO users (email, full_name, username, is_admin, email_verified)
+           VALUES ($1, $2, $3, false, true)
+           RETURNING id, email, full_name, username, is_admin, badge_type, reports_count, reviews_count, trips_count`,
           [normalizedEmail, meta.full_name || normalizedEmail.split('@')[0], meta.username || normalizedEmail.split('@')[0]]
         );
         rows = result.rows;
+      } else {
+        // Supabase confirmed this address (checked above); older rows never heard about it, and AI plans need it.
+        await rawDb.query(`UPDATE users SET email_verified = TRUE WHERE id = $1 AND NOT email_verified`, [rows[0].id]);
       }
       return NextResponse.json(successResponse({ user: rows[0], token: data.session.access_token, refresh_token: data.session.refresh_token }));
     }
 
     // Fallback: legacy password_hash check (migrate on first login)
     const { rows } = await rawDb.query(
-      "SELECT id, email, full_name, username, password_hash, is_admin, xp_points, level, reports_count, reviews_count, trips_count, email_verified FROM users WHERE email = $1",
+      "SELECT id, email, full_name, username, password_hash, is_admin, badge_type, reports_count, reviews_count, trips_count, email_verified FROM users WHERE email = $1",
       [normalizedEmail]
     );
     const user = rows[0];

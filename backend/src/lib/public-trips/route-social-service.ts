@@ -3,7 +3,7 @@
 
 import { rawDb } from "@/lib/db/raw-client";
 import { userImageSql } from "@/lib/users/user-image";
-import { PUBLIC_NAME } from "@/lib/users/public-name";
+import { PUBLIC_NAME, PUBLIC_USERNAME } from "@/lib/users/public-name";
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -11,10 +11,12 @@ export interface RouteComment {
   id: number;
   route_id: number;
   user_id: number;
-  username: string;
+  username: string | null;
   /** The name to show. */
   author_name: string;
   avatar_url: string | null;
+  /** 'router' for an official account. */
+  author_badge: string | null;
   content: string;
   created_at: Date;
 }
@@ -26,6 +28,57 @@ export interface RouteSocialStats {
   ratings_count: number;
   user_liked: boolean;
   user_rating: number | null;
+}
+
+// ── Who may see a route ─────────────────────────────────────────────────────
+
+/** Comments, photos and votes belong to public routes; a private one is there only for its owner and admins. */
+export async function isRouteVisible(routeId: number, viewer: { id: number; is_admin?: boolean } | null): Promise<boolean> {
+  const { rows } = await rawDb.query<{ user_id: number | null; is_public: boolean }>(`SELECT user_id, is_public FROM routes WHERE id = $1`, [routeId]);
+  if (!rows.length) return false;
+  return rows[0].is_public === true || (!!viewer && (viewer.is_admin === true || viewer.id === rows[0].user_id));
+}
+
+// ── Saves ───────────────────────────────────────────────────────────────────
+
+/** Adds or removes the route from the user's saved routes. null when there is no such public route. */
+export async function setRouteSaved(routeId: number, userId: number, saved: boolean): Promise<{ saved: boolean; saves_count: number } | null> {
+  if (saved) {
+    await rawDb.query(
+      `INSERT INTO route_saves (user_id, route_id) SELECT $2, id FROM routes WHERE id = $1 AND is_public ON CONFLICT DO NOTHING`, [routeId, userId]);
+  } else {
+    await rawDb.query(`DELETE FROM route_saves WHERE route_id = $1 AND user_id = $2`, [routeId, userId]);
+  }
+  const { rows } = await rawDb.query<{ saves_count: number }>(
+    `UPDATE routes SET saves_count = (SELECT COUNT(*) FROM route_saves WHERE route_id = $1) WHERE id = $1 AND (is_public OR NOT $2) RETURNING saves_count`,
+    [routeId, saved]);
+  return rows.length ? { saved, saves_count: rows[0].saves_count } : null;
+}
+
+export async function getSavedRouteIds(userId: number): Promise<number[]> {
+  const { rows } = await rawDb.query<{ route_id: number }>(
+    `SELECT s.route_id FROM route_saves s JOIN routes r ON r.id = s.route_id AND r.is_public WHERE s.user_id = $1 ORDER BY s.created_at DESC`, [userId]);
+  return rows.map(r => r.route_id);
+}
+
+// ── Views ───────────────────────────────────────────────────────────────────
+
+const VIEWS_KEPT_DAYS = 3;
+
+/**
+ * One view per person per day, and none for the owner. `viewer` is a hash that says nothing about who
+ * it was; rows are only kept long enough to tell a repeat visit.
+ */
+export async function countRouteView(routeId: number, viewer: string, viewerId: number | null): Promise<void> {
+  await rawDb.query(
+    `WITH seen AS (
+       INSERT INTO route_views (route_id, viewer, day)
+       SELECT id, $2, (now() AT TIME ZONE 'Asia/Jerusalem')::date FROM routes WHERE id = $1 AND is_public AND user_id IS DISTINCT FROM $3::int
+       ON CONFLICT DO NOTHING RETURNING route_id
+     )
+     UPDATE routes SET views_count = views_count + 1 WHERE id IN (SELECT route_id FROM seen)`,
+    [routeId, viewer, viewerId]);
+  if (Math.random() < 0.02) await rawDb.query(`DELETE FROM route_views WHERE day < CURRENT_DATE - ${VIEWS_KEPT_DAYS}`);
 }
 
 // ── Likes ─────────────────────────────────────────────────────────────────
@@ -79,7 +132,7 @@ export async function addRouteComment(routeId: number, userId: number, content: 
      ), bump AS (
        UPDATE routes SET comments_count = COALESCE(comments_count, 0) + 1 WHERE id = $1
      )
-     SELECT ins.id, ins.route_id, ins.user_id, u.username, ${PUBLIC_NAME} AS author_name, ${userImageSql("avatar")} AS avatar_url, ins.content, ins.created_at
+     SELECT ins.id, ins.route_id, ins.user_id, ${PUBLIC_USERNAME} AS username, ${PUBLIC_NAME} AS author_name, u.badge_type AS author_badge, ${userImageSql("avatar")} AS avatar_url, ins.content, ins.created_at
      FROM ins JOIN users u ON u.id = ins.user_id`,
     [routeId, userId, content.trim()]
   );
@@ -90,7 +143,7 @@ export async function addRouteComment(routeId: number, userId: number, content: 
 
 export async function getRouteComments(routeId: number): Promise<RouteComment[]> {
   const { rows } = await rawDb.query(
-    `SELECT rc.id, rc.route_id, rc.user_id, u.username, ${PUBLIC_NAME} AS author_name, ${userImageSql("avatar")} AS avatar_url, rc.content, rc.created_at
+    `SELECT rc.id, rc.route_id, rc.user_id, ${PUBLIC_USERNAME} AS username, ${PUBLIC_NAME} AS author_name, u.badge_type AS author_badge, ${userImageSql("avatar")} AS avatar_url, rc.content, rc.created_at
      FROM route_comments rc
      JOIN users u ON u.id = rc.user_id
      WHERE rc.route_id = $1

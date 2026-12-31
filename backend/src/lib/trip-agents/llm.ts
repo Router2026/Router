@@ -2,6 +2,7 @@
 // The SDK reads ANTHROPIC_BASE_URL + ANTHROPIC_AUTH_TOKEN (or ANTHROPIC_API_KEY) from env.
 
 import Anthropic from "@anthropic-ai/sdk";
+import { meteredClient } from "@/lib/ai-credits/meter";
 
 /** Cheapest current model; override with TRIP_AGENTS_MODEL. */
 export const DEFAULT_TRIP_AGENTS_MODEL = "claude-haiku-5-5";
@@ -13,11 +14,12 @@ export function tripAgentsModel(): string {
 }
 
 let client: Anthropic | null = null;
+/** Every call is counted and held to the daily money cap (lib/ai-credits/meter.ts). */
 export function getAnthropic(): Anthropic {
   if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) {
     throw new Error("ANTHROPIC_AUTH_TOKEN (or ANTHROPIC_API_KEY) is not configured");
   }
-  client ??= new Anthropic({ maxRetries: 1, timeout: AGENT_TIMEOUT_MS });
+  client ??= meteredClient(new Anthropic({ maxRetries: 1, timeout: AGENT_TIMEOUT_MS }));
   return client;
 }
 

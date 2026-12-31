@@ -11,7 +11,7 @@ const mockDb = rawDb as unknown as { query: ReturnType<typeof vi.fn> }
 
 const sampleUser = {
   id: 1, email: 'alice@test.com', full_name: 'Alice', display_name: 'Alice',
-  xp_points: 500, level: 'חוקר', reports_count: 3, reviews_count: 5, trips_count: 2,
+  badge_type: null, reports_count: 3, reviews_count: 5, trips_count: 2,
   created_at: new Date(),
 }
 
@@ -35,33 +35,27 @@ describe('getCurrentUser', () => {
 })
 
 describe('getLeaderboard', () => {
-  it('returns users sorted by XP from DB', async () => {
-    const users = [
-      { ...sampleUser, id: 1, xp_points: 1000 },
-      { ...sampleUser, id: 2, xp_points: 500 },
-    ]
-    mockDb.query.mockResolvedValue({ rows: users })
-    const result = await getLeaderboard()
-    expect(result).toHaveLength(2)
-    expect(result[0].xp_points).toBe(1000)
-    const [sql] = mockDb.query.mock.calls[0]
-    const normalSql = sql.replace(/\s+/g, ' ')
-    expect(normalSql).toContain('ORDER BY xp_points DESC')
-    expect(normalSql).toContain('LIMIT 50')
+  const contributor = { id: 1, name: 'דנה', username: 'dana', badge_type: null, published_count: 2, reports_count: 1, verified_reports: 1, likes_received: 3 }
+
+  it('ranks by real contributions, not by XP', async () => {
+    mockDb.query.mockResolvedValue({ rows: [contributor] })
+    expect(await getLeaderboard()).toEqual([contributor])
+    const sql = mockDb.query.mock.calls[0][0].replace(/\s+/g, ' ')
+    expect(sql).toContain('ORDER BY published_count + verified_reports DESC')
+    expect(sql).not.toContain('xp')
   })
 
   it('never returns an email address: the list is public', async () => {
-    for (const rows of [[sampleUser], []]) {
-      mockDb.query.mockResolvedValue({ rows })
-      expect(JSON.stringify(await getLeaderboard())).not.toContain('@')
-    }
+    mockDb.query.mockResolvedValue({ rows: [] })
+    await getLeaderboard()
+    const sql = mockDb.query.mock.calls[0][0]
+    expect(sql).not.toMatch(/u\.email/)
+    expect(sql.match(/u\.username NOT LIKE '%@%'/g)).toHaveLength(2) // the name and the username
   })
 
-  it('returns mock fallback data when DB is empty', async () => {
+  it('is empty, not made up, when nobody contributed yet', async () => {
     mockDb.query.mockResolvedValue({ rows: [] })
-    const result = await getLeaderboard()
-    expect(result.length).toBeGreaterThan(0)
-    expect(result[0].xp_points).toBeGreaterThan(result[1].xp_points)
+    expect(await getLeaderboard()).toEqual([])
   })
 })
 
@@ -87,33 +81,9 @@ describe('getStats', () => {
 describe('rowToUser edge cases', () => {
   it('falls back to username as display_name when full_name is absent', async () => {
     mockDb.query.mockResolvedValue({
-      rows: [{ ...sampleUser, full_name: null, username: 'alice123', xp_points: 0 }],
+      rows: [{ ...sampleUser, full_name: null, username: 'alice123' }],
     })
     const result = await getCurrentUser()
     expect(result!.display_name).toBe('alice123')
-  })
-
-  it('falls back to levelLabel when level column is empty', async () => {
-    mockDb.query.mockResolvedValue({
-      rows: [{ ...sampleUser, level: null, xp_points: 0 }],
-    })
-    const result = await getCurrentUser()
-    expect(result!.level).toBe('מטייל מתחיל')
-  })
-
-  it('computes level_number from xp', async () => {
-    mockDb.query.mockResolvedValue({
-      rows: [{ ...sampleUser, xp_points: 50 }],
-    })
-    const result = await getCurrentUser()
-    expect(result!.level_number).toBe(1) // floor(sqrt(50/50)) = 1
-  })
-
-  it('uses xp_points when xp field is not a parseable number', async () => {
-    mockDb.query.mockResolvedValue({
-      rows: [{ ...sampleUser, xp: null, xp_points: 200 }],
-    })
-    const result = await getCurrentUser()
-    expect(result!.xp).toBe(200)
   })
 })

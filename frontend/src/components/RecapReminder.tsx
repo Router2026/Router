@@ -19,7 +19,7 @@ export default function RecapReminder() {
       <span aria-hidden="true" style={{ fontSize: 26 }}><Glyph e="✍️" /></span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 14, fontWeight: 800, color: '#1a2e2a' }}>איך היה ב{r.name}?</div>
-        <div style={{ fontSize: 12, color: '#64748b' }}>דרגו את {r.done.length} העצירות שביקרתם וקבלו XP</div>
+        <div style={{ fontSize: 12, color: '#64748b' }}>דרגו את {r.done.length} העצירות שביקרתם</div>
       </div>
       <button type="button" onClick={() => navigate(`/TripRecap?id=${r.tripId}`)}
         style={{ minHeight: 38, padding: '6px 14px', border: 'none', borderRadius: 12, background: '#0d9e6e', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>

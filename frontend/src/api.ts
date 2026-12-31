@@ -15,6 +15,8 @@ export class ApiError extends Error {
   status?: number;
   /** Seconds from the Retry-After header (e.g. on 429), when present. */
   retryAfterSec?: number;
+  /** With AI_QUOTA: what is left of the free AI plans, and when they renew. */
+  allowance?: PlanAllowance;
   constructor(message: string, code?: string, status?: number, retryAfterSec?: number) {
     super(message);
     this.code = code;
@@ -24,6 +26,21 @@ export class ApiError extends Error {
 }
 
 export { toast };
+
+/**
+ * A random id this browser keeps, sent with every request. It says nothing about the person; the server
+ * uses it (hashed) only to notice several accounts on one device, for the free AI quota and credits.
+ */
+function deviceHeader(): Record<string, string> {
+  try {
+    let id = localStorage.getItem('router_device_id');
+    if (!id) {
+      id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('router_device_id', id); // NOSONAR S5808
+    }
+    return { 'X-Device-Id': id };
+  } catch { return {}; }
+}
 
 const TOKEN_KEY = 'router_auth_token';
 const REFRESH_KEY = 'router_refresh_token';
@@ -182,7 +199,7 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const token = NOT_A_SESSION_401.test(path) ? (_token ?? localStorage.getItem(TOKEN_KEY)) : await freshToken(_token ?? localStorage.getItem(TOKEN_KEY));
   // Extra headers (e.g. a plan guest token) are merged in, not swapped for the auth ones.
   const { headers: extraHeaders, ...options } = init ?? {};
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(extraHeaders as Record<string, string> | undefined) };
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...deviceHeader(), ...(extraHeaders as Record<string, string> | undefined) };
   if (token) headers['Authorization'] = `Bearer ${token}`;
   const method = options?.method ?? 'GET';
   // Only reads get a timeout: a write (or an AI plan) may rightly take longer.
@@ -217,7 +234,7 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
 // For multipart/form-data uploads — no Content-Type header so browser sets boundary automatically
 async function apiFetchForm<T>(path: string, formData: FormData): Promise<T> {
   const token = await freshToken(_token ?? localStorage.getItem(TOKEN_KEY));
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = deviceHeader();
   if (token) headers['Authorization'] = `Bearer ${token}`;
   let res: Response;
   try {
@@ -366,7 +383,17 @@ export interface AccountUiState { tour_done_at?: string; install_dismissed_at?: 
 export interface DayFramePoint { time: string; label?: string; lat?: number; lng?: number; drive_minutes?: number; distance_km?: number }
 export interface DayFrame { departure: DayFramePoint | null; arrival: DayFramePoint | null }
 
-export interface Trip {
+export type ReviewStatus = 'pending' | 'approved' | 'rejected';
+
+/** What the creator says about the route; missing or null = not said, and then not shown. */
+export interface RoutePractical {
+  best_seasons?: string[] | null;
+  entry_cost?: 'free' | 'paid' | null;
+  needs_booking?: boolean | null;
+  is_circular?: boolean | null;
+}
+
+export interface Trip extends RoutePractical {
   id: string; name: string; description?: string; region?: string;
   /** How the agents built the day (null for hand-built routes). */
   why?: string | null;
@@ -380,6 +407,10 @@ export interface Trip {
   is_shared?: boolean;
   /** Published to the community feed. */
   is_public?: boolean;
+  /** 'ai' only when the server knows the AI planner made it; null when nobody recorded it. */
+  planned_by?: 'ai' | 'manual' | null;
+  views_count?: number; likes_count?: number; saves_count?: number;
+  review_status?: ReviewStatus | null;
   /** The owner's user id. */
   user_id?: number | null;
   /** Link sharing is on; the link also needs share_key. */
@@ -547,6 +578,8 @@ export interface AiRoute {
   plan?: AgentPlan;
   /** The backup planner's check (with the agents it is in `plan`). */
   check?: PlanCheck;
+  /** The server's record of this AI plan. Sent back when saving, it marks the route as AI-planned. */
+  ai_run_id?: string;
   /** Set when this day is an update of the previous one. */
   revision?: Revision;
 }
@@ -560,6 +593,10 @@ export interface CommunityReport {
   id: string; poi_name?: string; location_id?: number; user_id?: number | null; report_type: string;
   severity: string; content: string; reporter_name: string;
   upvotes: number; created_date: string;
+  /** 'router' = an official account. */
+  reporter_badge?: string | null; reporter_username?: string | null;
+  /** Another traveller confirmed it. */
+  verified?: boolean;
 }
 
 export interface VideoPost {
@@ -570,19 +607,79 @@ export interface VideoPost {
 
 export interface UserProfile {
   id: string; email?: string; full_name?: string; username: string;
-  xp_points: number; xp?: number; level: string; level_number?: number;
+  /** 'router' = an official account. */
+  badge_type?: string | null;
   is_admin?: boolean; bio?: string; avatar_url?: string; cover_image?: string;
   favorite_regions?: string[]; instagram?: string; website?: string;
   reports_count?: number; reviews_count?: number; trips_count?: number; places_count?: number;
+  // What they gave the community:
+  published_count?: number; likes_received?: number; verified_reports?: number;
+  followers_count?: number; following_count?: number;
+  badges?: ContributionBadge[];
 }
+
+export type ContributionBadge = 'route_maker' | 'field_eye' | 'trusted_reports' | 'community_loved';
+
+export interface Contributor {
+  id: number; name: string; username: string | null; badge_type: string | null;
+  published_count: number; reports_count: number; verified_reports: number; likes_received: number;
+}
+
+export interface FollowPerson { id: number; name: string; username: string | null; avatar_url: string | null; badge_type: string | null }
+
+export type NotificationType = 'new_route' | 'new_report' | 'new_follower' | 'report_confirmed' | 'credits' | 'ai_budget' | 'route_review';
+export interface AppNotification {
+  id: number; type: NotificationType; body: string | null;
+  route_id: number | null; route_name: string | null;
+  report_id: number | null; report_place: string | null; report_location_id: number | null;
+  actor_id: number | null; actor_name: string | null; actor_username: string | null; actor_avatar: string | null; actor_badge: string | null;
+  created_at: string; read: boolean;
+}
+
+// ── AI quota and credits ─────────────────────────────────────────────────────
+export interface PlanAllowance {
+  /** Only verified accounts get free plans and credits. */
+  verified: boolean;
+  free_limit: number; free_used: number; free_left: number;
+  credits: number;
+  resets_at: string;
+}
+export interface CreditEntry {
+  id: number; amount: number;
+  reason: 'route_approved' | 'report_verified' | 'photos_approved' | 'ai_plan' | 'ai_plan_refund' | 'admin';
+  ref: string | null; note: string | null; created_at: string;
+}
+export interface MyCredits extends PlanAllowance {
+  /** Admins aren't charged. */
+  unlimited: boolean;
+  /** The day's AI budget is used up: no AI plans until midnight. */
+  paused: boolean;
+  monthly_contribution_credits: number;
+  entries?: CreditEntry[];
+}
+export interface AiSettings { free_monthly_plans: number; daily_cap_usd: number; warn_percent: number; monthly_contribution_credits: number }
+export interface AiUsage {
+  settings: AiSettings;
+  today: { spent_usd: number; reserved_usd: number; warned: boolean; stopped: boolean };
+  days: { day: string; spent_usd: number; plans: number; failed: number }[];
+  months: { month: string; spent_usd: number; plans: number }[];
+  avg_plan_usd: number | null;
+  kinds: { kind: string; runs: number; cost_usd: number; avg_usd: number }[];
+  heavy_users: { id: number; name: string; email: string; plans: number; runs: number; cost_usd: number; balance: number }[];
+  recent: { id: string; user_id: number | null; name: string | null; kind: string; status: string; paid_with: string; model: string | null; input_tokens: number; output_tokens: number; cost_usd: number; created_at: string }[];
+  duplicates: { reason: 'email' | 'device'; users: { id: number; name: string; email: string }[] }[];
+}
+export interface RouteToReview { id: number; name: string; user_id: number; creator_name: string; description: string | null; stops: string[]; review_status: ReviewStatus | null; created_at: string }
+export interface PhotoToReview { id: number; media_url: string; caption: string | null; filled_gap: boolean; created_at: string; location_id: number; location_name: string; uploader_name: string }
 
 /** What anyone sees at /u/<username> (backend lib/users/public-profile.ts). */
 export interface PublicUserPage {
   /** `username` is null when it is an email address; `name` is always there to show. */
   profile: Omit<UserProfile, 'username' | 'email'> & { username: string | null; name: string };
+  is_following: boolean;
   trips: PublicTrip[];
   community_pois: Pick<CommunityPoiSubmission, 'id' | 'name' | 'category' | 'region' | 'photos' | 'status' | 'created_at'>[];
-  reports: { id: number; location_id: number | null; poi_name: string | null; report_type: string; severity: string; content: string; upvotes: number; created_at: string }[];
+  reports: { id: number; location_id: number | null; poi_name: string | null; report_type: string; severity: string; content: string; upvotes: number; verified?: boolean; created_at: string }[];
 }
 
 export interface AppStats {
@@ -662,12 +759,8 @@ export interface LocationMedia {
   username?: string;
 }
 
-export interface XpResult {
-  new_xp: number; new_level: number; level_label: string; leveled_up: boolean;
-}
-
 export interface UploadMediaResponse {
-  media: LocationMedia; xp: XpResult;
+  media: LocationMedia;
 }
 
 export interface RatingSummary {
@@ -680,17 +773,28 @@ export interface PublicTripLocation {
   id: number; location_id: number; name: string; category: string;
   latitude: number; longitude: number; main_image: string | null;
   order_index: number; region_name?: string; difficulty?: string;
+  arrival_time?: string; duration_minutes?: number; smart_insight?: string;
+  /** Only ever true: false in the data means "not known". */
+  has_water?: boolean; has_shade?: boolean; accessible?: boolean;
+  // Route page only:
+  description?: string; opening_hours?: string[];
+  /** Estimates, from the stop before. */
+  drive_minutes?: number; drive_km?: number;
+}
+
+export interface StopReport {
+  id: number; location_id: number; location_name: string; report_type: string; severity: string; content: string; created_at: string;
 }
 
 export interface RouteComment {
   id: number; route_id: number; user_id: number;
-  username: string; author_name?: string; avatar_url: string | null;
+  username: string | null; author_name?: string; avatar_url: string | null; author_badge?: string | null;
   content: string; created_at: string;
 }
 
 export interface CommunityMedia {
   id: number; route_id: number; user_id: number;
-  username: string; author_name?: string; avatar_url: string | null;
+  username: string | null; author_name?: string; avatar_url: string | null; author_badge?: string | null;
   media_type: 'image' | 'video'; url: string;
   caption: string | null; created_at: string;
 }
@@ -699,12 +803,12 @@ export interface RouteImage {
   id: number; route_id: number; image_url: string; caption?: string; created_at: string;
 }
 
-export interface PublicTrip {
+export interface PublicTrip extends RoutePractical {
   id: number; user_id: number; title: string; description: string | null;
   route_geojson: object | null; is_public: boolean; created_at: string;
   /** The name to show; the username only until the server sends one. */
-  creator_name?: string; creator_username: string; creator_avatar: string | null;
-  creator_xp: number; location_count: number; locations: PublicTripLocation[];
+  creator_name?: string; creator_username: string | null; creator_avatar: string | null;
+  creator_badge?: string | null; location_count: number; locations: PublicTripLocation[];
   region?: string; difficulty?: string; style?: string; total_duration_hours?: number; total_distance_km?: number; group_type?: string;
   // user content
   user_description?: string; image_url?: string; video_url?: string;
@@ -713,12 +817,41 @@ export interface PublicTrip {
   // social
   likes_count?: number; comments_count?: number;
   average_rating?: number; ratings_count?: number;
+  views_count?: number; saves_count?: number; user_saved?: boolean;
+  region_slug?: string;
+  planned_by?: 'ai' | 'manual';
+  /** Over the stops known to be accessible; missing when none is. */
+  accessible?: 'all' | 'some';
+  /** The newest field report on one of the stops, up to two weeks old. */
+  latest_report?: StopReport;
+  /** Only the owner and admins get it. */
+  review_status?: ReviewStatus;
+  /** From the viewer to the first stop, when they shared a location. */
+  distance_from_me_km?: number;
 }
 
-/** Returned by /trips/public when used for infinite-scroll pagination. */
+export type RouteSort = 'relevance' | 'new' | 'top' | 'rating' | 'duration' | 'near';
+export interface RouteSearchParams {
+  q?: string; region?: string; difficulty?: string; style?: string; group_type?: string;
+  duration?: 'short' | 'half' | 'full'; max_km?: number;
+  lat?: number; lng?: number; within_km?: number;
+  sort?: RouteSort; limit?: number; offset?: number;
+}
+
+/** One page of the community search. */
 export interface PaginatedTrips {
   items: PublicTrip[];
   has_more: boolean;
+  total: number;
+  /** Nothing in the region that was asked for: these are from elsewhere. */
+  relaxed: boolean;
+  /** "אולי התכוונת ל…" */
+  suggestion: string | null;
+}
+export interface RouteSuggestion { type: 'route' | 'place' | 'topic' | 'creator'; text: string; route_id?: number }
+export interface RouteWeather {
+  place: string;
+  days: { date: string; temp_min: number | null; temp_max: number | null; weather_code: number | null; rain_mm: number | null; rain_chance: number | null; gusts_kmh: number | null; sunrise: string | null; sunset: string | null }[];
 }
 
 export interface FavoriteLocation {
@@ -732,7 +865,7 @@ export interface FavoriteLocation {
 }
 
 export interface ShareTripResult {
-  shared: boolean; share_key: string; xp_awarded: boolean; xp: XpResult | null;
+  shared: boolean; share_key: string;
 }
 
 // ── Mapper helpers ─────────────────────────────────────────────────────────
@@ -805,6 +938,8 @@ function mapTrip(r: any): Trip {
     total_duration_hours: Number.parseFloat(r.total_duration_hours) || 0,
     total_distance_km: r.total_distance_km, difficulty: r.difficulty,
     group_type: r.group_type, style: r.style, is_shared: r.is_shared === true, is_public: r.is_public === true,
+    planned_by: r.planned_by ?? null, views_count: r.views_count ?? 0, likes_count: r.likes_count ?? 0, saves_count: r.saves_count ?? 0, review_status: r.review_status ?? null,
+    best_seasons: r.best_seasons ?? null, entry_cost: r.entry_cost ?? null, needs_booking: r.needs_booking ?? null, is_circular: r.is_circular ?? null,
     user_id: r.user_id ?? null, link_shared: r.link_shared === true, share_key: r.share_key ?? null,
     stops: (r.stops || []).map((s: any) => ({
       poi_name: s.poi_name || s.location_name || '', arrival_time: s.arrival_time || '',
@@ -821,7 +956,7 @@ function mapReview(r: any): Review {
 }
 
 function mapReport(r: any): CommunityReport {
-  return { id: String(r.id), poi_name: r.poi_name, location_id: r.location_id, user_id: r.user_id ?? null, report_type: r.report_type, severity: r.severity, content: r.content, reporter_name: r.reporter_name, upvotes: r.upvotes || 0, created_date: r.created_at };
+  return { reporter_badge: r.reporter_badge ?? null, reporter_username: r.reporter_username ?? null, verified: r.verified === true, id: String(r.id), poi_name: r.poi_name, location_id: r.location_id, user_id: r.user_id ?? null, report_type: r.report_type, severity: r.severity, content: r.content, reporter_name: r.reporter_name, upvotes: r.upvotes || 0, created_date: r.created_at };
 }
 
 function mapVideo(r: any): VideoPost {
@@ -829,13 +964,10 @@ function mapVideo(r: any): VideoPost {
 }
 
 function mapUser(r: any): UserProfile {
-  const xp = r.xp ?? r.xp_points ?? 0;
   return {
     id: String(r.id), email: r.email, full_name: r.full_name,
     username: r.username || r.display_name || 'user',
-    xp_points: xp, xp,
-    level: r.level || 'מטייל מתחיל',
-    level_number: r.level_number ?? Math.floor(Math.sqrt(xp / 50)),
+    badge_type: r.badge_type ?? null,
     is_admin: r.is_admin ?? false,
     bio: r.bio, avatar_url: r.avatar_url, cover_image: r.cover_image,
     favorite_regions: r.favorite_regions, instagram: r.instagram, website: r.website,
@@ -843,6 +975,9 @@ function mapUser(r: any): UserProfile {
     reviews_count: r.reviews_count || 0,
     trips_count: r.trips_count || 0,
     places_count: r.places_count || 0,
+    published_count: r.published_count || 0, likes_received: r.likes_received || 0, verified_reports: r.verified_reports || 0,
+    followers_count: r.followers_count || 0, following_count: r.following_count || 0,
+    badges: r.badges ?? [],
   };
 }
 
@@ -871,6 +1006,7 @@ export interface AgentPlanStop {
 export type StopEdit = 'added' | 'replaced' | 'moved' | 'time' | 'duration';
 
 export interface AgentPlan {
+  ai_run_id?: string;
   title: string; overview: string; why: string; conditionsNote: string | null; safetyFooter: string;
   date: string; startTime: string; endTime: string; sunset: string; forecastAvailable: boolean;
   totalDriveMinutes: number; totalDistanceKm: number;
@@ -963,16 +1099,19 @@ async function postNdjson<T>(path: string, body: unknown, onEvent: (e: StreamEve
   const token = _token ?? localStorage.getItem(TOKEN_KEY);
   const res = await fetch(`${BASE_URL}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson', ...deviceHeader(), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(body),
     signal,
   });
   if (!res.ok || !res.body) {
     let message = `HTTP ${res.status}`;
     let code: string | undefined;
-    try { const j = await res.json(); message = j.error?.message || message; code = j.error?.code; } catch { /* not JSON */ }
+    let allowance: PlanAllowance | undefined;
+    try { const j = await res.json(); message = j.error?.message || message; code = j.error?.code; allowance = j.error?.allowance; } catch { /* not JSON */ }
     const retryAfter = Number.parseInt(res.headers.get('Retry-After') ?? '', 10);
-    throw new ApiError(message, code, res.status, Number.isFinite(retryAfter) ? retryAfter : undefined);
+    const err = new ApiError(message, code, res.status, Number.isFinite(retryAfter) ? retryAfter : undefined);
+    err.allowance = allowance;
+    throw err;
   }
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -1239,7 +1378,7 @@ export const api = {
     /** `key` is the `s` of a shared link: it lets people outside the trip open it. */
     get: async (id: string, key?: string | null): Promise<Trip> =>
       mapTrip((await apiFetch<{ data: any }>(`/routes/${id}${key ? `?s=${encodeURIComponent(key)}` : ''}`)).data),
-    create: async (data: Partial<Trip> & { region_id?: number }): Promise<Trip> => mapTrip((await apiFetch<{ data: any }>('/routes', { method: 'POST', body: JSON.stringify(data) })).data),
+    create: async (data: Partial<Trip> & { region_id?: number; ai_run_id?: string }): Promise<Trip> => mapTrip((await apiFetch<{ data: any }>('/routes', { method: 'POST', body: JSON.stringify(data) })).data),
     update: async (id: string, data: Partial<Trip>): Promise<Trip> =>
       mapTrip((await apiFetch<{ data: any }>(`/routes/${id}`, { method: 'PATCH', body: JSON.stringify(data) })).data),
     delete: async (id: string): Promise<void> => { await apiFetch(`/routes/${id}`, { method: 'DELETE' }); },
@@ -1248,9 +1387,12 @@ export const api = {
     /** Owner only: links sent so far stop working. Returns the key for the next link. */
     unshare: async (id: string): Promise<{ share_key: string }> =>
       (await apiFetch<{ data: { share_key: string } }>(`/routes/${id}/share`, { method: 'DELETE' })).data,
-    /** Finished in live mode: one-time completion XP. */
-    complete: async (id: string, stopsDone: number): Promise<{ xp_awarded: boolean; xp: XpResult | null }> =>
-      (await apiFetch<{ data: { xp_awarded: boolean; xp: XpResult | null } }>(`/routes/${id}/complete`, { method: 'POST', body: JSON.stringify({ stops_done: stopsDone }) })).data,
+    /** A private copy of one of your routes. */
+    duplicate: async (id: string): Promise<Trip> =>
+      mapTrip((await apiFetch<{ data: any }>(`/routes/${id}/duplicate`, { method: 'POST' })).data),
+    /** Finished in live mode. */
+    complete: async (id: string, stopsDone: number): Promise<{ completed: boolean }> =>
+      (await apiFetch<{ data: { completed: boolean } }>(`/routes/${id}/complete`, { method: 'POST', body: JSON.stringify({ stops_done: stopsDone }) })).data,
   },
 
   collab: {
@@ -1324,33 +1466,30 @@ export const api = {
 
   // ── Public trips ─────────────────────────────────────────────
   publicTrips: {
-    list: async (params?: { region?: string; difficulty?: string; style?: string; group_type?: string; limit?: number; offset?: number }): Promise<PublicTrip[]> => {
+    /** A page of the community search. `searched`: the person typed this (counted for "popular searches"). */
+    search: async (params: RouteSearchParams = {}, searched = false): Promise<PaginatedTrips> => {
       const qs = new URLSearchParams();
-      if (params?.region) qs.set('region', params.region);
-      if (params?.difficulty) qs.set('difficulty', params.difficulty);
-      if (params?.style) qs.set('style', params.style);
-      if (params?.group_type) qs.set('group_type', params.group_type);
-      if (params?.limit) qs.set('limit', String(params.limit));
-      if (params?.offset) qs.set('offset', String(params.offset));
-      return (await apiFetch<{ data: PublicTrip[] }>(`/trips/public?${qs}`)).data;
-    },
-    // OPTIMIZATION (infinite scroll): the backend now returns
-    // { items, has_more } from the same /trips/public endpoint (default page
-    // size 10). This is the paginated counterpart to `list` above — used by
-    // the Community feed instead of fetching everything in one request.
-    /** One page of the community feed: newest first unless sort is 'top'; q searches on the server. */
-    listPaginated: async (params?: { region?: string; difficulty?: string; style?: string; group_type?: string; q?: string; sort?: 'new' | 'top'; limit?: number; offset?: number }): Promise<PaginatedTrips> => {
-      const qs = new URLSearchParams();
-      if (params?.region) qs.set('region', params.region);
-      if (params?.difficulty) qs.set('difficulty', params.difficulty);
-      if (params?.style) qs.set('style', params.style);
-      if (params?.group_type) qs.set('group_type', params.group_type);
-      if (params?.q) qs.set('q', params.q);
-      if (params?.sort) qs.set('sort', params.sort);
-      qs.set('limit', String(params?.limit ?? 10));
-      qs.set('offset', String(params?.offset ?? 0));
+      for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') qs.set(k, String(v));
+      if (searched) qs.set('searched', '1');
       return (await apiFetch<{ data: PaginatedTrips }>(`/trips/public?${qs}`)).data;
     },
+    list: async (params?: RouteSearchParams): Promise<PublicTrip[]> => (await api.publicTrips.search(params)).items,
+    suggest: async (q: string): Promise<RouteSuggestion[]> =>
+      (await apiFetch<{ data: RouteSuggestion[] }>(`/trips/public/suggest?q=${encodeURIComponent(q)}`)).data,
+    /** `popular`: what people really search; `topics`: what the routes are about, until there is enough of that. */
+    popular: async (): Promise<{ popular: string[]; topics: string[] }> =>
+      (await apiFetch<{ data: { popular: string[]; topics: string[] } }>('/trips/public/popular')).data,
+    /** Describe a day in words, get the routes that suit it. Signed in; not an AI plan, so it costs nothing. */
+    aiSearch: async (query: string): Promise<{ matches: { trip: PublicTrip; reason: string | null }[]; used_ai: boolean }> =>
+      (await apiFetch<{ data: { matches: { trip: PublicTrip; reason: string | null }[]; used_ai: boolean } }>('/trips/public/ai-search', { method: 'POST', body: JSON.stringify({ query }) })).data,
+    setSaved: async (id: number, saved: boolean): Promise<{ saved: boolean; saves_count: number }> =>
+      (await apiFetch<{ data: { saved: boolean; saves_count: number } }>(`/trips/public/${id}/save`, { method: saved ? 'PUT' : 'DELETE' })).data,
+    saved: async (): Promise<PublicTrip[]> => (await apiFetch<{ data: PublicTrip[] }>('/users/me/saved-routes')).data,
+    countView: async (id: number): Promise<void> => { await apiFetch(`/trips/public/${id}/view`, { method: 'POST' }); },
+    weather: async (id: number): Promise<RouteWeather | null> =>
+      (await apiFetch<{ data: RouteWeather | null }>(`/trips/public/${id}/weather`)).data,
+    reports: async (id: number): Promise<CommunityReport[]> =>
+      (await apiFetch<{ data: any[] }>(`/trips/public/${id}/reports`)).data.map(mapReport),
     get: async (id: number): Promise<PublicTrip> =>
       (await apiFetch<{ data: PublicTrip }>(`/trips/public/${id}`)).data,
     /** Pass `stops` and the route details so the published route keeps its region and schedule. */
@@ -1362,7 +1501,9 @@ export const api = {
       region?: string; difficulty?: string; group_type?: string; style?: string;
       total_duration_hours?: number; total_distance_km?: number; why?: string | null;
       user_description?: string; points_of_interest?: string; recommended_stops?: string;
-    }): Promise<PublicTrip & { xp_awarded?: any }> =>
+      /** From the AI planner's answer; without it the route counts as built by hand. */
+      ai_run_id?: string;
+    } & RoutePractical): Promise<PublicTrip> =>
       (await apiFetch<{ data: any }>('/trips/public', { method: 'POST', body: JSON.stringify(data) })).data,
     myTrips: async (): Promise<{ id: number; title: string; description: string | null; is_public: boolean; created_at: string; location_count: number }[]> =>
       (await apiFetch<{ data: any[] }>('/users/me/trips')).data,
@@ -1388,7 +1529,7 @@ export const api = {
     // /trips/public/:id/media PATCH is a moderation-only endpoint that expects
     // { media_id, action } — it does not handle description/image/video updates.
     // The correct route is PATCH /trips/public/:id which dispatches on field presence.
-    updateMedia: async (id: number, data: { user_description?: string; image_url?: string; video_url?: string; points_of_interest?: string; recommended_stops?: string }): Promise<void> => {
+    updateMedia: async (id: number, data: { user_description?: string; image_url?: string; video_url?: string; points_of_interest?: string; recommended_stops?: string } & RoutePractical): Promise<void> => {
       await apiFetch(`/trips/public/${id}`, { method: 'PATCH', body: JSON.stringify(data) });
     },
     getImages: async (id: number): Promise<RouteImage[]> =>
@@ -1401,13 +1542,11 @@ export const api = {
     updateStops: async (id: number, location_ids: number[]): Promise<PublicTrip> =>
       (await apiFetch<{ data: PublicTrip }>(`/trips/public/${id}`, { method: 'PATCH', body: JSON.stringify({ location_ids }) })).data,
     /** Make one of your routes public (no copy); the publish dialog's texts can come along. */
-    publish: async (id: number, texts?: { title?: string; user_description?: string; points_of_interest?: string; recommended_stops?: string }): Promise<{ trip: PublicTrip; xp_awarded?: any }> => {
-      const data = (await apiFetch<{ data: any }>(`/trips/public/${id}`, { method: 'PATCH', body: JSON.stringify({ ...texts, is_public: true }) })).data;
-      return { trip: data, xp_awarded: data.xp_awarded };
-    },
+    publish: async (id: number, texts?: { title?: string; user_description?: string; points_of_interest?: string; recommended_stops?: string } & RoutePractical): Promise<PublicTrip> =>
+      (await apiFetch<{ data: PublicTrip }>(`/trips/public/${id}`, { method: 'PATCH', body: JSON.stringify({ ...texts, is_public: true }) })).data,
     getCommunityMedia: async (id: number): Promise<CommunityMedia[]> =>
       (await apiFetch<{ data: CommunityMedia[] }>(`/trips/public/${id}/community-media`)).data,
-    addCommunityMedia: async (id: number, url: string, media_type: 'image' | 'video', caption?: string): Promise<CommunityMedia & { xp_awarded?: any }> =>
+    addCommunityMedia: async (id: number, url: string, media_type: 'image' | 'video', caption?: string): Promise<CommunityMedia> =>
       (await apiFetch<{ data: any }>(`/trips/public/${id}/community-media`, { method: 'POST', body: JSON.stringify({ url, media_type, caption }) })).data,
     deleteCommunityMedia: async (id: number, mediaId: number): Promise<void> => {
       await apiFetch(`/trips/public/${id}/community-media/${mediaId}`, { method: 'DELETE' });
@@ -1418,6 +1557,23 @@ export const api = {
     /** By id, or by username (/u/<username>). */
     get: async (ref: number | string): Promise<PublicUserPage> =>
       (await apiFetch<{ data: PublicUserPage }>(typeof ref === 'number' ? `/users/${ref}` : `/users/by-name/${encodeURIComponent(ref)}`)).data,
+    follow: async (id: number, follow: boolean): Promise<{ following: boolean; followers_count: number }> =>
+      (await apiFetch<{ data: { following: boolean; followers_count: number } }>(`/users/${id}/follow`, { method: follow ? 'PUT' : 'DELETE' })).data,
+    /** Your own lists; nobody else's are public. */
+    myFollows: async (list: 'followers' | 'following'): Promise<FollowPerson[]> =>
+      (await apiFetch<{ data: FollowPerson[] }>(`/users/me/following?list=${list}`)).data,
+  },
+
+  notifications: {
+    list: async (): Promise<{ items: AppNotification[]; unread: number }> =>
+      (await apiFetch<{ data: { items: AppNotification[]; unread: number } }>('/notifications')).data,
+    unread: async (): Promise<number> => (await apiFetch<{ data: { unread: number } }>('/notifications?count=1')).data.unread,
+    markRead: async (): Promise<void> => { await apiFetch('/notifications', { method: 'POST' }); },
+  },
+
+  credits: {
+    me: async (summary = false): Promise<MyCredits> =>
+      (await apiFetch<{ data: MyCredits }>(`/ai-credits/me${summary ? '?summary=1' : ''}`)).data,
   },
 
   // ── Community POIs (user-submitted places) ────────────────────
@@ -1519,6 +1675,8 @@ export const api = {
       mapReport((await apiFetch<{ data: any }>('/reports', { method: 'POST', body: JSON.stringify(data) })).data),
     upvote: async (id: string, action: 'add' | 'remove' = 'add'): Promise<CommunityReport> =>
       mapReport((await apiFetch<{ data: any }>(`/reports/${id}/upvote`, { method: 'PATCH', body: JSON.stringify({ action }) })).data),
+    /** Ids of the reports you confirmed. */
+    confirmed: async (): Promise<string[]> => (await apiFetch<{ data: number[] }>('/reports/confirmed')).data.map(String),
     myReports: async (): Promise<CommunityReport[]> =>
       (await apiFetch<{ data: any[] }>('/users/me/reports')).data.map(mapReport),
     remove: async (id: string): Promise<void> => {
@@ -1545,7 +1703,7 @@ export const api = {
     uiState: async (): Promise<AccountUiState> => (await apiFetch<{ data: AccountUiState }>('/users/me/ui-state')).data,
     updateUiState: async (patch: Partial<Record<keyof AccountUiState, string | null>>): Promise<AccountUiState> =>
       (await apiFetch<{ data: AccountUiState }>('/users/me/ui-state', { method: 'PATCH', body: JSON.stringify(patch) })).data,
-    leaderboard: async (): Promise<UserProfile[]> => (await apiFetch<{ data: any[] }>('/users/leaderboard')).data.map(mapUser),
+    leaderboard: async (): Promise<Contributor[]> => (await apiFetch<{ data: Contributor[] }>('/users/leaderboard')).data,
     stats: async (): Promise<AppStats> => (await apiFetch<{ data: AppStats }>('/users/stats')).data,
     getFavorites: async (): Promise<FavoriteLocation[]> =>
       (await apiFetch<{ data: FavoriteLocation[] }>('/users/me/favorites')).data,
@@ -1568,6 +1726,26 @@ export const api = {
     deleteUser: async (id: string): Promise<void> => { await apiFetch(`/admin/users/${id}`, { method: 'DELETE' }); },
     toggleAdmin: async (id: string, is_admin: boolean): Promise<UserProfile> =>
       mapUser((await apiFetch<{ data: any }>(`/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify({ is_admin }) })).data),
+    /** The official Router badge. */
+    setBadge: async (id: string, badge: 'router' | null): Promise<UserProfile> =>
+      mapUser((await apiFetch<{ data: any }>(`/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify({ badge_type: badge }) })).data),
+    aiUsage: async (): Promise<AiUsage> => (await apiFetch<{ data: AiUsage }>('/admin/ai')).data,
+    saveAiSettings: async (values: Partial<AiSettings>): Promise<AiSettings> =>
+      (await apiFetch<{ data: AiSettings }>('/admin/ai', { method: 'PATCH', body: JSON.stringify(values) })).data,
+    /** By id, email or username. */
+    userCredits: async (user: string): Promise<PlanAllowance & { user: { id: number; name: string; email: string }; entries: CreditEntry[] }> =>
+      (await apiFetch<{ data: PlanAllowance & { user: { id: number; name: string; email: string }; entries: CreditEntry[] } }>(`/admin/ai/credits?user=${encodeURIComponent(user)}`)).data,
+    moveCredits: async (user_id: number, amount: number, note: string): Promise<{ balance: number }> =>
+      (await apiFetch<{ data: { balance: number } }>('/admin/ai/credits', { method: 'POST', body: JSON.stringify({ user_id, amount, note }) })).data,
+    routeReviews: async (list: 'pending' | 'reviewed'): Promise<RouteToReview[]> =>
+      (await apiFetch<{ data: RouteToReview[] }>(`/admin/route-reviews?list=${list}`)).data,
+    reviewRoute: async (route_id: number, action: 'approve' | 'reject', note?: string): Promise<void> => {
+      await apiFetch('/admin/route-reviews', { method: 'PATCH', body: JSON.stringify({ route_id, action, note }) });
+    },
+    photoReviews: async (): Promise<PhotoToReview[]> => (await apiFetch<{ data: PhotoToReview[] }>('/admin/photo-reviews')).data,
+    reviewPhoto: async (media_id: number, action: 'approve' | 'reject'): Promise<void> => {
+      await apiFetch('/admin/photo-reviews', { method: 'PATCH', body: JSON.stringify({ media_id, action }) });
+    },
     listRoutes: async (): Promise<Trip[]> => (await apiFetch<{ data: any[] }>('/routes')).data.map(mapTrip),
     deleteRoute: async (id: string): Promise<void> => { await apiFetch(`/routes/${id}`, { method: 'DELETE' }); },
     googleSyncStats: async (): Promise<GoogleSyncStatus> =>

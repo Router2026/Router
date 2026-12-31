@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useUnreadCount } from '../hooks/useUserProfile';
 import { PAGE_SEO, applySeo } from '../seo';
 
 // Inactive nav icon + label colour: #64748b on white is 4.8:1, past WCAG AA for small text.
@@ -29,7 +30,7 @@ const TAB_PATHS: Record<string, string[]> = {
   Explore: ['/Explore'],
   trips: ['/trips', '/CommunityVideos', '/Leaderboard'],
   Reports: ['/Reports'],
-  Profile: ['/Profile', '/profile/edit', '/MyTrips', '/favorites', '/my-places', '/plans'],
+  Profile: ['/Profile', '/profile/edit', '/MyTrips', '/favorites', '/my-places', '/plans', '/notifications'],
 };
 
 function isTabActive(tab: string, pathname: string): boolean {
@@ -44,8 +45,9 @@ const HIDE_NAV = new Set(['TripDetail', 'AddReport', 'AddReview', 'UploadVideo',
 
 export default function Layout({ children, currentPageName }: Readonly<{ children: React.ReactNode; currentPageName: string }>) {
   const location = useLocation();
-  const { isGuest } = useAuth();
+  const { user, isGuest } = useAuth();
   const showNav = !HIDE_NAV.has(currentPageName);
+  const { data: unread = 0 } = useUnreadCount(!!user && !isGuest && showNav);
   const skipRef = useRef<HTMLAnchorElement>(null);
 
   // Page defaults; a layout effect so detail pages' useSeo (a passive effect) runs after it and wins.
@@ -80,6 +82,7 @@ export default function Layout({ children, currentPageName }: Readonly<{ childre
             {NAV_ITEMS.map(({ label, value, tourId, Icon, path }) => {
               const active = isTabActive(value, location.pathname);
               // These nav items are locked for guest users: the link goes to sign-in, then back here
+              const hasNews = value === 'Profile' && unread > 0;
               const guestLocked = isGuest && (value === 'TripPlanner' || value === 'Profile');
               return (
                 <Link
@@ -87,7 +90,7 @@ export default function Layout({ children, currentPageName }: Readonly<{ childre
                   data-tour={tourId}
                   to={guestLocked ? '/Login' : path}
                   state={guestLocked ? { from: { pathname: path } } : undefined}
-                  aria-label={guestLocked ? `${label} — דרוש חשבון` : label}
+                  aria-label={guestLocked ? `${label} — דרוש חשבון` : hasNews ? `${label}, ${unread} התראות חדשות` : label}
                   aria-current={active ? 'page' : undefined}
                   style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, background: 'none', border: 'none', cursor: 'pointer', padding: '5px 2px', borderRadius: 12, minWidth: 44, opacity: guestLocked ? 0.7 : 1, position: 'relative', textDecoration: 'none', WebkitTapHighlightColor: 'transparent' }}
                 >
@@ -95,6 +98,7 @@ export default function Layout({ children, currentPageName }: Readonly<{ childre
                     <Icon active={active} />
                   </div>
                   <span style={{ fontSize: 11, whiteSpace: 'nowrap', fontWeight: active ? 700 : 500, color: active ? '#0d9e6e' : INACTIVE, fontFamily: 'Heebo, sans-serif' }}>{label}</span>
+                  {hasNews && <span aria-hidden="true" style={{ position: 'absolute', top: 5, right: 'calc(50% - 16px)', width: 10, height: 10, borderRadius: '50%', background: '#dc2626', border: '2px solid #fff' }} />}
                   {guestLocked && (
                     <div aria-hidden="true" style={{ position: 'absolute', top: 2, right: 6, width: 12, height: 12, background: '#fbbf24', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                       <svg width="7" height="7" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>

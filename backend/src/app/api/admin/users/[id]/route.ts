@@ -44,7 +44,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const { id } = await params;
   try {
     const body = await req.json();
-    const allowed = ['is_admin', 'level', 'xp_points'] as const;
+    const allowed = ['is_admin', 'badge_type'] as const;
+    // The one official badge there is; null takes it away.
+    if ('badge_type' in body && body.badge_type !== null && body.badge_type !== 'router') {
+      return NextResponse.json(errorResponse("Unknown badge", "VALIDATION_ERROR"), { status: 400 });
+    }
     const sets: string[] = [];
     const vals: unknown[] = [];
     let idx = 1;
@@ -56,7 +60,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
     vals.push(id);
     const { rows } = await rawDb.query(
-      `UPDATE users SET ${sets.join(', ')} WHERE id = $${idx} RETURNING id, email, full_name, username, is_admin, xp_points, level`,
+      `UPDATE users SET ${sets.join(', ')} WHERE id = $${idx} RETURNING id, email, full_name, username, is_admin, badge_type`,
       vals
     );
     if (!rows.length) return NextResponse.json(errorResponse("User not found", "NOT_FOUND"), { status: 404 });

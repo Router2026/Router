@@ -4,7 +4,7 @@
 // Pages import these instead of calling api.* inside useEffect.
 
 import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from '@tanstack/react-query';
-import { api, type Trip, type PublicTrip, type PaginatedTrips, type RouteComment, type RouteImage, type CommunityMedia } from '../api';
+import { api, type Trip, type PublicTrip, type PaginatedTrips, type RouteComment, type RouteImage, type CommunityMedia, type RouteSearchParams } from '../api';
 
 // ── Query key factory ─────────────────────────────────────────────────────────
 
@@ -14,7 +14,7 @@ export const tripKeys = {
   route: (id: string) => ['routes', id] as const,
 
   // Public trips feed
-  publicList: (filters: Record<string, string | undefined>) =>
+  publicList: (filters: PublicTripFilters) =>
     ['publicTrips', 'list', filters] as const,
   publicDetail: (id: number) => ['publicTrips', id] as const,
   publicLikes: (id: number) => ['publicTrips', id, 'likes'] as const,
@@ -22,6 +22,9 @@ export const tripKeys = {
   publicComments: (id: number) => ['publicTrips', id, 'comments'] as const,
   publicImages: (id: number) => ['publicTrips', id, 'images'] as const,
   publicCommunityMedia: (id: number) => ['publicTrips', id, 'communityMedia'] as const,
+
+  /** Community routes I saved. */
+  saved: () => ['routes', 'saved'] as const,
 
   // My trips list (for profile page)
   myTrips: () => ['users', 'me', 'trips'] as const,
@@ -62,16 +65,7 @@ export function useDeleteRoute() {
 
 // ── Public trips feed ─────────────────────────────────────────────────────────
 
-export type PublicTripFilters = {
-  region?: string;
-  difficulty?: string;
-  style?: string;
-  group_type?: string;
-  /** Server-side text search (title, creator, region, description). */
-  q?: string;
-  /** 'new' (default): newest first. 'top': best rated. */
-  sort?: 'new' | 'top';
-};
+export type PublicTripFilters = Omit<RouteSearchParams, 'limit' | 'offset'>;
 
 export function usePublicTrips(filters: PublicTripFilters = {}) {
   return useQuery<PublicTrip[]>({
@@ -82,12 +76,12 @@ export function usePublicTrips(filters: PublicTripFilters = {}) {
   });
 }
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 12;
 
 /**
  * Infinite-scroll variant of the public trips feed.
  *
- * Fetches PAGE_SIZE (10) trips at a time instead of the whole feed in one
+ * Fetches PAGE_SIZE trips at a time instead of the whole feed in one
  * request. Call `fetchNextPage()` (wired to an intersection observer in
  * PublicTrips.tsx) when the user scrolls near the bottom of the list to load
  * the next page. React Query keeps every fetched page cached under one query
@@ -97,7 +91,7 @@ export function usePublicTripsInfinite(filters: PublicTripFilters = {}) {
   return useInfiniteQuery<PaginatedTrips>({
     queryKey: [...tripKeys.publicList(filters), 'infinite'] as const,
     queryFn: ({ pageParam }) =>
-      api.publicTrips.listPaginated({ ...filters, limit: PAGE_SIZE, offset: pageParam as number }),
+      api.publicTrips.search({ ...filters, limit: PAGE_SIZE, offset: pageParam as number }, !!filters.q && pageParam === 0),
     initialPageParam: 0,
     getNextPageParam: (lastPage, allPages) =>
       lastPage.has_more ? allPages.length * PAGE_SIZE : undefined,
@@ -113,6 +107,31 @@ export function usePublicTrip(id: number | null) {
     queryFn: () => api.publicTrips.get(id!),
     enabled: id != null && id > 0,
     staleTime: 5 * 60 * 1000,
+  });
+}
+
+// ── Saved community routes ────────────────────────────────────────────────────
+
+export function useSavedRoutes(enabled = true) {
+  return useQuery<PublicTrip[]>({
+    queryKey: tripKeys.saved(),
+    queryFn: () => api.publicTrips.saved(),
+    enabled,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useSetRouteSaved() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ trip, saved }: { trip: PublicTrip; saved: boolean }) => api.publicTrips.setSaved(trip.id, saved),
+    onSuccess: (data, { trip }) => {
+      qc.setQueryData<PublicTrip[]>(tripKeys.saved(), prev => {
+        const rest = (prev ?? []).filter(t => t.id !== trip.id);
+        return data.saved ? [{ ...trip, user_saved: true, saves_count: data.saves_count }, ...rest] : rest;
+      });
+      qc.setQueryData<PublicTrip>(tripKeys.publicDetail(trip.id), prev => prev && { ...prev, user_saved: data.saved, saves_count: data.saves_count });
+    },
   });
 }
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { api, streamGenerateRoute, toast, type AgentPlanStop, type AiRoute, type AiRouteRequest, type PlanTweak } from '../api';
+import { ApiError, api, streamGenerateRoute, toast, type AgentPlanStop, type AiRoute, type AiRouteRequest, type PlanTweak } from '../api';
+import AiLimitNotice, { isAiLimit } from '../components/AiLimitNotice';
 import RouteGeneratingOverlay, { type GeneratingPhase } from '../components/RouteGeneratingOverlay';
 import AgentPlanView, { type PlanEdits } from '../components/AgentPlanView';
 import { useAgentRun } from '../hooks/useAgentRun';
@@ -80,6 +81,7 @@ export default function TripPlanner() {
   const set = (change: Partial<WizardAnswers>) => setForm(f => ({ ...f, ...change }));
   const { region, groupType, styles, startTime, endTime, date, start, end, pins } = form;
   const [phase, setPhase] = useState<GeneratingPhase | null>(null);
+  const [limit, setLimit] = useState<ApiError | null>(null);
   const [genError, setGenError] = useState<RouteErrorInfo | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const agents = useAgentRun(FORM_AGENTS);
@@ -218,6 +220,7 @@ export default function TripPlanner() {
     abortRef.current = controller;
     setPhase('planning');
     setGenError(null);
+    setLimit(null);
     setTweakRunning(tweak ?? null);
     agents.reset();
     try {
@@ -235,7 +238,8 @@ export default function TripPlanner() {
     } catch (e) {
       if (isAbortError(e)) return;
       console.error('Trip generation failed:', e);
-      setGenError(describeRouteError(e));
+      if (isAiLimit(e)) { setLimit(e); if (tweak) toast.error(e.message); }
+      else setGenError(describeRouteError(e));
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
       agents.stop();
@@ -270,14 +274,14 @@ export default function TripPlanner() {
       const updated = await api.ai.reviseRoute(body, controller.signal);
       if (controller.signal.aborted) return false;
       setBeforeUpdate({ result, edited });
-      setResult(keepMarks(updated, body.day));
+      setResult({ ...keepMarks(updated, body.day), ai_run_id: updated.ai_run_id ?? result.ai_run_id });
       setEdited(null);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return true;
     } catch (e) {
       if (isAbortError(e) || controller.signal.aborted) return false;
       console.error('Updating the route failed:', e);
-      setReviseError(describeReviseError(e));
+      setReviseError(isAiLimit(e) ? e.message : describeReviseError(e));
       return false;
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
@@ -308,6 +312,7 @@ export default function TripPlanner() {
     try {
       const saved = await api.trips.create({
         name: route.name,
+        ai_run_id: route.ai_run_id,
         description: route.description,
         why: route.why ?? null,
         conditions: wasEdited ? editedConditions(route.conditions, plan, dayStops) : route.conditions ?? null,
@@ -695,6 +700,7 @@ export default function TripPlanner() {
           </>
         )}
 
+        {limit && <div style={{ margin: '12px 0' }}><AiLimitNotice error={limit} /></div>}
         {genError && (
           <div role="alert" style={{ margin: '12px 0', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 12, padding: '12px 16px', color: '#dc2626', fontSize: 13, fontWeight: 600, textAlign: 'center', direction: 'rtl' }}>
             <IconText icon={TriangleAlert} size={15} gap={6}>{genError.message}</IconText>
