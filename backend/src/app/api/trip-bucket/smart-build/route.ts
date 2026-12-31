@@ -8,7 +8,7 @@
  *      place the user picked unless it no longer fits before dark.
  *   4. Agent 5 — title, overview and one tip per stop (falls back to plain text without the model).
  *
- * Request body:  { poi_ids: string[] }   — 2 to 15 POI IDs
+ * Request body:  { poi_ids: string[], user_location?, start_time?: "HH:MM" }   — 2 to 15 POI IDs
  * Response:      { data: { mode: "smart", stops, smart_plan, total_duration_minutes,
  *                          total_distance_km, warnings: string[], safety_footer, sunset } }
  */
@@ -17,6 +17,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { successResponse, errorResponse } from '@/lib/api/response';
 import { fetchBucketPois } from '@/lib/trip-bucket/bucket-db';
 import { runBucketPipeline, toSmartPlan } from '@/lib/trip-agents/bucket';
+import { dayForStart } from '@/lib/trip-agents/trip-day';
 import { checkRateLimit } from '@/lib/auth/rate-limit';
 import { getUserFromRequest } from '@/lib/auth/tokens';
 import { consumeDailyAiBudget } from '@/lib/ai-route/daily-budget';
@@ -42,11 +43,13 @@ export async function POST(req: NextRequest) {
   }
   try {
     const body = await req.json();
-    const { poi_ids, user_location } = body as { poi_ids?: string[]; user_location?: { lat?: unknown; lng?: unknown } };
+    const { poi_ids, user_location, start_time } = body as { start_time?: unknown; poi_ids?: string[]; user_location?: { lat?: unknown; lng?: unknown } };
     const lat = Number(user_location?.lat);
     const lng = Number(user_location?.lng);
     // Only a plausible point in/around Israel counts as a start; anything else is ignored.
     const origin = Number.isFinite(lat) && Number.isFinite(lng) && lat > 29 && lat < 34 && lng > 34 && lng < 36.5 ? { lat, lng } : null;
+
+    const startTime = typeof start_time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(start_time) ? start_time : undefined;
 
     // ── Validation ────────────────────────────────────────────────────────────
     if (!Array.isArray(poi_ids) || poi_ids.length < 2) {
@@ -80,7 +83,7 @@ export async function POST(req: NextRequest) {
     if (wantsNdjson(req)) {
       return ndjsonResponse(async (send) => {
         try {
-          const data = await buildSmart(pois, origin, useModel, (step, phase, detail) => send({ type: 'step', step, phase, ...(detail ? { detail } : {}) }));
+          const data = await buildSmart(pois, origin, startTime, useModel, (step, phase, detail) => send({ type: 'step', step, phase, ...(detail ? { detail } : {}) }));
           send({ type: 'result', data });
         } catch (err) {
           console.error('[POST /api/trip-bucket/smart-build] stream', err);
@@ -88,7 +91,7 @@ export async function POST(req: NextRequest) {
         }
       });
     }
-    return NextResponse.json(successResponse(await buildSmart(pois, origin, useModel)), { status: 200 });
+    return NextResponse.json(successResponse(await buildSmart(pois, origin, startTime, useModel)), { status: 200 });
   } catch (err) {
     console.error('[POST /api/trip-bucket/smart-build]', err);
     return NextResponse.json(
@@ -99,12 +102,13 @@ export async function POST(req: NextRequest) {
   }
 }
 
-async function buildSmart(pois: BucketPoi[], origin: { lat: number; lng: number } | null, useModel: boolean, onStep?: StepListener) {
-  const result = await runBucketPipeline(pois, { origin, onStep, useModel });
+async function buildSmart(pois: BucketPoi[], origin: { lat: number; lng: number } | null, startTime: string | undefined, useModel: boolean, onStep?: StepListener) {
+  const day = startTime ? dayForStart(startTime) : null;
+  const result = await runBucketPipeline(pois, { origin, onStep, useModel, startTime, date: day?.date });
   const smartPlan = toSmartPlan(result, !!origin);
   console.log(`[SmartBuild] ${pois.length} POIs → ${smartPlan.stops.length} stops, ${result.warnings.length} warnings, model calls ${result.usage.calls}`);
 
-  // Day length from first arrival to last departure (visits + driving).
+  // Day length from leaving to last departure (visits + driving).
   const [sh, sm] = result.plan.startTime.split(':').map(Number);
   const [eh, em] = result.plan.endTime.split(':').map(Number);
   const totalDurationMinutes = Math.max(0, eh * 60 + em - (sh * 60 + sm));
@@ -124,7 +128,7 @@ async function buildSmart(pois: BucketPoi[], origin: { lat: number; lng: number 
     total_duration_minutes: totalDurationMinutes,
     total_distance_km:      result.plan.totalDistanceKm,
     // Places left out (unsafe conditions / no daylight) — never drop a user's place silently.
-    warnings:               result.warnings,
+    warnings:               [...(day?.notice ? [day.notice] : []), ...result.warnings],
     safety_footer:          result.summary.safetyFooter,
     sunset:                 result.plan.sunset,
   };

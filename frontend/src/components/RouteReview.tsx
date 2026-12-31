@@ -46,7 +46,7 @@ export default function RouteReview({
   safetyFooter: string | null;
   /** null when a stop has no coordinates. */
   distanceKm: number | null;
-  /** Hand-built routes: when the user leaves (the first arrival adds the drive from the start). */
+  /** Hand-built routes: changes when the user leaves; every time on the page follows from it. */
   startTimeEdit?: { value: string; onChange: (hhmm: string) => void };
   routeName: string;
   onRouteName: (v: string) => void;
@@ -162,7 +162,7 @@ export default function RouteReview({
         {start && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6, fontSize: 13, fontWeight: 700, color: '#2563eb' }}>
             <span aria-hidden="true" style={{ width: 14, height: 14, borderRadius: 7, background: '#2563eb', border: '3px solid #dbeafe' }} />
-            נקודת התחלה
+            <bdi dir="ltr" style={{ fontVariantNumeric: 'tabular-nums' }}>{schedule.startTime}</bdi> יציאה מנקודת ההתחלה
           </div>
         )}
         <ol style={{ listStyle: 'none', margin: 0, padding: 0 }}>
@@ -203,7 +203,7 @@ export default function RouteReview({
           })}
         </ol>
         {!schedule.planned && (
-          <div style={{ fontSize: 11, color: C.faint, marginTop: 8 }}>הזמנים משוערים: יציאה ב-09:00 ונסיעה לפי מרחק. אפשר לבנות עם "בנייה חכמה" כדי לקבל תכנון לפי שעות היום ומזג האוויר.</div>
+          <div style={{ fontSize: 11, color: C.faint, marginTop: 8 }}>הזמנים משוערים: יציאה ב-{schedule.startTime} ונסיעה לפי מרחק. אפשר לבנות עם "בנייה חכמה" כדי לקבל תכנון לפי שעות היום ומזג האוויר.</div>
         )}
       </div>
 

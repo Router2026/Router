@@ -1009,8 +1009,9 @@ export function streamTripAgents(
 }
 
 /** POST /api/trip-bucket/smart-build with live agent progress. */
-export function streamSmartBuild<T>(poiIds: string[], userLocation: { lat: number; lng: number } | null, onStep: (e: AgentStepEvent) => void, signal?: AbortSignal): Promise<T> {
-  return streamResult<T>('/trip-bucket/smart-build', { poi_ids: poiIds, user_location: userLocation }, onStep, signal);
+/** `startTime` "HH:MM": when the user leaves; one that has passed today means tomorrow. */
+export function streamSmartBuild<T>(poiIds: string[], userLocation: { lat: number; lng: number } | null, startTime: string, onStep: (e: AgentStepEvent) => void, signal?: AbortSignal): Promise<T> {
+  return streamResult<T>('/trip-bucket/smart-build', { poi_ids: poiIds, user_location: userLocation, start_time: startTime }, onStep, signal);
 }
 
 export const api = {

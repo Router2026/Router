@@ -16,8 +16,9 @@ import RouteReview, { type RouteDetails } from '../components/RouteReview';
 import RouteGeneratingOverlay from '../components/RouteGeneratingOverlay';
 import RegionStep from '../components/route-builder/RegionStep';
 import PlacesStep, { SMART_BUILD_MAX } from '../components/route-builder/PlacesStep';
-import { buildSchedule, haversineKm as haversineLatLng, routeDistanceKm, type PlanMeta } from '../utils/routeSchedule';
+import { planDeparture, buildSchedule, haversineKm as haversineLatLng, routeDistanceKm, type PlanMeta } from '../utils/routeSchedule';
 import { defaultTripSchedule } from '../utils/aiRoutePlanner';
+import { frameToSave } from '../utils/savedTrip';
 import type { LatLng } from '../utils/types';
 import { Check, ChevronRight, Route, X } from 'lucide-react';
 
@@ -65,11 +66,6 @@ function optimizeRoute(pois: POI[], startPoint?: LatLng | null): POI[] {
   }
 
   return result;
-}
-
-function toMinutesSafe(t: string): number {
-  const [h, m] = t.split(':').map(Number);
-  return (h || 0) * 60 + (m || 0);
 }
 
 
@@ -120,6 +116,9 @@ export default function RouteGenerator() {
   const [warnings, setWarnings] = useState<string[]>(snap?.warnings ?? []);
   const [safetyFooter, setSafetyFooter] = useState<string | null>(snap?.safetyFooter ?? null);
 
+  // When the user leaves: the one source for every time of the route. Opens at a time that hasn't
+  // passed (09:00 in the morning, else the next quarter hour); an agents' plan brings its own.
+  const [dayStart, setDayStart] = useState(() => snap?.dayStart ?? defaultTripSchedule().startTime);
   const [startPoint, setStartPoint] = useState<LatLng | null>(snap?.startPoint ?? null);
   const [startLabel, setStartLabel] = useState(snap?.startLabel ?? 'המיקום שלכם');
   const [geoLoading, setGeoLoading] = useState(false);
@@ -137,6 +136,8 @@ export default function RouteGenerator() {
       bucketPois?: POI[];
       userLocation?: { lat: number; lng: number } | null;
       alreadyOrdered?: boolean;
+      /** The departure time picked in the bucket sheet. */
+      dayStart?: string;
       /** Open the publish dialog right away (the agents' "פרסם לכולם"). */
       openPublish?: boolean;
       routeMeta?: {
@@ -150,6 +151,8 @@ export default function RouteGenerator() {
       const incoming = state.bucketPois;
       const meta = state.routeMeta;
       setPlan(meta?.smart_plan ?? null);
+      const leave = planDeparture(meta?.smart_plan) ?? state.dayStart;
+      if (leave) setDayStart(leave);
       setPlanDistanceKm(typeof meta?.total_distance_km === 'number' ? meta.total_distance_km : null);
       setWarnings(meta?.warnings ?? []);
       setSafetyFooter(meta?.safety_footer ?? null);
@@ -289,7 +292,7 @@ export default function RouteGenerator() {
     setBuilding(true);
     agents.reset();
     try {
-      const data = await streamSmartBuild<SmartBuildResult>(selectedPois.map(p => p.id), startPoint, agents.onStep, controller.signal);
+      const data = await streamSmartBuild<SmartBuildResult>(selectedPois.map(p => p.id), startPoint, dayStart, agents.onStep, controller.signal);
       const byId = new Map(selectedPois.map(p => [p.id, p]));
       const ordered = data.stops.map(s => byId.get(String(s.poi_id))).filter((p): p is POI => !!p);
       setOptimized(ordered);
@@ -309,11 +312,7 @@ export default function RouteGenerator() {
       agents.stop();
       setBuilding(false);
     }
-  }, [selectedPois, startPoint, selectedRegion?.name, building, agents]);
-
-  // Hand-built routes start at a time that hasn't passed (09:00 in the morning, else the next
-  // quarter hour); the user can change it on the review step.
-  const [dayStart, setDayStart] = useState(() => snap?.dayStart ?? defaultTripSchedule().startTime);
+  }, [selectedPois, startPoint, dayStart, selectedRegion?.name, building, agents]);
 
   // Keep the route step for this tab (see ROUTE_KEY); `done` once it's saved or published.
   const doneRef = useRef(false);
@@ -348,13 +347,12 @@ export default function RouteGenerator() {
 
   /** The route as it is saved: details, planned schedule, tips. Shared by save and publish. */
   const buildRoutePayload = () => {
-    const minutes = Math.max(0, toMinutesSafe(schedule.endTime) - toMinutesSafe(schedule.startTime));
     return {
       name: routeName.trim(),
       description: schedule.planned ? (plan?.overview || plan?.route_description || undefined) : undefined,
       why: schedule.planned ? (plan?.why || null) : null,
       region: regionName || undefined,
-      total_duration_hours: Math.round((minutes / 60) * 10) / 10,
+      total_duration_hours: Math.round((schedule.totalMinutes / 60) * 10) / 10,
       total_distance_km: dist === null ? undefined : Math.round(dist * 10) / 10,
       difficulty: details.tripDifficulty,
       group_type: details.tripType,
@@ -375,7 +373,11 @@ export default function RouteGenerator() {
     if (!schedule.stops.length) return;
     setSaving(true);
     try {
-      const saved = await api.trips.create(buildRoutePayload());
+      const saved = await api.trips.create({
+        ...buildRoutePayload(),
+        // Where and when the day starts, so the saved trip says the same as this page (never published).
+        day_frame: frameToSave(startPoint ? { ...startPoint, label: startLabel || 'נקודת ההתחלה', time: schedule.startTime } : undefined, undefined),
+      });
       if (selectedRegion) clearBucket(); // built here from the bucket: the picks are a saved route now
       finishRoute();
       navigate(`/TripDetail?id=${saved.id}`);
@@ -497,6 +499,8 @@ export default function RouteGenerator() {
             loading={loadingPois}
             picked={selectedPois}
             start={startPoint}
+            dayStart={dayStart}
+            onDayStart={setDayStart}
             onToggle={togglePOI}
             onClear={clearBucket}
             onChangeRegion={backToRegions}

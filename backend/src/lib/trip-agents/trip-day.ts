@@ -63,3 +63,13 @@ export function tripDate(requested: string | null, now: Date = new Date()): stri
   if (!requested || Number.isNaN(Date.parse(`${requested}T00:00:00Z`))) return today;
   return requested < today ? today : requested;
 }
+
+/** A start this far in the past is still today (the user left the page open a while). */
+const PAST_START_GRACE_MINUTES = 60;
+
+/** The day of a trip that leaves at exactly this time: today, or tomorrow once the time has passed. */
+export function dayForStart(start: string, now: Date = new Date()): { date: string; notice: string | null } {
+  const today = israelToday(now).date;
+  if (parseTime(start) >= israelNowMinutes(now) - PAST_START_GRACE_MINUTES) return { date: today, notice: null };
+  return { date: addDays(today, 1), notice: `השעה ${start} כבר עברה היום, אז בדקנו את מזג האוויר למחר` };
+}

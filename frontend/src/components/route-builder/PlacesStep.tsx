@@ -11,6 +11,7 @@ import type { POI, Region } from '../../api';
 import PlacePickerMap from '../PlacePickerMap';
 import MapPreview from './MapPreview';
 import RatingBadges from '../RatingBadges';
+import TimeField from '../TimeField';
 import { haversineKm } from '../../utils/routeSchedule';
 import { C, chip } from './ui';
 
@@ -42,13 +43,16 @@ function formatKm(km: number): string {
 }
 
 export default function PlacesStep({
-  region, places, loading, picked, start, onToggle, onClear, onChangeRegion, onOpenPlace, onBuildSmart, onBuildDistance,
+  region, places, loading, picked, start, dayStart, onDayStart, onToggle, onClear, onChangeRegion, onOpenPlace, onBuildSmart, onBuildDistance,
 }: Readonly<{
   region: Region | null;
   places: POI[];
   loading: boolean;
   picked: POI[];
   start: { lat: number; lng: number } | null;
+  /** When the user leaves, for both ways to build. */
+  dayStart: string;
+  onDayStart: (hhmm: string) => void;
   onToggle: (p: POI) => void;
   onClear: () => void;
   onChangeRegion: () => void;
@@ -218,7 +222,7 @@ export default function PlacesStep({
       ))}
 
       {/* Spacer so the fixed bar doesn't cover the last places */}
-      <div style={{ height: picked.length ? (pickedOpen ? 200 : 150) : 80 }} />
+      <div style={{ height: picked.length ? (pickedOpen ? 240 : 190) : 80 }} />
 
       {/* Bottom bar: what's picked + build. Sits just above the app's bottom nav (Layout: 72px + safe area). */}
       <div style={{ position: 'fixed', bottom: 'calc(80px + env(safe-area-inset-bottom, 0px))', left: 0, right: 0, zIndex: 1500, padding: '0 12px', pointerEvents: 'none' }}>
@@ -260,6 +264,12 @@ export default function PlacesStep({
                   ))}
                 </div>
               )}
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, fontSize: 13, fontWeight: 700, color: C.muted }}>
+                <Clock size={14} aria-hidden="true" /> שעת יציאה
+                <TimeField label="שעת יציאה" idPrefix="build-start" value={dayStart} onChange={onDayStart}
+                  style={{ border: `1.5px solid ${C.line}`, borderRadius: 10, padding: '2px 8px', color: C.ink, background: '#fff' }} />
+              </div>
 
               <div style={{ display: 'flex', gap: 8 }}>
                 <BuildButton primary disabled={smartDisabled} onClick={onBuildSmart} emoji="🤖"
