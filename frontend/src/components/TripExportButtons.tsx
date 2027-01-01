@@ -12,9 +12,9 @@ const btn: React.CSSProperties = {
   color: '#334155', fontSize: 14, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif',
 };
 
-export default function TripExportButtons({ trip }: Readonly<{ trip: Trip }>) {
+export default function TripExportButtons({ trip, day }: Readonly<{ trip: Trip; /** The day it is planned for, when it has one. */ day?: string }>) {
   const [pickingDate, setPickingDate] = useState(false);
-  const [date, setDate] = useState(() => defaultTripDate(trip));
+  const [date, setDate] = useState(() => day || defaultTripDate(trip));
   const hasCoords = (trip.stops || []).some(s => s.latitude != null && s.longitude != null);
 
   const exportGpx = () => {

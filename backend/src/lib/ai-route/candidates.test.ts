@@ -96,7 +96,7 @@ describe("fetchCandidates", () => {
     const [sql, params] = mockQuery.mock.calls[0];
     expect(sql).toContain("l.region_id = $1");
     expect(sql).toContain("ST_Distance");
-    expect(params).toEqual([7, ["מעיין"], 32.1, 34.8, "abc", 5, 20]);
+    expect(params).toEqual([7, ["מעיין"], 32.1, 34.8, "abc", 5, 20, null]);
   });
 
   it("sends NULL categories and start point when absent", async () => {

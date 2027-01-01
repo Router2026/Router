@@ -205,6 +205,10 @@
       "destination": "/index.html"
     },
     {
+      "source": "/plan",
+      "destination": "/index.html"
+    },
+    {
       "source": "/RouteGenerator",
       "destination": "/index.html"
     },

@@ -1,6 +1,7 @@
 // Full-screen modal while the trip agents plan a route: their real, streamed progress
 // (AgentWorkflow), plus an optional "saving" row for the follow-up save request.
 
+import type { ReactNode } from 'react';
 import type { AgentStep } from '../api';
 import AgentWorkflow from './AgentWorkflow';
 import type { AgentRunState } from '../utils/agents';
@@ -15,10 +16,14 @@ interface Props {
   /** Shows a last "saving the route" row (the planner saves right after planning). */
   withSaving?: boolean;
   title?: string;
-  onCancel: () => void;
+  onCancel?: () => void;
+  /** Show about how long is left. */
+  estimate?: boolean;
+  /** Instead of the "cancel" button. */
+  children?: ReactNode;
 }
 
-export default function RouteGeneratingOverlay({ phase, keys, state, startedAt, withSaving = false, title, onCancel }: Readonly<Props>) {
+export default function RouteGeneratingOverlay({ phase, keys, state, startedAt, withSaving = false, title, onCancel, estimate, children }: Readonly<Props>) {
   return (
     <div
       role="dialog"
@@ -38,9 +43,11 @@ export default function RouteGeneratingOverlay({ phase, keys, state, startedAt, 
           state={state}
           startedAt={startedAt}
           title={title}
+          estimate={estimate}
           extra={withSaving ? { label: 'שומר את המסלול', status: phase === 'saving' ? 'running' : 'pending' } : null}
         />
-        {phase === 'planning' && (
+        {children}
+        {phase === 'planning' && onCancel && (
           <button
             type="button"
             onClick={onCancel}

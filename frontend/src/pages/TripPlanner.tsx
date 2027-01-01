@@ -1,10 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { ApiError, api, streamGenerateRoute, toast, type AgentPlanStop, type AiRoute, type AiRouteRequest, type PlanTweak } from '../api';
+import { ApiError, api, toast, type AgentPlanStop, type AiRoute, type AiRouteRequest, type PlanJobDetail, type PlanTweak } from '../api';
 import AiLimitNotice, { isAiLimit } from '../components/AiLimitNotice';
-import RouteGeneratingOverlay, { type GeneratingPhase } from '../components/RouteGeneratingOverlay';
+import RouteGeneratingOverlay from '../components/RouteGeneratingOverlay';
 import AgentPlanView, { type PlanEdits } from '../components/AgentPlanView';
-import { useAgentRun } from '../hooks/useAgentRun';
+import { useAuth } from '../context/AuthContext';
+import PlanJobControls from '../components/planner/PlanJobControls';
+import PlanRunningNotice from '../components/planner/PlanRunningNotice';
+import { isPlanRunning, usePlannerJob } from '../hooks/usePlannerJob';
 import { useKeptOnlyOnBack, useSessionState } from '../hooks/useSessionState';
 import { editedConditions, routeToPlan } from '../utils/routePlan';
 import { FORM_AGENTS } from '../utils/agents';
@@ -80,11 +83,11 @@ export default function TripPlanner() {
   const [form, setForm] = useState<WizardAnswers>(() => emptyAnswers(initialSchedule));
   const set = (change: Partial<WizardAnswers>) => setForm(f => ({ ...f, ...change }));
   const { region, groupType, styles, startTime, endTime, date, start, end, pins } = form;
-  const [phase, setPhase] = useState<GeneratingPhase | null>(null);
+  const { isLoggedIn } = useAuth();
   const [limit, setLimit] = useState<ApiError | null>(null);
+  const [otherRunning, setOtherRunning] = useState(false);
   const [genError, setGenError] = useState<RouteErrorInfo | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const agents = useAgentRun(FORM_AGENTS);
   useKeptOnlyOnBack('tripPlanner.');
   // The planned day, shown before saving (swap a stop, add one anyway, tweak). Kept for this tab, so
   // opening a place from it and pressing back brings it back, with the user's edits.
@@ -98,6 +101,9 @@ export default function TripPlanner() {
   const [answers, setAnswers] = useSessionState<WizardAnswers | null>('tripPlanner.answers', null);
   const [tweakRunning, setTweakRunning] = useState<PlanTweak | null>(null);
   const [savingTrip, setSavingTrip] = useState(false);
+
+  const background = usePlannerJob({ kind: 'form', keys: FORM_AGENTS, enabled: isLoggedIn, onEnd: showOutcome, onEdit: (job) => { restoreAnswers(job); backToQuestions(); } });
+  const { running } = background;
 
   /** True when the questions came back from a saved draft (shows "continuing where you left off"). */
   const [restored, setRestored] = useState(false);
@@ -146,7 +152,7 @@ export default function TripPlanner() {
     navigate(-1);
   };
 
-  // Cancel an in-flight request if the user leaves the page.
+  // An update of the day on screen stops when the user leaves the page; a new plan goes on without it.
   useEffect(() => () => abortRef.current?.abort(), []);
   const [locating, setLocating] = useState(false);
   const [startError, setStartError] = useState('');
@@ -209,42 +215,55 @@ export default function TripPlanner() {
     navigate('/Login', { state: { from: location } });
   };
 
-  const cancelGenerate = () => {
-    abortRef.current?.abort();
-  };
+  /** The answers behind a plan, from the plan itself: they are right on any device. */
+  function restoreAnswers(job: PlanJobDetail): WizardAnswers | null {
+    const kept = cleanAnswers((job.view as { answers?: unknown } | null)?.answers);
+    if (kept) setForm(f => ({ ...kept, date: kept.date || f.date }));
+    return kept;
+  }
 
-  /** Plans the day from the answers, or (tweak) runs the last request again with one change. */
-  const handleGenerate = async (tweak?: PlanTweak, near: { lat: number; lng: number } | null = null) => {
-    const base = tweak && lastRequest ? lastRequest : buildRequest(form, chosenRegion?.name || region);
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setPhase('planning');
-    setGenError(null);
-    setLimit(null);
-    setTweakRunning(tweak ?? null);
-    agents.reset();
-    try {
-      // Streams each agent's progress into the overlay, then resolves with the route.
-      const route = await streamGenerateRoute(tweak ? { ...base, tweak, near } : base, agents.onStep, controller.signal);
-      if (controller.signal.aborted) return;
+  /** A plan that ended, now or while the user was away: its day, or why there is none. */
+  function showOutcome(job: PlanJobDetail) {
+    const { tweak, near: _near, ...base } = job.request as AiRouteRequest;
+    if (job.status === 'ready') {
+      const route = job.result as AiRoute;
+      setAnswers(restoreAnswers(job) ?? answers);
       setResult(route);
       setEdited(null);
       setBeforeUpdate(null);
       setReviseError(null);
+      setGenError(null);
       setLastRequest(base);
-      if (!tweak) setAnswers(form);
       if (route.notice) toast.info(route.notice);
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    // A change to the day on screen leaves it there; anything else goes back to its own questions.
+    if (!result || !tweak || lastRequest?.date !== base.date || lastRequest?.region !== base.region) {
+      setResult(null);
+      setEdited(null);
+      setBeforeUpdate(null);
+      restoreAnswers(job);
+      setStep(LAST_STEP);
+    }
+    const info = describeRouteError(new ApiError(job.error?.message ?? '', job.error?.code, 500));
+    setGenError({ ...info, message: `${info.message}. לא חויבת על הניסיון הזה.`, canRetry: info.canRetry && !tweak });
+  }
+
+  /** Plans the day from the answers, or (tweak) runs the last request again with one change. */
+  const handleGenerate = async (tweak?: PlanTweak, near: { lat: number; lng: number } | null = null) => {
+    const base = tweak && lastRequest ? lastRequest : buildRequest(form, chosenRegion?.name || region);
+    setGenError(null);
+    setLimit(null);
+    setOtherRunning(false);
+    setTweakRunning(tweak ?? null);
+    try {
+      await background.start({ request: tweak ? { ...base, tweak, near } : base, view: { answers: tweak ? answers ?? form : form } });
     } catch (e) {
-      if (isAbortError(e)) return;
       console.error('Trip generation failed:', e);
-      if (isAiLimit(e)) { setLimit(e); if (tweak) toast.error(e.message); }
+      if (isPlanRunning(e)) setOtherRunning(true);
+      else if (isAiLimit(e)) { setLimit(e); if (tweak) toast.error(e.message); }
       else setGenError(describeRouteError(e));
-    } finally {
-      if (abortRef.current === controller) abortRef.current = null;
-      agents.stop();
-      setPhase(null);
-      setTweakRunning(null);
     }
   };
 
@@ -297,14 +316,15 @@ export default function TripPlanner() {
   };
 
   /** Back to the questions: the result is dropped, the answers stay. */
-  const backToQuestions = () => {
+  function backToQuestions() {
+    background.leave();
     setResult(null);
     setEdited(null);
     setBeforeUpdate(null);
     setReviseError(null);
     setGenError(null);
     setStep(LAST_STEP);
-  };
+  }
 
   /** Saves the day as shown (with the user's edits) and opens it. */
   const saveTrip = async (route: AiRoute, plan: ReturnType<typeof routeToPlan>, { stops: dayStops, edited: wasEdited, distanceKm, endTime: dayEnds, home }: PlanEdits) => {
@@ -327,6 +347,9 @@ export default function TripPlanner() {
         total_distance_km: wasEdited ? distanceKm : route.total_distance_km,
         stops: stopsToSave(dayStops),
       });
+      // So the history and the notification open the saved trip.
+      if (background.shown) void api.planJobs.patch(background.shown, { route_id: Number(saved.id) }).catch(() => undefined);
+      background.leave();
       setResult(null);
       setEdited(null);
       setBeforeUpdate(null);
@@ -400,7 +423,7 @@ export default function TripPlanner() {
           const plan = routeToPlan(result);
           return (
             <div className="desk-split spaced" style={{ display: 'grid', gap: 14, marginBottom: 14 }}>
-              <AgentPlanView plan={plan} edited={edited} onEdited={setEdited} running={phase !== null} tweakRunning={tweakRunning}
+              <AgentPlanView plan={plan} edited={edited} onEdited={setEdited} running={running} tweakRunning={running ? tweakRunning : null}
                 onTweak={(tweak, near) => void tweakPlan(tweak, near)}
                 editor={lastRequest ? {
                   dayEnd: lastRequest.endTime, minStops: lastRequest.stopsRange?.min ?? 1, revising, error: reviseError,
@@ -410,11 +433,11 @@ export default function TripPlanner() {
                 {(edits) => (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
                     {edits.blocked && <div role="status" style={{ flexBasis: '100%', fontSize: 13, color: '#64748b', textAlign: 'center' }}>{edits.blocked}</div>}
-                    <button type="button" onClick={() => void saveTrip(result, plan, edits)} disabled={savingTrip || phase !== null || revising || edits.blocked !== null}
+                    <button type="button" onClick={() => void saveTrip(result, plan, edits)} disabled={savingTrip || running || revising || edits.blocked !== null}
                       style={{ flex: 2, padding: '16px', border: 'none', borderRadius: 16, background: edits.blocked ? '#cbd5e1' : '#0d9e6e', color: '#fff', fontSize: 16, fontWeight: 800, cursor: savingTrip ? 'wait' : 'pointer', fontFamily: 'Heebo, sans-serif' }}>
                       <IconText icon={Save} size={18} gap={8}>{savingTrip ? 'שומר…' : 'שמור את המסלול'}</IconText>
                     </button>
-                    <button type="button" onClick={backToQuestions} disabled={savingTrip || phase !== null || revising}
+                    <button type="button" onClick={backToQuestions} disabled={savingTrip || running || revising}
                       style={{ flex: 1, padding: '16px', border: '2px solid #cbd5e1', borderRadius: 16, background: '#fff', color: '#475569', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif' }}>
                       חזרה לשאלות
                     </button>
@@ -681,13 +704,13 @@ export default function TripPlanner() {
             ) : (
               <button
                 onClick={() => void handleGenerate()}
-                disabled={phase !== null || !canPlan}
+                disabled={running || !canPlan}
                 style={{
                   flex: 2, padding: '18px', border: 'none',
                   borderRadius: 16,
                   background: canPlan ? '#6ee7b7' : '#e2e8f0',
                   color: canPlan ? '#064e3b' : '#94a3b8', fontSize: 16, fontWeight: 800,
-                  cursor: phase !== null ? 'wait' : canPlan ? 'pointer' : 'not-allowed',
+                  cursor: running ? 'wait' : canPlan ? 'pointer' : 'not-allowed',
                   fontFamily: 'Heebo, sans-serif',
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
                   transition: 'all 0.2s ease'
@@ -700,6 +723,7 @@ export default function TripPlanner() {
           </>
         )}
 
+        {otherRunning && <div style={{ margin: '12px 0' }}><PlanRunningNotice /></div>}
         {limit && <div style={{ margin: '12px 0' }}><AiLimitNotice error={limit} /></div>}
         {genError && (
           <div role="alert" style={{ margin: '12px 0', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 12, padding: '12px 16px', color: '#dc2626', fontSize: 13, fontWeight: 600, textAlign: 'center', direction: 'rtl' }}>
@@ -718,14 +742,11 @@ export default function TripPlanner() {
           </div>
         )}
 
-        {phase && (
-          <RouteGeneratingOverlay
-            phase={phase}
-            keys={agents.visible}
-            state={agents.state}
-            startedAt={agents.startedAt}
-            onCancel={cancelGenerate}
-          />
+        {running && (
+          <RouteGeneratingOverlay phase="planning" keys={background.visible} state={background.state} startedAt={background.startedAt} estimate>
+            {background.offline && <p role="status" style={{ margin: '12px 0 0', fontSize: 14, color: '#b91c1c' }}>אין חיבור כרגע. התכנון ממשיך בשרת, ונתעדכן כשהחיבור יחזור.</p>}
+            <PlanJobControls job={background.job} onCancel={() => void background.cancel()} canceling={background.canceling} />
+          </RouteGeneratingOverlay>
         )}
 
       </div>

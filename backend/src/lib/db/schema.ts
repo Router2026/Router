@@ -1,4 +1,4 @@
-import { pgTable, text, integer, boolean, timestamp, jsonb, real, pgEnum, serial, numeric, varchar, customType, index, primaryKey, vector, char, date, doublePrecision } from "drizzle-orm/pg-core";
+import { pgTable, text, integer, boolean, timestamp, jsonb, real, pgEnum, serial, numeric, varchar, customType, index, primaryKey, vector, char, date, doublePrecision, bigserial, uuid } from "drizzle-orm/pg-core";
 
 const tsvector = customType<{ data: string }>({
   dataType() { return "tsvector"; },
@@ -298,6 +298,39 @@ export const creditWallets = pgTable("credit_wallets", {
   userId:    integer("user_id").primaryKey().references(() => routerUsers.id, { onDelete: "cascade" }),
   balance:   integer("balance").notNull().default(0),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** How the planner is used (migration 0039): understood, planned, failed, corrected. */
+export const plannerEvents = pgTable("planner_events", {
+  id:             bigserial("id", { mode: "number" }).primaryKey(),
+  conversationId: uuid("conversation_id").notNull(),
+  userId:         integer("user_id").references(() => routerUsers.id, { onDelete: "cascade" }),
+  kind:           varchar("kind", { length: 20 }).notNull(),
+  data:           jsonb("data").notNull().default({}),
+  createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** AI planning requests that run in the background (migration 0040); raw SQL in lib/plan-jobs/store.ts. */
+export const planJobs = pgTable("plan_jobs", {
+  id:           uuid("id").primaryKey(),
+  userId:       integer("user_id").notNull().references(() => routerUsers.id, { onDelete: "cascade" }),
+  kind:         varchar("kind", { length: 10 }).notNull(),
+  status:       varchar("status", { length: 10 }).notNull().default("running"),
+  title:        varchar("title", { length: 200 }).notNull().default(""),
+  asked:        varchar("asked", { length: 500 }).notNull().default(""),
+  request:      jsonb("request").notNull(),
+  view:         jsonb("view"),
+  steps:        jsonb("steps").notNull().default([]),
+  draft:        jsonb("draft"),
+  result:       jsonb("result"),
+  errorCode:    varchar("error_code", { length: 40 }),
+  errorMessage: varchar("error_message", { length: 500 }),
+  runId:        uuid("run_id"),
+  routeId:      integer("route_id").references(() => routes.id, { onDelete: "set null" }),
+  notifyEmail:  boolean("notify_email").notNull().default(false),
+  watchedAt:    timestamp("watched_at", { withTimezone: true }),
+  createdAt:    timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  finishedAt:   timestamp("finished_at", { withTimezone: true }),
 });
 
 // Embeddings for hybrid search — see migrations/0009_location_embeddings.sql.

@@ -7,7 +7,7 @@
 
 import { useEffect, useState } from 'react';
 import type { AgentStep } from '../api';
-import { AGENTS, type AgentRunState, type AgentStatus } from '../utils/agents';
+import { AGENTS, secondsLeft, type AgentDef, type AgentRunState, type AgentStatus } from '../utils/agents';
 
 function useNow(active: boolean): number {
   const [now, setNow] = useState(() => Date.now());
@@ -39,7 +39,7 @@ function Dots() {
 }
 
 export default function AgentWorkflow({
-  keys, state, startedAt, extra, title = 'הסוכנים עובדים על המסלול שלך',
+  keys, state, startedAt, extra, title = 'הסוכנים עובדים על המסלול שלך', defs = AGENTS, estimate = false,
 }: Readonly<{
   keys: AgentStep[];
   state: AgentRunState;
@@ -48,6 +48,10 @@ export default function AgentWorkflow({
   /** An extra last row outside the agents, e.g. saving the route. */
   extra?: { label: string; status: AgentStatus } | null;
   title?: string;
+  /** What each step is called; by default, the agents' names. */
+  defs?: Record<AgentStep, AgentDef>;
+  /** Show about how long is left (a full AI plan; the usual times are known). */
+  estimate?: boolean;
 }>) {
   const anyRunning = startedAt !== null;
   const now = useNow(anyRunning);
@@ -55,6 +59,7 @@ export default function AgentWorkflow({
   const total = keys.length + (extra ? 1 : 0);
   const progress = (done + (extra?.status === 'done' ? 1 : 0)) / total;
   const current = keys.find(k => state[k]?.status === 'running');
+  const left = estimate && anyRunning ? secondsLeft(keys, state, now) : null;
 
   return (
     <div style={{ direction: 'rtl', fontFamily: 'Heebo, sans-serif' }}>
@@ -68,13 +73,15 @@ export default function AgentWorkflow({
         <div style={{ height: '100%', width: `${Math.max(4, progress * 100)}%`, background: 'linear-gradient(90deg,#0d9e6e,#34d399)', transition: 'width .4s ease' }} />
       </div>
 
+      {left !== null && <div style={{ fontSize: 14, fontWeight: 700, color: '#334155', margin: '-4px 0 14px' }}>{left > 0 ? `נשארו בערך ${left} שניות` : 'לוקח קצת יותר מהרגיל, עוד רגע'}</div>}
+
       <p role="status" aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
-        {current ? `${AGENTS[current].name}: ${AGENTS[current].role}` : ''}
+        {current ? `${defs[current].name}: ${defs[current].role}` : ''}
       </p>
 
       <ol style={{ listStyle: 'none', margin: 0, padding: 0 }}>
         {keys.map((k, i) => {
-          const a = AGENTS[k];
+          const a = defs[k];
           const st = state[k] ?? { status: 'pending' as AgentStatus };
           const running = st.status === 'running';
           const isDone = st.status === 'done';

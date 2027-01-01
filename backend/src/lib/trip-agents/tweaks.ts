@@ -22,7 +22,7 @@ export function applyTweak(intent: TripIntent, tweak: Tweak | undefined, near?: 
       return { ...intent, needs_water: true, styles: intent.styles.includes("water") ? intent.styles : [...intent.styles, "water"] };
     case "shorter": {
       const c = intent.constraints;
-      const max = Math.max(MIN_STOPS, c?.pinned.length ?? 0, intent.max_stops - 1);
+      const max = Math.max(MIN_STOPS, (c?.pinned.length ?? 0) + (c?.must?.length ?? 0), intent.max_stops - 1);
       const asked = intent.asked && { ...intent.asked, stops: undefined }; // fewer stops is the point
       return { ...intent, max_stops: max, ...(asked ? { asked } : {}), ...(c ? { constraints: { ...c, maxStops: max, minStops: Math.min(c.minStops, max) } } : {}) };
     }

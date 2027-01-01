@@ -6,12 +6,14 @@
 import { formatTime, haversineMeters, parseTime, ROAD_FACTOR } from "@/lib/ai-route/sequence";
 import type { DistanceMatrix } from "@/lib/trip-bucket/tsp-engine";
 import type { AssessedPlace } from "./conditions-agent";
-import { byStart, findPinConflicts, PinConflictError, type DayConstraints, type DayPoint } from "./day-constraints";
+import { byStart, DayConflictError, findPinConflicts, PinConflictError, type DayConstraints, type DayOption, type DayPoint } from "./day-constraints";
 import type { DayPlan, PlannedStop, PlannerDeps, PlannerInput, Slot } from "./planner-agent";
 import {
   AFTER_SUNSET_GRACE, BREAK_DAY_MINUTES, BREAK_FROM, BREAK_MINUTES, DEFAULT_SUNSET, HIKE_DAYLIGHT_BUFFER, MAX_HARD_HIKES, MAX_HIKING_MINUTES, MAX_LEG_MINUTES,
-  SUNSET_ARRIVE_BEFORE, isHike, isViewpoint, minStay, travelMatrix, visitMinutes,
+  MIN_VISIT, SUNSET_ARRIVE_BEFORE, isHike, isViewpoint, minStay, travelMatrix, visitMinutes,
 } from "./planner-agent";
+import { FOOD_CATEGORY } from "./osm-food";
+import { samePlace } from "./people";
 import { realisticStops } from "./trip-day";
 import type { PoiCandidate } from "./types";
 
@@ -21,6 +23,8 @@ const MAX_NODES = 25;
 const RANK_COST = 3;
 /** A minute of waiting costs half a minute of driving: gaps are filled before they are accepted. */
 const WAIT_COST = 0.5;
+/** A second place of a kind that is already in the day, in minutes of driving: a mixed day comes first. */
+const SAME_KIND_COST = 12;
 /** When no gap fits, how many places to try with a full re-order. */
 const REORDER_TRIES = 4;
 const HOT_FROM = 11 * 60;
@@ -53,10 +57,13 @@ interface Node {
   at: number | null;
   pinKey: string | null;
   rank: number;
+  /** A place the user asked for by name: in the day whatever it costs, at the best hour. */
+  mustKey?: string;
   /** Already in the user's day (a revision): drives between such stops were accepted. */
   kept?: boolean;
   /** The user's own edit: stays even after dark, with a warning. */
   locked?: boolean;
+  exact?: boolean;
   /** Place in the user's order; such stops keep their order among themselves. */
   seq?: number;
 }
@@ -69,6 +76,8 @@ interface Ctx {
   end: number;
   sunset: number;
   leg: number;
+  /** Required places may end after sunset (with a warning), when the day can't hold them otherwise. */
+  dark?: boolean;
   origin: number | null;
   dest: number | null;
   m: DistanceMatrix;
@@ -78,6 +87,11 @@ interface Ctx {
  *  Never negative (10 is neutral), so an order can be given up as soon as it costs more than the best. */
 function hourCost(n: Node, arrival: number, sunset: number): number {
   const p = n.a.place;
+  // A meal is at noon; coffee is good most of the day, so it goes where it is on the way.
+  if (p.category === FOOD_CATEGORY) {
+    const coffee = /קפה|cafe|café|coffee/i.test(`${p.name} ${p.description}`);
+    return arrival >= (coffee ? 9 * 60 + 30 : 11 * 60 + 30) && arrival <= (coffee ? 17 * 60 : 14 * 60 + 30) ? 0 : 30;
+  }
   const inHeat = arrival < HOT_TO && arrival + n.minutes > HOT_FROM;
   const hot = (n.a.weather?.tempMaxC ?? 0) >= HOT_C;
   if (isHike(p) && !p.hasShade && !p.hasWater && inHeat) return hot ? 50 : 18;
@@ -94,9 +108,9 @@ function place(n: Node, prev: Node | null, clock: number, c: Ctx): Timed | null 
   if (n.at !== null) return earliest <= n.at ? { node: n, arrival: n.at, drive, wait: n.at - earliest } : null;
 
   // Getting to and from a fixed place may take longer; between free stops the leg limit holds.
-  if (prev && prev.at === null && drive > c.leg && !(prev.kept && n.kept)) return null;
+  if (prev && prev.at === null && !prev.mustKey && !n.mustKey && drive > c.leg && !(prev.kept && n.kept)) return null;
   const p = n.a.place;
-  if (n.locked) return earliest + n.minutes <= c.end ? { node: n, arrival: earliest, drive, wait: 0 } : null;
+  if (n.locked || (n.mustKey && c.dark)) return earliest + n.minutes <= c.end ? { node: n, arrival: earliest, drive, wait: 0 } : null;
   if (isHike(p) && earliest > c.sunset - HIKE_DAYLIGHT_BUFFER) return null;
   const done = earliest + n.minutes;
   if (done > c.end || done > c.sunset + (isViewpoint(p) ? AFTER_SUNSET_GRACE : 0)) return null;
@@ -179,6 +193,21 @@ function withinHiking(nodes: Node[]): boolean {
     && hikes.reduce((t, n) => t + n.minutes, 0) <= MAX_HIKING_MINUTES;
 }
 
+type Kind = "view" | "water" | "walk" | "history" | "food";
+function kindOf(p: PoiCandidate): Kind {
+  if (p.category === FOOD_CATEGORY) return "food";
+  if (p.category === "מצפה" || p.category === "נוף") return "view";
+  if (["מעיין", "מים", "נחל", "חוף"].includes(p.category)) return "water";
+  return p.category === "אתר היסטורי" || p.category === "היסטוריה" ? "history" : "walk";
+}
+
+/** Three lookouts one after the other is a dull day, unless the user put them there. */
+function dull(line: Timeline): boolean {
+  const view = (t: Timed | undefined) => !!t && kindOf(t.node.a.place) === "view";
+  const own = (t: Timed) => t.node.at !== null || !!t.node.mustKey || !!t.node.kept;
+  return line.stops.some((t, i) => view(t) && view(line.stops[i + 1]) && view(line.stops[i + 2]) && ![t, line.stops[i + 1], line.stops[i + 2]].every(own));
+}
+
 /** Adds places one at a time: each round takes the one that costs the day least for its rank. */
 function fill(pool: Node[], pins: Node[], target: number, c: Ctx, first: Node[]): { free: Node[]; line: Timeline } | null {
   let free: Node[] = first;
@@ -190,8 +219,9 @@ function fill(pool: Node[], pins: Node[], target: number, c: Ctx, first: Node[])
       let pick: { n: Node; line: Timeline; score: number } | null = null;
       for (const n of from) {
         const l = fit(n);
-        const score = l ? l.cost + n.rank * RANK_COST : Infinity;
-        if (l && (!pick || score < pick.score)) pick = { n, line: l, score };
+        const again = [...free, ...pins].filter((x) => kindOf(x.a.place) === kindOf(n.a.place)).length;
+        const score = l ? l.cost + n.rank * RANK_COST + again * SAME_KIND_COST : Infinity;
+        if (l && !dull(l) && (!pick || score < pick.score)) pick = { n, line: l, score };
       }
       return pick;
     };
@@ -201,7 +231,8 @@ function fill(pool: Node[], pins: Node[], target: number, c: Ctx, first: Node[])
     const pick = inGap ?? pickBy((n) => bestOrder([...free, n], pins, c), [...options].sort((a, b) => a.minutes - b.minutes || a.rank - b.rank).slice(0, REORDER_TRIES));
     if (!pick) break;
     free = [...free, pick.n];
-    line = (inGap && bestOrder(free, pins, c)) || pick.line;
+    const reordered = inGap && bestOrder(free, pins, c);
+    line = reordered && !dull(reordered) ? reordered : pick.line;
   }
   return { free, line };
 }
@@ -253,6 +284,7 @@ function describe(line: Timeline, intent: PlannerInput["intent"], constraints: D
       waitMinutes: t.wait,
       conditions: dark ? [...t.node.a.notes, { code: "after_dark", severity: "warning", detail: `walk ends after sunset (${sunset})` }] : t.node.a.notes,
       ...(t.node.pinKey !== null ? { pinnedKey: t.node.pinKey } : {}),
+      ...(t.node.mustKey ? { mustKey: t.node.mustKey } : {}),
     };
   });
   const last = stops.at(-1);
@@ -271,7 +303,7 @@ function describe(line: Timeline, intent: PlannerInput["intent"], constraints: D
   };
 }
 
-interface Search { pool: AssessedPlace[]; rows: number[]; pins: Node[]; min: number; max: number; ctx: Omit<Ctx, "leg">;
+interface Search { pool: AssessedPlace[]; rows: number[]; pins: Node[]; must: Node[]; countAsked: boolean; min: number; max: number; ctx: Omit<Ctx, "leg">;
   /** Only asks whether the minimum can be reached (for suggestions): stops at the first yes. */
   onlyCount?: boolean }
 
@@ -280,7 +312,7 @@ function search(s: Search): { free: Node[]; line: Timeline; level: number } | nu
   // More than the user's minimum only as far as the hours hold without rushing.
   const max = Math.max(s.min, Math.min(s.max, realisticStops(s.ctx.end - s.ctx.start)));
   // Time kept for the break, unless the pinned stops need it.
-  const rest = s.ctx.end - s.ctx.start >= BREAK_DAY_MINUTES && bestOrder([], s.pins, { ...s.ctx, leg: Infinity, end: s.ctx.end - BREAK_MINUTES }) ? BREAK_MINUTES : 0;
+  const rest = s.ctx.end - s.ctx.start >= BREAK_DAY_MINUTES && bestOrder(s.must, s.pins, { ...s.ctx, leg: Infinity, end: s.ctx.end - BREAK_MINUTES }) ? BREAK_MINUTES : 0;
   for (const [level, l] of levels().entries()) {
     const ctx: Ctx = { ...s.ctx, leg: l.leg, end: s.ctx.end - rest };
     const pool: Node[] = s.pool.map((a, i) => {
@@ -293,7 +325,7 @@ function search(s: Search): { free: Node[]; line: Timeline; level: number } | nu
     // Different first picks: greedy filling can start in a corner that fits few stops.
     for (const seed of [null, ...pool.slice(0, SEEDS)]) {
       if (s.onlyCount && best && best.free.length + s.pins.length >= s.min) break;
-      const r = fill(pool, s.pins, target, ctx, seed ? [seed] : []);
+      const r = fill(pool, s.pins, target, ctx, seed ? [...s.must, seed] : s.must);
       if (!r) continue;
       const score = r.line.cost + r.free.reduce((t, n) => t + n.rank * RANK_COST, 0);
       const more = best ? r.free.length - best.free.length : 1;
@@ -323,13 +355,15 @@ export async function planConstrainedDay(input: PlannerInput, constraints: DayCo
   const dest: DayPoint | null = constraints.destination;
   const pinned = [...constraints.pinned].sort(byStart);
   const assessed = new Map((input.pinned ?? []).map((a) => [a.place.id, a]));
-  const pinIds = new Set(pinned.map((p) => p.place.id));
 
-  const room = MAX_NODES - pinned.length - (origin ? 1 : 0) - (dest ? 1 : 0);
-  const pool = [...input.places, ...(input.spares ?? [])].filter((a) => !pinIds.has(a.place.id)).slice(0, room);
+  const must = constraints.must ?? [];
+  const own = [...pinned, ...must].map((p) => p.place);
+
+  const room = MAX_NODES - own.length - (origin ? 1 : 0) - (dest ? 1 : 0);
+  const pool = [...input.places, ...(input.spares ?? [])].filter((a) => !own.some((p) => samePlace(p, a.place))).slice(0, room);
 
   // One matrix for everything: places, pins, start, end.
-  const nodes = [...pool.map((a) => a.place), ...pinned.map((p) => p.place)];
+  const nodes = [...pool.map((a) => a.place), ...own];
   const originRow = origin ? nodes.push(asPlace(origin, -1001)) - 1 : null;
   const destRow = dest ? nodes.push(asPlace(dest, -1002)) - 1 : null;
   const { matrix, source } = nodes.length ? await (deps.matrix ?? travelMatrix)(nodes) : { matrix: [], source: "estimate" as const };
@@ -351,10 +385,18 @@ export async function planConstrainedDay(input: PlannerInput, constraints: DayCo
       a: assessed.get(p.place.id) ?? { place: p.place, weather: null, notes: [], rejected: false },
       k: pool.length + i, minutes: p.minutes, at: parseTime(p.start), pinKey: p.key, rank: 0,
     })),
+    must: must.map((m, i): Node => ({
+      a: assessed.get(m.place.id) ?? { place: m.place, weather: null, notes: [], rejected: false },
+      k: pool.length + pinned.length + i, minutes: m.minutes ?? visitMinutes(m.place), at: null, pinKey: null, mustKey: m.key, rank: 0,
+    })),
+    countAsked: constraints.countAsked !== false,
     min: constraints.minStops,
     max: constraints.maxStops,
     ctx: { start: parseTime(intent.start_time), end: parseTime(dayEnd), sunset: parseTime(sunset), origin: originRow, dest: destRow, m: matrix },
   };
+  const conflict = mustConflict(base.must, base.pins, base.ctx);
+  if (conflict) throw conflict;
+  if (base.must.length && !bestOrder(base.must, base.pins, { ...base.ctx, leg: Infinity })) base.ctx.dark = true;
   const found = search(base);
   const line = found ? withBreak(found.line, { ...base.ctx, leg: Infinity }) : { stops: [], cost: 0, returnDrive: 0, end: base.ctx.start };
 
@@ -365,13 +407,61 @@ export async function planConstrainedDay(input: PlannerInput, constraints: DayCo
   return {
     ...day,
     dropped: input.places
-      .filter((a) => !inDay.has(a.place.id) && !pinIds.has(a.place.id))
+      .filter((a) => !inDay.has(a.place.id) && !own.some((p) => samePlace(p, a.place)))
       .map((a) => ({ place: a.place, reason: full ? "too_many_stops" as const : "past_end_time" as const })),
     travelSource: source,
     ...(found && found.level > 0 && stops.length >= constraints.minStops
       ? { adjusted: "כדי להגיע לכמות העצירות שביקשת קיצרתי חלק מהביקורים או אפשרתי נסיעות ארוכות יותר." } : {}),
     ...(stops.length < constraints.minStops ? { shortfall: explainShortfall(base, stops.length) } : {}),
   };
+}
+
+/**
+ * null when the required places fit in the hours (after dark too, if they must). Otherwise what can
+ * give: a shorter visit, a later return, or one place less. Each is tried first, so it is known to work.
+ */
+function mustConflict(must: Node[], pins: Node[], base: Omit<Ctx, "leg">): DayConflictError | null {
+  if (!must.length) return null;
+  const ctx: Ctx = { ...base, leg: Infinity, dark: true };
+  const fits = (nodes: Node[], end = ctx.end) => bestOrder(nodes, pins, { ...ctx, end }) !== null;
+  if (fits(must)) return null;
+  const options: DayOption[] = [];
+  const name = (n: Node) => n.a.place.name;
+  shorter: for (const n of [...must].sort((a, b) => b.minutes - a.minutes)) {
+    for (let minutes = Math.floor((n.minutes - 1) / 15) * 15; minutes >= MIN_VISIT; minutes -= 15) {
+      if (fits(must.map((x) => (x === n ? { ...x, minutes } : x)))) { options.push({ kind: "minutes", key: n.mustKey!, name: name(n), minutes }); break shorter; }
+    }
+  }
+  for (let end = Math.floor(ctx.end / 15) * 15 + 15; end < 24 * 60; end += 15) {
+    if (fits(must, end)) { options.push({ kind: "end", time: formatTime(end) }); break; }
+  }
+  if (must.length + pins.length > 1) {
+    const out = must.find((n) => fits(must.filter((x) => x !== n)));
+    if (out) options.push({ kind: "drop", key: out.mustKey!, name: name(out) });
+  }
+  const names = must.map((n) => `"${name(n)}"`).join(", ");
+  return new DayConflictError(
+    `${names} לא נכנס${must.length > 1 ? "ים" : ""} בין ${formatTime(ctx.start)} ל-${formatTime(ctx.end)}${ctx.dest !== null ? ", כולל הנסיעה חזרה" : ""}.`, options);
+}
+
+/** The same question before planning: do the places and the hours the user gave go together? */
+export async function checkMustFits(intent: PlannerInput["intent"], constraints: DayConstraints, sunset: string, deps: PlannerDeps = {}): Promise<DayConflictError | null> {
+  const must = constraints.must ?? [];
+  if (!must.length) return null;
+  const pinned = [...constraints.pinned].sort(byStart);
+  const origin = intent.origin ?? null;
+  const dest = constraints.destination;
+  const nodes = [...must, ...pinned].map((p) => p.place);
+  const originRow = origin ? nodes.push(asPlace(origin, -1001)) - 1 : null;
+  const destRow = dest ? nodes.push(asPlace(dest, -1002)) - 1 : null;
+  const { matrix } = await (deps.matrix ?? travelMatrix)(nodes);
+  const node = (place: PoiCandidate, k: number, over: Partial<Node>): Node =>
+    ({ a: { place, weather: null, notes: [], rejected: false }, k, minutes: visitMinutes(place), at: null, pinKey: null, rank: 0, ...over });
+  return mustConflict(
+    must.map((m, i) => node(m.place, i, { mustKey: m.key, ...(m.minutes !== null ? { minutes: m.minutes } : {}) })),
+    pinned.map((p, i) => node(p.place, must.length + i, { minutes: p.minutes, at: parseTime(p.start), pinKey: p.key })),
+    { start: parseTime(intent.start_time), end: parseTime(intent.end_time ?? "23:59"), sunset: parseTime(sunset), origin: originRow, dest: destRow, m: matrix },
+  );
 }
 
 /** Why the day has fewer stops than asked. Each suggestion is tried first, so it is known to work. */
@@ -381,10 +471,10 @@ function explainShortfall(s: Search, actual: number): CountShortfall {
   const got = actual === 0 ? "לא הצלחתי להכניס אף עצירה" : actual === 1 ? "נכנסת רק עצירה אחת" : `נכנסות רק ${actual}`;
   const count = (ctx: Partial<Ctx>) => {
     const r = search({ ...s, onlyCount: true, ctx: { ...s.ctx, ...ctx } });
-    return r ? r.free.length + s.pins.length : 0;
+    return r ? r.free.length + s.pins.length : 0; // required stops are among the free ones
   };
   const tips: string[] = [];
-  if (s.pool.length + s.pins.length < min) {
+  if (s.pool.length + s.pins.length + s.must.length < min) {
     tips.push("אין מספיק מקומות שמתאימים לבחירות ולמזג האוויר באזור; אפשר להוסיף סגנונות או לבחור אזור אחר");
   } else {
     for (const extra of [60, 120, 180]) {
@@ -396,7 +486,7 @@ function explainShortfall(s: Search, actual: number): CountShortfall {
     if (!tips.length) tips.push("לבחור אזור קרוב יותר לנקודת היציאה, או לשנות עצירה נעוצה");
   }
   if (actual >= 2) tips.push(`להסתפק ב-${actual} עצירות`);
-  return { min, max, actual, message: `ביקשת ${asked}, אבל בגלל הזמן והמרחקים ${got}. אפשר: ${tips.join("; או ")}.` };
+  return { min, max, actual, message: `${s.countAsked ? `ביקשת ${asked}, אבל ב` : "ב"}גלל הזמן והמרחקים ${got}. אפשר: ${tips.join("; או ")}.` };
 }
 
 // ── Revising a day the user already has ───────────────────────────────────────
@@ -409,6 +499,12 @@ export interface CurrentStop {
   pinKey: string | null;
   /** The user added, replaced, moved or timed it: it stays. */
   locked: boolean;
+  /** A place the user asked for by name (its key). Locked too. */
+  mustKey?: string | null;
+  /** The user set how long to stay: never shortened. */
+  exact?: boolean;
+  /** Its place in the day before anything was taken out (default: its place in this list). */
+  seq?: number;
 }
 
 export interface ReviseInput {
@@ -418,11 +514,15 @@ export interface ReviseInput {
   current: CurrentStop[];
   /** What the agent wants to add, best first. */
   adds: AssessedPlace[];
+  /** An added place that replaces a stop goes where that stop was: place id → the stop's `seq`. */
+  inPlaceOf?: ReadonlyMap<number, number>;
   /** Used only to get back up to the minimum number of stops. */
   spares: AssessedPlace[];
   /** Keep the current order (false only when the user asked for a new one). */
   keepOrder: boolean;
   sunset: string | null;
+  /** The user asked for a shorter day: visits are shortened before a stop is given up. */
+  shorten?: boolean;
 }
 
 export interface Revised {
@@ -463,7 +563,7 @@ export async function reviseDay(input: ReviseInput, deps: PlannerDeps = {}): Pro
 
   const current: Node[] = input.current.map((s, i) => ({
     a: s.a, k: i, minutes: s.minutes, at: s.at ? parseTime(s.at) : null, pinKey: s.pinKey, rank: 0,
-    kept: true, locked: s.locked, ...(input.keepOrder ? { seq: i } : {}),
+    kept: true, locked: s.locked, exact: s.exact, ...(s.mustKey ? { mustKey: s.mustKey } : {}), ...(input.keepOrder ? { seq: s.seq ?? i } : {}),
   }));
   const fixed = current.filter((n) => n.at !== null).sort((a, b) => a.at! - b.at!);
   let free = current.filter((n) => n.at === null);
@@ -474,6 +574,11 @@ export async function reviseDay(input: ReviseInput, deps: PlannerDeps = {}): Pro
 
   // Take out as few untouched stops as possible until the rest fits; the later ones first.
   let line = bestOrder(free, fixed, ctx);
+  for (const part of input.shorten && !line ? [0.85, 0.7, 0.6, 0.5] : []) {
+    const shorter = free.map((n) => ((n.locked && !n.mustKey) || n.exact ? n : { ...n, minutes: Math.min(n.minutes, Math.max(minStay(n.a.place), Math.round((n.minutes * part) / 5) * 5)) }));
+    line = bestOrder(shorter, fixed, ctx);
+    if (line) { free = shorter; break; }
+  }
   const pushedOut: PoiCandidate[] = [];
   while (!line) {
     const loose = free.filter((n) => !n.locked);
@@ -495,7 +600,16 @@ export async function reviseDay(input: ReviseInput, deps: PlannerDeps = {}): Pro
   // A stop the user added on purpose may take the day over the range; it isn't a reason to lose another.
   const max = Math.max(constraints.maxStops, free.length + fixed.length);
   const wanted = extraNodes.filter((n) => addIds.has(n.a.place.id));
-  let day = fill(wanted, fixed, max, ctx, free) ?? { free, line };
+  let day: { free: Node[]; line: Timeline } = { free, line };
+  for (const n of wanted) {
+    const seq = input.keepOrder ? input.inPlaceOf?.get(n.a.place.id) : undefined;
+    const there = seq === undefined ? null : insert(day.line, { ...n, seq, kept: true }, ctx);
+    if (!there || day.free.length + fixed.length >= max) continue;
+    // From here on it is a stop like the others, with its place in the order.
+    day = { free: [...day.free, there.stops.find((t) => t.node.a === n.a)!.node], line: there };
+  }
+  const placedIds = new Set(day.free.map((n) => n.a.place.id));
+  day = fill(wanted.filter((n) => !placedIds.has(n.a.place.id)), fixed, max, ctx, day.free) ?? day;
   if (day.free.length + fixed.length < constraints.minStops) {
     for (const leg of [MAX_LEG_MINUTES, 45, 60]) {
       day = fill(extraNodes, fixed, constraints.minStops, { ...ctx, leg }, day.free) ?? day;

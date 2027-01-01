@@ -74,6 +74,35 @@ export async function sendPasswordResetEmail(email: string, token: string) {
   });
 }
 
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** The user asked to hear when a plan is ready. `jobId` is ours (a uuid); the title is not. */
+export async function sendPlanReadyEmail(email: string, jobId: string, title: string) {
+  const link = `${process.env.FRONTEND_URL || APP_URL}/plan?id=${jobId}`;
+  const transporter = getTransporter();
+  if (!transporter) {
+    console.log(`\n[EMAIL - PLAN READY] Link: ${link}\n`);
+    return;
+  }
+  await transporter.sendMail({
+    from: FROM,
+    to: email,
+    subject: "המסלול שלך מוכן – Router",
+    html: `
+      <div dir="rtl" style="font-family:Arial,sans-serif;max-width:500px;margin:0 auto;padding:24px;background:#f8fafc;border-radius:12px">
+        <h2 style="color:#0d9e6e">המסלול שלך מוכן</h2>
+        <p style="color:#374151">סיימנו לתכנן את "${escapeHtml(title)}". הוא מחכה לך באתר, עם השעות, הנסיעות והטיפים.</p>
+        <a href="${link}" style="display:inline-block;margin:16px 0;padding:14px 28px;background:#047857;color:#fff;border-radius:10px;text-decoration:none;font-weight:bold;font-size:16px">
+          פתיחת המסלול
+        </a>
+        <p style="color:#6b7280;font-size:13px">קיבלת את המייל כי ביקשת הודעה כשהתכנון מסתיים. אפשר לבטל את זה במסך התכנון הבא.</p>
+        <hr style="border:none;border-top:1px solid #e5e7eb;margin:20px 0">
+        <p style="color:#9ca3af;font-size:12px">Router · routeril.com</p>
+      </div>
+    `,
+  });
+}
+
 /** True when real email can be sent (SMTP configured). Without it links are only logged. */
 export function canSendEmail(): boolean {
   return !!process.env.SMTP_HOST;

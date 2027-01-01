@@ -6,25 +6,20 @@
 // is the non-AI planner (src/lib/ai-route/generate.ts) with agent 3's weather rules: it runs when the
 // agents fail, time out or find nothing (the plan is then given back), and always when
 // ROUTE_PLANNER=basic (switchable on Vercel without a deploy; nothing is charged then).
+// The site plans in the background (POST /api/ai/plan-jobs); this one answers the request itself, for
+// pages opened before that.
 // An AI plan costs a free plan of the month or a credit: lib/ai-credits/plans.ts.
 
 import { NextRequest, NextResponse } from "next/server";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { getUserFromRequest } from "@/lib/auth/tokens";
-import { rawDb } from "@/lib/db/raw-client";
-import { NoCandidatesError } from "@/lib/ai-route/generate";
-import { planBasicRoute } from "@/lib/ai-route/backup";
-import { parseRouteRequest, type ApiRoute, type ParsedRouteRequest } from "@/lib/ai-route/http";
-import { ndjsonResponse, wantsNdjson, type StreamSend } from "@/lib/api/ndjson";
-import type { StepListener } from "@/lib/trip-agents/progress";
+import { ndjsonResponse, wantsNdjson } from "@/lib/api/ndjson";
 import { startPlan, type AiRun } from "@/lib/ai-credits/plans";
 import { rememberDevice } from "@/lib/ai-credits/devices";
 import { checkRateLimit } from "@/lib/auth/rate-limit";
-import { AgentsTimeoutError, planWithAgents, routePlanner } from "@/lib/trip-agents/wizard-planner";
-import { WeatherBlockedError } from "@/lib/trip-agents/fallback-weather";
-import { resolveTripDay } from "@/lib/trip-agents/wizard";
-import { findPinConflicts, PinConflictError, type PinConflict } from "@/lib/trip-agents/day-constraints";
-import { resolveConstraints } from "@/lib/trip-agents/day-request";
+import { formFailure, makeFormPlan, prepareForm, runFormPlan } from "@/lib/plan-jobs/form-plan";
+import { runningJobId, runningRefusal } from "@/lib/plan-jobs/store";
+import { routePlanner } from "@/lib/trip-agents/wizard-planner";
 
 // The agents take ~25-38 s (capped at 80 s); the backup ~1-3 s. Fluid compute is on (up to 300 s on Hobby).
 export const maxDuration = 90;
@@ -32,49 +27,22 @@ export const maxDuration = 90;
 /** On top of the monthly quota: each request also runs weather and place searches. */
 const RATE_LIMIT_PER_MIN = 6;
 
-const WEATHER_BLOCKED_MESSAGE = "בתאריך הזה מזג האוויר לא מאפשר לטייל בבטחה במקומות באזור (שיטפונות, גשם כבד או חום קיצוני). נסו תאריך אחר או אזור אחר";
-
-function fail(status: number, code: string, message: string, headers?: HeadersInit) {
-  return NextResponse.json(errorResponse(message, code), { status, headers });
-}
-
-/** Pinned stops that can't work: the user fixes them, nothing is moved for them. */
-function pinConflict(conflicts: PinConflict[]) {
-  return { code: "PIN_CONFLICT", message: conflicts.map((c) => c.message).join(" "), conflicts };
-}
-
 export async function POST(req: NextRequest) {
   const user = await getUserFromRequest(req);
-  if (!user) return fail(401, "AUTH_REQUIRED", "יש להתחבר כדי ליצור מסלול");
+  if (!user) return NextResponse.json(errorResponse("יש להתחבר כדי ליצור מסלול", "AUTH_REQUIRED"), { status: 401 });
 
-  const body = await req.json().catch(() => null);
-  const parsed = parseRouteRequest(body);
-  if (!parsed.ok) return fail(400, "VALIDATION_ERROR", parsed.message);
-  // Pin the real trip day once, so the agents, the backup planner and the weather check agree.
-  const day = resolveTripDay(parsed.value);
-  const input: ParsedRouteRequest = { ...parsed.value, date: day.date, dayStart: day.dayStart, dayEnd: day.dayEnd };
-  const withDay = (route: ApiRoute): ApiRoute => ({ ...route, trip_date: day.date, notice: day.notice });
-
-  let run: AiRun | null = null;
   try {
-    const { rows: regionRows } = await rawDb.query<{ id: number; name: string; slug: string }>(
-      `SELECT id, name, slug FROM regions WHERE name = $1 OR slug = $1 LIMIT 1`,
-      [input.region],
-    );
-    const region = regionRows[0];
-    if (!region) return fail(400, "UNKNOWN_REGION", "האזור שנבחר לא נמצא");
-
-    if (input.rules) {
-      input.constraints = await resolveConstraints(input.rules);
-      const conflicts = findPinConflicts(input.constraints, { dayStart: day.dayStart, dayEnd: day.dayEnd, origin: input.start });
-      if (conflicts.length) return NextResponse.json({ data: null, error: pinConflict(conflicts) }, { status: 422 });
-    }
+    const prepared = await prepareForm(await req.json().catch(() => null));
+    if ("error" in prepared) return NextResponse.json({ data: null, error: prepared.error }, { status: prepared.status });
 
     if (!(await checkRateLimit(`generate-route:${user.id}`, RATE_LIMIT_PER_MIN, 60_000))) {
-      return fail(429, "RATE_LIMITED", "יותר מדי בקשות, נסו שוב בעוד דקה", { "Retry-After": "60" });
+      return NextResponse.json(errorResponse("יותר מדי בקשות, נסו שוב בעוד דקה", "RATE_LIMITED"), { status: 429, headers: { "Retry-After": "60" } });
     }
+    const running = await runningJobId(user.id);
+    if (running) return NextResponse.json(runningRefusal(running), { status: 409 });
 
     // Charged only after the request is valid, so typos cost nothing.
+    let run: AiRun | null = null;
     if (routePlanner() === "agents") {
       await rememberDevice(req, user.id);
       const started = await startPlan(user, "plan_form");
@@ -86,93 +54,13 @@ export async function POST(req: NextRequest) {
     }
 
     // With `Accept: application/x-ndjson` the client gets the agents' progress live, then the
-    // route; otherwise one JSON response as before.
-    if (wantsNdjson(req)) {
-      return ndjsonResponse(async (send) => {
-        try {
-          const route = await planForUser(input, region, user.id, run, send);
-          send({ type: "result", data: withDay(route) });
-        } catch (err) {
-          await run?.finish(false); // no route came out of it: give the plan back
-          if (err instanceof NoCandidatesError) {
-            send({ type: "error", code: "NO_LOCATIONS", message: "לא נמצאו מקומות באזור שנבחר" });
-            return;
-          }
-          if (err instanceof PinConflictError) {
-            send({ type: "error", ...pinConflict(err.conflicts) });
-            return;
-          }
-          if (err instanceof WeatherBlockedError) {
-            send({ type: "error", code: "WEATHER_BLOCKED", message: WEATHER_BLOCKED_MESSAGE });
-            return;
-          }
-          console.error("[POST /api/ai/generate-route] stream", err);
-          send({ type: "error", code: "GENERATION_ERROR", message: "יצירת המסלול נכשלה. נסו שוב בעוד רגע" });
-        }
-      });
-    }
-
-    const route = await planForUser(input, region, user.id, run);
-    return NextResponse.json(successResponse(withDay(route)), { status: 200 });
+    // route; otherwise one JSON response.
+    if (wantsNdjson(req)) return ndjsonResponse((send) => runFormPlan(prepared.plan, user.id, run, send));
+    return NextResponse.json(successResponse(await makeFormPlan(prepared.plan, user.id, run)), { status: 200 });
   } catch (err) {
-    await run?.finish(false);
-    if (err instanceof NoCandidatesError) {
-      return fail(404, "NO_LOCATIONS", "לא נמצאו מקומות באזור שנבחר");
-    }
-    if (err instanceof PinConflictError) {
-      return NextResponse.json({ data: null, error: pinConflict(err.conflicts) }, { status: 422 });
-    }
-    if (err instanceof WeatherBlockedError) {
-      return fail(422, "WEATHER_BLOCKED", WEATHER_BLOCKED_MESSAGE);
-    }
-    // Details stay in server logs; the client gets a generic message.
-    console.error("[POST /api/ai/generate-route]", err);
-    return fail(500, "GENERATION_ERROR", "יצירת המסלול נכשלה. נסו שוב בעוד רגע");
+    const { status, error } = formFailure(err);
+    return NextResponse.json({ data: null, error }, { status });
   }
-}
-
-/**
- * 1. Trip agents (default); any failure falls through to 2. the non-AI planner with the weather
- * rules (also when ROUTE_PLANNER=basic: `run` is then null). The run is closed here: kept as an AI plan
- * when the agents made the route, given back when the backup did. `send` streams progress lines.
- */
-async function planForUser(
-  input: ParsedRouteRequest,
-  region: { id: number; name: string; slug: string },
-  userId: number | string,
-  run: AiRun | null,
-  send?: StreamSend,
-): Promise<ApiRoute> {
-  if (run) {
-    const started = Date.now();
-    try {
-      const onStep: StepListener | undefined = send && ((step, phase, detail) => send({ type: "step", step, phase, ...(detail ? { detail } : {}) }));
-      const agentRoute = await run.track(() => planWithAgents(input, region, undefined, onStep));
-      if (agentRoute) {
-        await run.finish(true);
-        console.info("[ai-route] planned", JSON.stringify({
-          userId, regionId: region.id, planner: "agents", stops: agentRoute.stops.length, ms: Date.now() - started,
-        }));
-        // Only this id marks the saved route as AI-made (lib/ai-credits/plans.ts isOwnAiPlan).
-        return { ...agentRoute, ai_run_id: run.id };
-      }
-      console.warn("[ai-route] agents found fewer than 2 stops; using the backup planner");
-    } catch (err) {
-      if (err instanceof PinConflictError) throw err; // the backup can't solve it either
-      console.error(`[ai-route] agents ${err instanceof AgentsTimeoutError ? "timed out" : "failed"}; using the backup planner`, err);
-    }
-    await run.finish(false);
-    send?.({ type: "step", step: "fallback", phase: "start", detail: "הסוכנים לא סיימו בזמן — עובר לתכנון מהיר" });
-  }
-
-  if (input.constraints) {
-    const { planConstrainedBackup } = await import("@/lib/trip-agents/constrained-backup");
-    const route = await planConstrainedBackup(input, region);
-    send?.({ type: "step", step: "fallback", phase: "done", detail: `${route.stops.length} עצירות` });
-    console.info("[ai-route] planned", JSON.stringify({ userId, regionId: region.id, planner: "constrained-basic", stops: route.stops.length }));
-    return route;
-  }
-  return planBasicRoute(input, region, userId, send);
 }
 
 export { OPTIONS } from "@/lib/api/cors";

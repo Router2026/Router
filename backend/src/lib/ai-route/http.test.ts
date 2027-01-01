@@ -81,7 +81,7 @@ describe("toApiRoute", () => {
       location_id: 55, poi_name: "בניאס", category: "מעיין", latitude: 33.24, longitude: 35.69,
       main_image: "img.jpg", order_index: 0, arrival_time: "09:00", departure_time: "10:30",
       duration_minutes: 90, drive_minutes_from_prev: 0, distance_from_prev_km: 0,
-      smart_insight: "עצירה מרעננת ליד המים, מתאימה למנוחה ולטבילה.",
+      smart_insight: "עצירה שקטה ליד המים, מתאימה למנוחה.",
     });
   });
 

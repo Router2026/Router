@@ -3,7 +3,7 @@
 import { useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { api, type AiSettings } from '../../api';
+import { api, type AiSettings, type AiUsage } from '../../api';
 import LoadError from '../LoadError';
 import { C } from '../community/routeFacts';
 
@@ -31,7 +31,18 @@ const FIELDS: [keyof AiSettings, string, string][] = [
   ['free_monthly_plans', 'תכנונים חינם לחודש, לכל משתמש', '1'], ['daily_cap_usd', 'תקרת הוצאה יומית (דולר)', '0.01'],
   ['warn_percent', 'התראה כשמגיעים לאחוז מהתקרה', '1'], ['monthly_contribution_credits', 'מקסימום קרדיטים על תרומה בחודש', '1'],
 ];
-const KINDS: Record<string, string> = { plan_form: 'טופס תכנון', plan_text: 'תכנון חופשי', plan_bucket: 'סידור סל', plan_revise: 'עדכון מסלול', assistant: 'עוזר הטיולים', route_search: 'חיפוש חכם' };
+const KINDS: Record<string, string> = { plan_form: 'טופס תכנון', plan_text: 'תכנון חופשי', understand: 'הבנת בקשה', chat: 'שיחה על מסלול', plan_bucket: 'סידור סל', plan_revise: 'עדכון מסלול', assistant: 'עוזר הטיולים', route_search: 'חיפוש חכם' };
+
+const PLANNER_STEP: Record<string, string> = { understood: 'הובן', planned: 'נבנה', failed: 'לא נבנה', corrected: 'תוקן' };
+
+/** One planner event in a line. The data is a log (backend lib/trip-agents/events.ts), so every field may be missing. */
+function plannerLine({ kind, data: d }: AiUsage['planner'][number]): string {
+  const list = (v: unknown) => (Array.isArray(v) ? v : []);
+  if (kind === 'understood') return [list(d.said).at(-1), list(d.issues).length ? `בעיות: ${list(d.issues).join(', ')}` : '', d.question ? `נשאל: ${d.question}` : ''].filter(Boolean).join(' · ');
+  if (kind === 'planned') return [d.title, `${list(d.stops).length} עצירות`, `${Math.round(Number(d.ms ?? 0) / 1000)} שנ׳`, d.source === 'backup' ? 'בלי הסוכנים' : '', list(d.unmet).join(', ')].filter(Boolean).join(' · ');
+  if (kind === 'corrected') return [d.text || 'עריכה ידנית', list(d.changes).join(', '), d.failed ? `נכשל: ${d.failed}` : ''].filter(Boolean).join(' · ');
+  return [d.code, d.message].filter(Boolean).join(' · ');
+}
 
 function Settings({ settings }: Readonly<{ settings: AiSettings }>) {
   const qc = useQueryClient();
@@ -106,6 +117,7 @@ export default function AdminAi() {
       <Card title="לפי סוג"><Table head={['סוג', 'פעמים', 'עלות', 'ממוצע']} empty="אין שימוש עדיין" rows={data.kinds.map(k => [KINDS[k.kind] ?? k.kind, k.runs, usd(k.cost_usd), usd(k.avg_usd)])} /></Card>
       <Card title="משתמשים כבדים"><Table head={['שם', 'תכנונים', 'סך הפעלות', 'עלות', 'קרדיטים']} empty="אין שימוש עדיין" rows={data.heavy_users.map(u => [u.name, u.plans, u.runs, usd(u.cost_usd), u.balance])} /></Card>
       <Card title="קרדיטים של משתמש"><Credits /></Card>
+      <Card title="שיחות תכנון אחרונות" note="מה ביקשו במילים, מה הובן, מה נבנה ומה תוקן אחר כך. מקום היציאה לא נשמר."><Table head={['מתי', 'מי', 'שלב', 'פרטים']} empty="אין שיחות עדיין" rows={(data.planner ?? []).map(e => [new Date(e.created_at).toLocaleString('he-IL'), e.name ?? 'משתמש שנמחק', PLANNER_STEP[e.kind] ?? e.kind, plannerLine(e)])} /></Card>
       <Card title="חשבונות שנראים של אותו אדם" note="תיבת מייל זהה, או אותו מכשיר. המכסה והקרדיטים שלהם משותפים."><Table head={['לפי', 'חשבונות']} empty="לא נמצאו" rows={data.duplicates.map(d => [d.reason === 'email' ? 'מייל' : 'מכשיר', d.users.map(u => u.name).join(', ')])} /></Card>
       <Card title="הפעלות אחרונות"><Table head={['מתי', 'מי', 'סוג', 'טוקנים', 'עלות', 'מצב']} empty="אין שימוש עדיין" rows={data.recent.map(r => [new Date(r.created_at).toLocaleString('he-IL'), r.name ?? 'אורח', KINDS[r.kind] ?? r.kind, (r.input_tokens + r.output_tokens).toLocaleString('he-IL'), usd(r.cost_usd), r.status])} /></Card>
     </>

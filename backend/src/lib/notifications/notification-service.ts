@@ -4,7 +4,7 @@ import { rawDb } from "@/lib/db/raw-client";
 import { userImageSql } from "@/lib/users/user-image";
 import { PUBLIC_NAME, PUBLIC_USERNAME } from "@/lib/users/public-name";
 
-export type NotificationType = "new_route" | "new_report" | "new_follower" | "report_confirmed" | "credits" | "ai_budget" | "route_review";
+export type NotificationType = "new_route" | "new_report" | "new_follower" | "report_confirmed" | "credits" | "ai_budget" | "route_review" | "plan_ready" | "plan_failed";
 
 export interface Notification {
   id: number;
@@ -20,6 +20,8 @@ export interface Notification {
   actor_username: string | null;
   actor_avatar: string | null;
   actor_badge: string | null;
+  /** The AI plan this is about (migration 0040). */
+  plan_job_id: string | null;
   created_at: Date;
   read: boolean;
 }
@@ -33,7 +35,7 @@ export async function listNotifications(userId: number): Promise<{ items: Notifi
               n.report_id, COALESCE(l.name, cr.poi_name) AS report_place, cr.location_id AS report_location_id,
               n.actor_id, CASE WHEN u.id IS NOT NULL THEN ${PUBLIC_NAME} END AS actor_name,
               ${PUBLIC_USERNAME} AS actor_username, ${userImageSql("avatar")} AS actor_avatar, u.badge_type AS actor_badge,
-              n.created_at, n.read_at IS NOT NULL AS read
+              to_jsonb(n)->>'plan_job_id' AS plan_job_id, n.created_at, n.read_at IS NOT NULL AS read
        FROM   notifications n
        LEFT   JOIN users u ON u.id = n.actor_id
        LEFT   JOIN routes r ON r.id = n.route_id
@@ -81,6 +83,12 @@ export function notifyUser(userId: number, type: NotificationType, about: { acto
      ON CONFLICT DO NOTHING`,
     [userId, type, about.actor ?? null, about.route ?? null, about.report ?? null, about.body?.slice(0, 300) ?? null],
   ));
+}
+
+/** The AI plan is ready, or didn't work out. The text is ours and the title; the row opens the plan. */
+export function notifyPlan(userId: number, jobId: string, type: "plan_ready" | "plan_failed", body: string): Promise<void> {
+  return quietly(type, rawDb.query(
+    `INSERT INTO notifications (user_id, type, body, plan_job_id) VALUES ($1, $2, $3, $4)`, [userId, type, body.slice(0, 300), jobId]));
 }
 
 export function notifyAdmins(type: NotificationType, body: string): Promise<void> {

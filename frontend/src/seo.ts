@@ -66,6 +66,7 @@ export const PAGE_SEO: Record<string, SeoInfo> = {
   AdminPlaces:     { title: 'ניהול מקומות', ...PRIVATE },
   AdminGoogleSync: { title: 'סנכרון גוגל', ...PRIVATE },
   AdminImportPlaces: { title: 'ייבוא מקומות', ...PRIVATE },
+  PlanOpen:        { title: 'התכנון שלי', ...PRIVATE },
   AgentPlanner:    { title: 'מתכנן הסוכנים', ...PRIVATE },
   Notifications:   { title: 'התראות', ...PRIVATE },
   Favorites:       { title: 'מועדפים', ...PRIVATE },

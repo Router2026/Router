@@ -621,12 +621,14 @@ export interface Contributor {
 
 export interface FollowPerson { id: number; name: string; username: string | null; avatar_url: string | null; badge_type: string | null }
 
-export type NotificationType = 'new_route' | 'new_report' | 'new_follower' | 'report_confirmed' | 'credits' | 'ai_budget' | 'route_review';
+export type NotificationType = 'new_route' | 'new_report' | 'new_follower' | 'report_confirmed' | 'credits' | 'ai_budget' | 'route_review' | 'plan_ready' | 'plan_failed';
 export interface AppNotification {
   id: number; type: NotificationType; body: string | null;
   route_id: number | null; route_name: string | null;
   report_id: number | null; report_place: string | null; report_location_id: number | null;
   actor_id: number | null; actor_name: string | null; actor_username: string | null; actor_avatar: string | null; actor_badge: string | null;
+  /** The AI plan it is about. */
+  plan_job_id?: string | null;
   created_at: string; read: boolean;
 }
 
@@ -661,6 +663,8 @@ export interface AiUsage {
   kinds: { kind: string; runs: number; cost_usd: number; avg_usd: number }[];
   heavy_users: { id: number; name: string; email: string; plans: number; runs: number; cost_usd: number; balance: number }[];
   recent: { id: string; user_id: number | null; name: string | null; kind: string; status: string; paid_with: string; model: string | null; input_tokens: number; output_tokens: number; cost_usd: number; created_at: string }[];
+  /** What people asked the planner for in words, and what came of it. */
+  planner: { conversation_id: string; name: string | null; kind: string; data: Record<string, unknown>; created_at: string }[];
   duplicates: { reason: 'email' | 'device'; users: { id: number; name: string; email: string }[] }[];
 }
 export interface RouteToReview { id: number; name: string; user_id: number; creator_name: string; description: string | null; stops: string[]; review_status: ReviewStatus | null; created_at: string }
@@ -990,6 +994,12 @@ export interface AgentPlanStop {
   tip: string | null; reason?: string; conditions: string[];
   /** The user's pinned stop: fixed place, time and length. */
   pinnedKey?: string;
+  /** A place the user asked for by name: it stays in the day, its hour may move. */
+  mustKey?: string;
+  /** That day's opening hours from the site's data; null when there are none. */
+  hours?: string | null;
+  /** Travellers' recent reports from this place, newest first. */
+  reports?: { type: string; text: string; date: string; danger: boolean }[];
   /** What the user did to this stop by hand; an update by the agent leaves such a stop alone. */
   edits?: StopEdit[];
 }
@@ -1017,6 +1027,10 @@ export interface AgentPlan {
   /** Fewer stops than asked, and why. */
   shortfall?: { min: number; max: number; actual: number; message: string };
   pinRisks?: { key: string; name: string; codes: string[]; message: string }[];
+  /** "estimate": drives are worked out from the distance, not from live roads. */
+  travelSource?: string;
+  /** Short Hebrew notes about how the day came out. */
+  notes?: string[];
   /** What the day doesn't meet or nobody checked (backend lib/trip-agents/plan-check.ts). */
   check?: PlanCheck;
   /** Kept on this side across updates: places the user took out, never to be suggested again. */
@@ -1080,13 +1094,92 @@ export type PlanTweak = 'less_driving' | 'easier' | 'more_water' | 'shorter';
 /** One line of an agents progress stream. `detail` (on 'done') says what the agent found. */
 export type AgentStepEvent = { type: 'step'; step: AgentStep; phase: 'start' | 'done'; detail?: string };
 export type StreamEvent<T> = AgentStepEvent | { type: 'result'; data: T } | { type: 'error'; code: string; message: string };
-export type AgentEvent = StreamEvent<{ plan: AgentPlan; debug?: Record<string, unknown> }>;
+
+// ── AI plans in the background (backend lib/plan-jobs) ──────────────────────
+
+export type PlanJobKind = 'form' | 'text';
+/** One progress line. `at`: when it happened, by this device's clock (api.planJobs corrects for the server's). */
+export interface PlanJobStep { step: AgentStep; phase: 'start' | 'done'; detail?: string; at: number }
+export interface PlanJob {
+  id: string; kind: PlanJobKind; status: 'running' | 'ready' | 'failed' | 'canceled';
+  title: string;
+  /** The request in words. */
+  asked: string;
+  steps: PlanJobStep[];
+  /** Why it failed. NEEDS_INPUT: the user has to decide something first. Never charged. */
+  error: { code: string; message: string } | null;
+  /** The trip it was saved as. */
+  route_id: number | null;
+  notify_email: boolean;
+  created_at: string; finished_at: string | null;
+}
+/** What the free-text page keeps with its request, to show it again. */
+export interface TextPlanView { reply: UnderstandReply; log: { who: 'me' | 'router'; text: string }[] | null }
+export interface PlanJobDetail extends PlanJob {
+  /** Email works and the account's address is verified. */
+  can_email: boolean;
+  /** When it started, by this device's clock. */
+  startedAt: number;
+  /** While it runs: the first day that holds together. */
+  draft?: { plan: AgentPlan } | null;
+  /** Once it is over: the request, what the page kept with it, and the outcome (by kind and status). */
+  request?: unknown; view?: unknown; result?: unknown;
+}
+export interface PlanJobRequest { kind: PlanJobKind; request: unknown; view: unknown }
+
+/** Server times → this device's clock, so "12 seconds" is right on a phone whose clock is off. */
+function toLocalClock<T extends PlanJob>(job: T, serverNow: number): T & { startedAt: number } {
+  const shift = Date.now() - serverNow;
+  return { ...job, steps: job.steps.map((s) => ({ ...s, at: s.at + shift })), startedAt: Date.parse(job.created_at) + shift };
+}
+
+// ── The conversation before and after the plan (backend lib/trip-agents/understanding.ts) ──
+
+/** Kept by the client and sent back as is with the next sentence. Only these fields are read here. */
+export interface Understanding {
+  id: string;
+  said: string[];
+  known: { said: string; found: { name: string; locationId: number | null } | null }[];
+  rejected: { id: number | null; name: string }[];
+  reading: {
+    places: { name: string; role: 'must' | 'area' | 'start' | 'end' | 'avoid'; minutes: number | null; time: string | null }[];
+    start_time: string | null; return_time: string | null; day_hours: number | null; min_stops: number | null;
+    group: 'solo' | 'couple' | 'family' | 'friends' | null; small_kids: boolean; stroller: boolean; dog: boolean;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+}
+export interface PlannerOption { value: string; label: string; point?: { lat: number; lng: number; label: string }; /** Ask the device where it is. */ locate?: boolean }
+export interface PlannerIssue { id: string; message: string; blocking: boolean; options: PlannerOption[] }
+export interface UnderstandReply {
+  understanding: Understanding;
+  recap: string;
+  items: { kind: 'area' | 'must' | 'date' | 'start' | 'return' | 'people' | 'stops' | 'wishes'; text: string; assumed?: boolean }[];
+  weather: string | null;
+  notice: string | null;
+  question: { id: string; text: string; options: PlannerOption[] } | null;
+  issues: PlannerIssue[];
+  ready: boolean;
+}
+export interface PlanChatRequest {
+  understanding: Understanding;
+  date: string;
+  day: Omit<ReviseRequest['day'], 'stops'> & { endTime: string; stops: (ReviseRequest['day']['stops'][number] & { must: boolean; category?: string })[] };
+}
+
+/** GET /api/routes/:id/day-check: what changed at a saved route's stops since it was planned. */
+export interface TripDayCheck {
+  date: string;
+  alerts: { locationId: number | null; name: string; kind: 'report' | 'closed' | 'weather'; message: string }[];
+  /** false: the forecast couldn't be read, or the day is too far for one. */
+  weatherChecked: boolean;
+}
 
 /**
  * POSTs to an NDJSON progress endpoint, calls onEvent per line, and resolves with the final line
  * (result or error). Non-2xx responses (validation, quota, auth) throw ApiError like apiFetch.
  */
-async function postNdjson<T>(path: string, body: unknown, onEvent: (e: StreamEvent<T>) => void, signal?: AbortSignal): Promise<StreamEvent<T>> {
+async function postNdjson<T, E extends { type: string } = StreamEvent<T>>(path: string, body: unknown, onEvent: (e: E) => void, signal?: AbortSignal): Promise<E> {
   const token = _token ?? localStorage.getItem(TOKEN_KEY);
   const res = await fetch(`${BASE_URL}${path}`, {
     method: 'POST',
@@ -1107,11 +1200,11 @@ async function postNdjson<T>(path: string, body: unknown, onEvent: (e: StreamEve
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
-  let last: StreamEvent<T> = { type: 'error', code: 'NO_RESULT', message: 'השרת לא החזיר תוצאה. נסו שוב.' };
+  let last = { type: 'error', code: 'NO_RESULT', message: 'השרת לא החזיר תוצאה. נסו שוב.' } as unknown as E;
   const handle = (line: string) => {
     if (!line.trim()) return;
     try {
-      const ev = JSON.parse(line) as StreamEvent<T>;
+      const ev = JSON.parse(line) as E;
       if (ev.type !== 'step') last = ev;
       onEvent(ev);
     } catch { /* ignore a malformed line */ }
@@ -1133,19 +1226,6 @@ async function streamResult<T>(path: string, body: unknown, onStep: (e: AgentSte
   if (last.type === 'result') return last.data;
   if (last.type === 'error') throw new ApiError(last.message, last.code, 500);
   throw new ApiError('השרת לא החזיר תוצאה. נסו שוב.', 'NO_RESULT', 500);
-}
-
-/** POST /api/ai/generate-route with live agent progress. */
-export function streamGenerateRoute(body: AiRouteRequest, onStep: (e: AgentStepEvent) => void, signal?: AbortSignal): Promise<AiRoute> {
-  return streamResult<AiRoute>('/ai/generate-route', body, onStep, signal);
-}
-
-/** POST /api/ai/trip-agents — free text → plan, with live agent progress. Resolves with the final line. */
-export function streamTripAgents(
-  query: string, onEvent: (e: AgentEvent) => void, signal?: AbortSignal,
-  tweak?: { tweak: PlanTweak; near?: { lat: number; lng: number } | null },
-): Promise<AgentEvent> {
-  return postNdjson('/ai/trip-agents', { query, ...tweak }, onEvent, signal);
 }
 
 /** POST /api/trip-bucket/smart-build with live agent progress. */
@@ -1355,13 +1435,40 @@ export const api = {
 
   // ── Trips (AI generator routes) ──────────────────────────────
   ai: {
-    /** Plans a route from DB locations only. Pass an AbortSignal to support cancel. */
-    generateRoute: async (body: AiRouteRequest, signal?: AbortSignal): Promise<AiRoute> =>
-      (await apiFetch<{ data: AiRoute }>('/ai/generate-route', { method: 'POST', body: JSON.stringify(body), signal })).data,
     reviseRoute: async (body: ReviseRequest, signal?: AbortSignal): Promise<AiRoute> =>
       (await apiFetch<{ data: AiRoute }>('/ai/revise-route', { method: 'POST', body: JSON.stringify(body), signal })).data,
+    /** One turn of the conversation before the plan: a sentence, or a button. */
+    understand: async (body: { current: Understanding | null; message?: string; answer?: { value: string; label: string; point?: PlannerOption['point'] } }, signal?: AbortSignal): Promise<UnderstandReply> =>
+      (await apiFetch<{ data: UnderstandReply }>('/ai/trip-agents/understand', { method: 'POST', body: JSON.stringify(body), signal })).data,
+    /** A sentence about the plan on screen → the same day with only that changed. */
+    chatPlan: async (body: PlanChatRequest, signal?: AbortSignal): Promise<{ plan: AgentPlan; revision: Revision; understanding: Understanding }> =>
+      (await apiFetch<{ data: { plan: AgentPlan; revision: Revision; understanding: Understanding } }>('/ai/trip-agents/chat', { method: 'POST', body: JSON.stringify(body), signal })).data,
     dayCheck: async (body: AiRouteRequest, signal?: AbortSignal): Promise<DayCheck> =>
       (await apiFetch<{ data: DayCheck }>('/ai/day-check', { method: 'POST', body: JSON.stringify(body), signal })).data,
+  },
+
+  /** AI plans: they run on the server, whether or not the page stays open. */
+  planJobs: {
+    create: async (body: PlanJobRequest): Promise<string> =>
+      (await apiFetch<{ data: { id: string } }>('/ai/plan-jobs', { method: 'POST', body: JSON.stringify(body) })).data.id,
+    list: async (): Promise<PlanJob[]> => {
+      const { now, items } = (await apiFetch<{ data: { now: number; items: PlanJob[] } }>('/ai/plan-jobs')).data;
+      return items.map((j) => toLocalClock(j, now));
+    },
+    /** watch=1: it is on screen now, so no email is needed. */
+    get: async (id: string): Promise<PlanJobDetail> => {
+      const { now, ...job } = (await apiFetch<{ data: PlanJobDetail & { now: number } }>(`/ai/plan-jobs/${id}?watch=1`)).data;
+      return toLocalClock(job, now);
+    },
+    /** The same request as a new plan. Returns its id. */
+    retry: async (id: string): Promise<string> =>
+      (await apiFetch<{ data: { id: string } }>(`/ai/plan-jobs/${id}/retry`, { method: 'POST' })).data.id,
+    cancel: async (id: string): Promise<boolean> =>
+      (await apiFetch<{ data: { canceled: boolean } }>(`/ai/plan-jobs/${id}/cancel`, { method: 'POST' })).data.canceled,
+    patch: async (id: string, change: { notify_email?: boolean; route_id?: number; seen?: true }): Promise<void> => {
+      await apiFetch(`/ai/plan-jobs/${id}`, { method: 'PATCH', body: JSON.stringify(change) });
+    },
+    remove: async (id: string): Promise<void> => { await apiFetch(`/ai/plan-jobs/${id}`, { method: 'DELETE' }); },
   },
 
   trips: {
@@ -1369,6 +1476,8 @@ export const api = {
     /** `key` is the `s` of a shared link: it lets people outside the trip open it. */
     get: async (id: string, key?: string | null): Promise<Trip> =>
       mapTrip((await apiFetch<{ data: any }>(`/routes/${id}${key ? `?s=${encodeURIComponent(key)}` : ''}`)).data),
+    dayCheck: async (id: string, date: string, key?: string | null): Promise<TripDayCheck> =>
+      (await apiFetch<{ data: TripDayCheck }>(`/routes/${id}/day-check?date=${date}${key ? `&s=${encodeURIComponent(key)}` : ''}`)).data,
     create: async (data: Partial<Trip> & { region_id?: number; ai_run_id?: string }): Promise<Trip> => mapTrip((await apiFetch<{ data: any }>('/routes', { method: 'POST', body: JSON.stringify(data) })).data),
     update: async (id: string, data: Partial<Trip>): Promise<Trip> =>
       mapTrip((await apiFetch<{ data: any }>(`/routes/${id}`, { method: 'PATCH', body: JSON.stringify(data) })).data),

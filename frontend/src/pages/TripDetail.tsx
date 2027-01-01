@@ -12,7 +12,10 @@ import { frameTexts } from "../utils/savedTrip";
 import StopPopup from "../components/StopPopup";
 import { fromMinutes, googleMapsRouteUrl, toMinutes } from "../utils/routeSchedule";
 import { api } from "../api";
-import TripExportButtons from "../components/TripExportButtons";
+import DayActions from "../components/DayActions";
+import TripDayAlerts from "../components/TripDayAlerts";
+import { tripPacking, wazeUrl } from "../utils/dayShare";
+import { localDate } from "../utils/liveTrip";
 import TripCollabPanel from "../components/TripCollabPanel";
 import TripConditions from "../components/TripConditions";
 import { useAuth } from "../context/AuthContext";
@@ -277,6 +280,11 @@ export default function TripDetail() {
 
           {trip.conditions && <TripConditions conditions={trip.conditions} />}
 
+          {/* Only for a day that is still ahead. */}
+          {!fromOffline && trip.conditions?.date >= localDate() && (
+            <TripDayAlerts tripId={tripId} date={trip.conditions.date} shareKey={linkKey} style={{ background: "#fff", borderRadius: 16, padding: "16px 20px", marginBottom: 16, boxShadow: "0 2px 12px rgba(0,0,0,0.06)", textAlign: "right" }} />
+          )}
+
           {/* Map */}
           {stopsWithCoords.length > 0 && (
             <div ref={mapBox} className="desk-side desk-map" style={{ marginBottom: 16 }}>
@@ -347,14 +355,21 @@ export default function TripDetail() {
                       {stop.category && <div style={{ fontSize: 12, color: "#64748b" }}>{stop.category}</div>}
                     </div>
                   </div>
-                  {stop.location_id && (
-                    <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                      <button type="button"
+                  {(stop.location_id || stopsWithCoords.includes(stop)) && (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
+                      {stopsWithCoords.includes(stop) && (
+                        <a href={wazeUrl(stop.latitude, stop.longitude)} target="_blank" rel="noopener noreferrer" aria-label={`ניווט ל${stop.poi_name}`}
+                          onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}
+                          style={{ display: "inline-flex", alignItems: "center", gap: 5, minHeight: 32, padding: "4px 12px", borderRadius: 10, border: "1.5px solid #0d9e6e", background: "#0d9e6e", color: "#fff", fontSize: 12.5, fontWeight: 800, textDecoration: "none", boxSizing: "border-box" }}>
+                          <Navigation size={13} aria-hidden="true" /> ניווט
+                        </a>
+                      )}
+                      {stop.location_id && <button type="button"
                         onClick={e => { e.stopPropagation(); navigate(`/POIDetail?id=${stop.location_id}`); }}
                         onKeyDown={e => e.stopPropagation()}
                         style={{ minHeight: 32, padding: "4px 12px", borderRadius: 10, border: "1.5px solid #0d9e6e", background: "#fff", color: "#0d9e6e", fontSize: 12.5, fontWeight: 800, cursor: "pointer", fontFamily: "Heebo, sans-serif" }}>
                         פרטים על המקום
-                      </button>
+                      </button>}
                       {stopsWithCoords.includes(stop) && (
                         <span style={{ fontSize: 12, color: "#64748b", alignSelf: "center" }}>לחצו על הכרטיס להצגה במפה</span>
                       )}
@@ -382,7 +397,7 @@ export default function TripDetail() {
           {(trip.stops || []).length > 0 && (
             <button onClick={() => navigate(`/TripLive?id=${trip.id}`)}
               style={{ width: "100%", marginBottom: 12, padding: "16px", border: "none", borderRadius: 16, background: "#1a2e2a", color: "#fff", fontSize: 16, fontWeight: 800, cursor: "pointer", fontFamily: "Heebo, sans-serif" }}>
-              יוצאים לדרך – מצב טיול
+              התחלנו! מצב טיול
             </button>
           )}
 
@@ -413,7 +428,8 @@ export default function TripDetail() {
               : savedOffline ? "✓ שמור במכשיר לשימוש בלי קליטה (הקישו להסרה)" : "שמור לשימוש בלי קליטה"}
           </button>
 
-          <TripExportButtons trip={trip} />
+          <DayActions trip={trip} packing={tripPacking(trip)} showNavigation={false}
+            link={trip.is_public ? tripShareUrl(tripId) : linkKey ? tripShareUrl(tripId, linkKey) : trip.link_shared && trip.share_key ? tripShareUrl(tripId, trip.share_key) : null} />
 
           {first && (
             <a href={`https://waze.com/ul?ll=${first.latitude},${first.longitude}&navigate=yes`} target="_blank" rel="noopener noreferrer"

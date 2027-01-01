@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useUnreadCount } from '../hooks/useUserProfile';
+import PlanJobBar from './planner/PlanJobBar';
 import { PAGE_SEO, applySeo } from '../seo';
 
 // Inactive nav icon + label colour: #64748b on white is 4.8:1, past WCAG AA for small text.
@@ -69,6 +70,7 @@ export default function Layout({ children, currentPageName }: Readonly<{ childre
       </a>
 
       <main id="main-content" className="app-main" tabIndex={-1} style={{ flex: 1, paddingBottom: showNav ? 72 : 0, paddingTop: 'var(--safe-top)', width: '100%', overflowX: 'hidden', outline: 'none' }}>
+        <PlanJobBar enabled={!!user && !isGuest} />
         {children}
       </main>
 

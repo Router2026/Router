@@ -63,6 +63,8 @@ export interface PlannedStop {
   conditions: ConditionNote[];
   /** Set on a stop the user pinned (day-constraints.ts): its place, time and length are fixed. */
   pinnedKey?: string;
+  /** Set on a place the user asked for by name: it is always in the day, at the best hour. */
+  mustKey?: string;
 }
 
 export type DropReason = "too_many_stops" | "second_hard_hike" | "hiking_limit" | "no_daylight" | "day_full" | "too_far" | "past_end_time";

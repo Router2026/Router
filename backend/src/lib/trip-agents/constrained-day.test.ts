@@ -245,7 +245,7 @@ describe('request → constraints → route', () => {
     const r = await runReviewAgent({
       query: 'q', intent, plan: first, pool: AREA, today: '2026-12-25',
       conditions: { date: '2026-12-26', forecastAvailable: false, approved, approvedSpares: [], rejected: [], pinned, sunrise: null, sunset: '16:42' },
-    }, { client: { messages: { create } } as never })
+    }, { client: { messages: { create } } as never, fetchWeather: async (ps) => ps.map(() => null) })
     expect(problems(r.plan, input.constraints!)).toEqual([])
     expect((create.mock.calls as unknown[][])[0][0]).toMatchObject({ messages: [{ content: expect.stringContaining('fixed_by_user') }] })
   })

@@ -121,7 +121,7 @@ export function assertConstraints(plan: PipelineResult["plan"], req: Pick<Parsed
 /** Agents result → the route planner's existing response shape. */
 export function agentsToApiRoute(r: PipelineResult, req: ParsedRouteRequest, region: { id: number; name: string }): ApiRoute {
   const totalMinutes = Math.max(0, parseTime(r.plan.endTime) - parseTime(req.dayStart));
-  const reasons = stopReasons(r.plan, !!req.start);
+  const reasons = stopReasons(r.plan, !!req.start, r.conditions.date);
   return {
     name: r.summary.title,
     description: r.summary.overview,

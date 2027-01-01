@@ -11,7 +11,9 @@ export { normalizeName, sanitizeForPrompt, DESCRIPTION_MAX_CHARS } from "./text"
 import type { Candidate, LatLng } from "./types";
 
 export interface CandidateQuery {
-  regionId: number;
+  /** null: no region, only what is within `withinKm` of `start`. */
+  regionId: number | null;
+  withinKm?: number;
   /** Hebrew categories to include. `null` means any category in the region. */
   categories: string[] | null;
   start?: LatLng | null;
@@ -63,7 +65,8 @@ WITH base AS (
       ST_SetSRID(ST_MakePoint($4::float8, $3::float8), 4326)::geography
     ) END AS distance_m
   FROM locations l
-  WHERE l.region_id = $1
+  WHERE ($1::int IS NULL OR l.region_id = $1)
+    AND ($8::float8 IS NULL OR ST_DWithin(l.geom::geography, ST_SetSRID(ST_MakePoint($4::float8, $3::float8), 4326)::geography, $8::float8))
     AND ($2::text[] IS NULL OR l.category = ANY($2::text[]))
     AND l.latitude IS NOT NULL
     AND l.longitude IS NOT NULL
@@ -149,6 +152,7 @@ async function queryRows(q: CandidateQuery): Promise<CandidateRow[]> {
     q.seed ?? "",
     q.perCategory ?? DEFAULT_PER_CATEGORY,
     q.limit ?? DEFAULT_CANDIDATE_LIMIT,
+    q.withinKm ? q.withinKm * 1000 : null,
   ]);
   return rows;
 }

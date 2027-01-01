@@ -84,6 +84,23 @@ describe('starting an AI plan', () => {
     db([open, usage({ account: null, used: null })])
     expect(await startPlan(user, 'plan_form')).toMatchObject({ refused: { status: 403, code: 'UNVERIFIED' } })
   })
+  it('in the background: takes nothing at the start, one plan when it is ready, nothing when it is not', async () => {
+    db([open, usage({ used: 0 }), ['AS free', [{ free: 5 }]], ['INSERT INTO ai_free_usage', [{ used: 1 }]]])
+    const taken = () => query.mock.calls.filter(([sql]) => /INTO ai_free_usage|UPDATE credit_wallets/.test(sql as string)).length
+    const begin = async () => { const out = await startPlan(user, 'plan_text', true); if (!('run' in out)) throw new Error('refused'); return out.run }
+    await (await begin()).finish(false)
+    expect(taken()).toBe(0)
+    expect(ran('ai_plan_refund')).toBe(false)
+    const run = await begin()
+    expect(taken()).toBe(0)
+    await run.finish(true); await run.finish(true)
+    expect(taken()).toBe(1)
+    expect(query.mock.calls.filter(([sql]) => (sql as string).includes('UPDATE ai_runs')).at(-1)![1].at(-1)).toBe('free')
+  })
+  it('in the background: refused at the start when there is nothing to pay with', async () => {
+    db([open, usage({})])
+    expect(await startPlan(user, 'plan_text', true)).toMatchObject({ refused: { code: 'AI_QUOTA' } })
+  })
   it('stops for everyone past the daily cap, admins too, without taking a plan', async () => {
     db([['AS open', [{ open: false }]]])
     expect(await startPlan({ id: 1, is_admin: true }, 'plan_form')).toMatchObject({ refused: { status: 503, code: 'AI_PAUSED' } })
