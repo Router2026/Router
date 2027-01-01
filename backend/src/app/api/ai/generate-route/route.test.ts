@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 vi.mock("@/lib/auth/tokens", () => ({ getUserFromRequest: vi.fn() }));
 vi.mock("@/lib/db/raw-client", () => ({ rawDb: { query: vi.fn() } }));
 vi.mock("@/lib/ai-credits/plans", () => ({ startPlan: vi.fn() }));
+vi.mock("@/lib/plan-jobs/store", async (real) => ({ ...(await real<typeof import("@/lib/plan-jobs/store")>()), runningJobId: vi.fn(async () => null) }));
 vi.mock("@/lib/ai-credits/devices", () => ({ rememberDevice: vi.fn() }));
 vi.mock("@/lib/auth/rate-limit", () => ({ checkRateLimit: vi.fn(async () => true) }));
 // The planner switch: the backup planner by default in these tests; the agent tests below opt in.

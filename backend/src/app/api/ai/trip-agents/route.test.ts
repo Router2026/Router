@@ -10,6 +10,7 @@ vi.mock('@/lib/trip-agents/understanding', async (real) => ({ ...(await real<typ
 vi.mock('@/lib/trip-agents/history', () => ({ seenPlaces: vi.fn(async () => [5]) }))
 vi.mock('@/lib/trip-agents/events', async (real) => ({ ...(await real<typeof import('@/lib/trip-agents/events')>()), logPlanner: vi.fn() }))
 vi.mock('@/lib/ai-credits/plans', () => ({ startPlan: vi.fn() }))
+vi.mock('@/lib/plan-jobs/store', async (real) => ({ ...(await real<typeof import('@/lib/plan-jobs/store')>()), runningJobId: vi.fn(async () => null) }))
 vi.mock('@/lib/ai-credits/devices', () => ({ rememberDevice: vi.fn() }))
 
 import { POST } from './route'

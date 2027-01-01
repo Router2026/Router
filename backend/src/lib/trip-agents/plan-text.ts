@@ -1,7 +1,7 @@
 // A whole free-text plan, from what was understood to the day the client shows: the agents within their
 // time budget, and when they can't (model down, too slow, switched off) the same steps without a model.
 
-import type { AiRun } from "@/lib/ai-credits/plans";
+import type { PlanRun } from "@/lib/ai-credits/plans";
 import { toClientPlan, toDebug, type ClientPlan } from "./client";
 import { DayConflictError, PinConflictError } from "./day-constraints";
 import type { TripIntent } from "./intent-agent";
@@ -23,7 +23,7 @@ export interface PlanTextInput {
   tweak?: Tweak;
   near?: { lat: number; lng: number } | null;
   /** null: no agents (switched off). */
-  run: AiRun | null;
+  run: PlanRun | null;
   onStep: NonNullable<PipelineDeps["onStep"]>;
   onDraft: (plan: ClientPlan) => void;
   onBackup: (agentsFailed: boolean) => void;

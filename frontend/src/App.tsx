@@ -57,6 +57,7 @@ const AdminImportPlaces = lazy(() => import('./pages/AdminImportPlaces'));
 const ContributePOI   = lazy(() => import('./pages/ContributePOI'));
 const PublicTrips     = lazy(() => import('./pages/PublicTrips'));
 const PublicTripDetail = lazy(() => import('./pages/PublicTripDetail'));
+const PlanOpen        = lazy(() => import('./pages/PlanOpen'));
 const Notifications   = lazy(() => import('./pages/Notifications'));
 const Favorites       = lazy(() => import('./pages/Favorites'));
 const ProfileEdit     = lazy(() => import('./pages/ProfileEdit'));
@@ -236,6 +237,7 @@ function AppRoutes() {
         <Route path="/Admin/places/import" element={<RequireAuth><Wrap name="AdminImportPlaces"><AdminImportPlaces /></Wrap></RequireAuth>} />
         {/* Admin preview of the six trip agents (the page redirects non-admins). */}
         <Route path="/AgentPlanner" element={<RequireAuth><Wrap name="AgentPlanner"><AgentPlanner /></Wrap></RequireAuth>} />
+        <Route path="/plan" element={<RequireAuth><Wrap name="PlanOpen"><PlanOpen /></Wrap></RequireAuth>} />
         <Route path="/notifications" element={<RequireAuth><Wrap name="Notifications"><Notifications /></Wrap></RequireAuth>} />
         <Route path="/favorites" element={<RequireAuth><Wrap name="Favorites"><Favorites /></Wrap></RequireAuth>} />
         <Route path="/profile/edit" element={<RequireAuth><Wrap name="ProfileEdit"><ProfileEdit /></Wrap></RequireAuth>} />

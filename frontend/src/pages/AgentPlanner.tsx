@@ -1,7 +1,7 @@
 /**
  * AgentPlanner: planning a day in a conversation. The user says what they want; Router says back what it
  * understood and asks at most one thing at a time; only after "build it" do the agents run (a first
- * draft is shown on the way). Then the conversation goes on about the plan: each sentence changes only
+ * draft is shown on the way), on the server: the user may leave and come back. Then the conversation goes on about the plan: each sentence changes only
  * what it asks for. The plan can also be edited by hand, shared and saved from here.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -9,7 +9,8 @@ import { useNavigate } from 'react-router-dom';
 import { Save } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
-  api, streamTripAgents, toast, ApiError, type AgentEvent, type AgentPlan, type AgentPlanStop, type PlannerOption, type PlanTweak, type POI, type Revision, type UnderstandReply,
+  api, toast, ApiError, type AgentPlan, type AgentPlanStop, type PlanJobDetail, type PlannerIssue, type PlannerOption, type PlanTweak, type POI, type Revision, type TextPlanView, type Understanding,
+  type UnderstandReply,
 } from '../api';
 import { SLOT_LABEL } from '../utils/planLabels';
 import AgentWorkflow from '../components/AgentWorkflow';
@@ -17,7 +18,9 @@ import AgentPlanView, { type PlanEdits } from '../components/AgentPlanView';
 import AiLimitNotice, { isAiLimit } from '../components/AiLimitNotice';
 import DayActions from '../components/DayActions';
 import UnderstandingCard from '../components/planner/UnderstandingCard';
-import { useAgentRun } from '../hooks/useAgentRun';
+import PlanJobControls from '../components/planner/PlanJobControls';
+import PlanRunningNotice from '../components/planner/PlanRunningNotice';
+import { isPlanRunning, usePlannerJob } from '../hooks/usePlannerJob';
 import { useKeptOnlyOnBack, useSessionState } from '../hooks/useSessionState';
 import { FORM_AGENTS, STEPS } from '../utils/agents';
 import { describeReviseError, isAbortError } from '../utils/aiRoutePlanner';
@@ -94,19 +97,21 @@ export default function AgentPlanner() {
   const [edited, setEdited] = useSessionState<AgentPlanStop[] | null>('agentPlanner.edited', null);
   const [revision, setRevision] = useSessionState<Revision | null>('agentPlanner.revision', null);
   const [before, setBefore] = useSessionState<Before | null>('agentPlanner.before', null);
-  const [draft, setDraft] = useState<AgentPlan | null>(null);
   const [thinking, setThinking] = useState(false);
-  const [running, setRunning] = useState(false);
   const [revising, setRevising] = useState(false);
   const [saving, setSaving] = useState(false);
-  const agents = useAgentRun(FORM_AGENTS);
   const [error, setError] = useState<string | null>(null);
   const [reviseError, setReviseError] = useState<string | null>(null);
   const [limit, setLimit] = useState<ApiError | null>(null);
+  const [otherRunning, setOtherRunning] = useState(false);
   const [tweakRunning, setTweakRunning] = useState<PlanTweak | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const resultRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const background = usePlannerJob({ kind: 'text', keys: FORM_AGENTS, enabled: isLoggedIn, onEnd: showOutcome, onEdit: editRequest });
+  const { running } = background;
+  const draft = background.job?.draft?.plan ?? null;
 
   useEffect(() => {
     if (!isLoading && !isLoggedIn) navigate('/Login', { state: { from: { pathname: '/AgentPlanner' } } });
@@ -123,7 +128,7 @@ export default function AgentPlanner() {
     abortRef.current?.abort();
     const ac = new AbortController();
     abortRef.current = ac;
-    setError(null); setLimit(null);
+    setError(null); setLimit(null); setOtherRunning(false);
     return ac;
   }
 
@@ -165,45 +170,71 @@ export default function AgentPlanner() {
     }
   }
 
-  /** Runs the agents on what was approved. The plan on screen stays until a new one is ready. */
+  /** A plan that ended, now or while the user was away: its day, or why there is none. */
+  function showOutcome(job: PlanJobDetail) {
+    const view = job.view as TextPlanView | null;
+    const asked = (job.request as { understanding?: Understanding } | undefined)?.understanding;
+    // The same conversation as on screen (a change to its day), or another one from the history.
+    const same = !!reply && (!asked || asked.id === reply.understanding.id);
+    const current = same ? plan : null;
+    const before = view?.reply ?? (same ? reply : null);
+    const base = before && asked ? { ...before, understanding: asked } : before;
+    if (!same || !log) setLog(view?.log ?? null);
+    setError(null);
+    if (job.status === 'ready') {
+      const out = job.result as { plan: AgentPlan; debug?: Record<string, unknown> };
+      setReply(base);
+      setEdited(null); setRevision(null); setBefore(null); setReviseError(null);
+      setPlan(out.plan); setDebug(out.debug ?? null);
+      return;
+    }
+    if (!same) { setPlan(null); setDebug(null); setEdited(null); setRevision(null); setBefore(null); }
+    if (!current) setReply(base);
+    if (!base) setText(job.asked.slice(0, MAX_TEXT));
+    if (job.error?.code === 'NEEDS_INPUT' && base) {
+      const { reply: again, issue } = (job.result ?? {}) as { reply?: UnderstandReply; issue?: PlannerIssue };
+      const ask = again ?? { ...base, ready: false, question: null, issues: issue ? [issue] : [] };
+      // With a plan on screen the conversation card is hidden: say it there.
+      if (current) setError(issue?.message ?? ask.recap);
+      else setReply(ask);
+      return;
+    }
+    setError(`${job.error?.message ?? 'לא הצלחתי לבנות מסלול כרגע.'} לא חויבת על הניסיון הזה.`);
+  }
+
+  /** An old request, back in the conversation to be changed and sent again. */
+  function editRequest(job: PlanJobDetail) {
+    const view = job.view as TextPlanView | null;
+    const asked = (job.request as { understanding?: Understanding } | undefined)?.understanding;
+    setPlan(null); setDebug(null); setEdited(null); setRevision(null); setBefore(null); setError(null);
+    setLog(view?.log ?? null);
+    setReply(view?.reply ? { ...view.reply, ...(asked ? { understanding: asked } : {}) } : null);
+    if (!view?.reply) setText(job.asked.slice(0, MAX_TEXT));
+  }
+
+  /** Sends what was approved to the agents. The plan on screen comes back if no new one is made. */
   async function build(tweak?: PlanTweak, near: { lat: number; lng: number } | null = null) {
     if (!reply || running) return;
     const understanding = plan ? withRemoved(reply.understanding, removedPlaces(plan, edited ?? plan.stops)) : reply.understanding;
-    const ac = start();
+    start();
     setTweakRunning(tweak ?? null);
-    setRunning(true); setDraft(null);
-    agents.reset();
     window.scrollTo({ top: 0, behavior: 'smooth' });
     try {
-      const last = await streamTripAgents(understanding, (ev: AgentEvent) => {
-        if (ev.type === 'step') agents.onStep(ev);
-        if (ev.type === 'draft') setDraft(ev.data.plan);
-      }, ac.signal, tweak ? { tweak, near } : undefined);
-      if (ac.signal.aborted) return;
-      if (last.type === 'result') {
-        setReply({ ...reply, understanding });
-        setEdited(null); setRevision(null); setBefore(null); setReviseError(null);
-        setPlan(last.data.plan); setDebug(last.data.debug ?? null);
-      } else if (last.type === 'needs_input') {
-        const { reply: again, issue } = last.data;
-        const ask = again ?? { ...reply, understanding, ready: false, question: null, issues: issue ? [issue] : [] };
-        // With a plan on screen the conversation card is hidden: say it there.
-        if (plan) setError(issue?.message ?? ask.recap);
-        else setReply(ask);
-      } else if (last.type === 'error') setError(last.message);
+      await background.start({
+        request: { understanding, ...(tweak ? { tweak, near } : {}) },
+        view: { reply: { ...reply, understanding }, log } satisfies TextPlanView,
+      });
     } catch (e) {
-      if (isAbortError(e) || ac.signal.aborted) return;
-      if (isAiLimit(e)) setLimit(e);
+      if (isPlanRunning(e)) setOtherRunning(true);
+      else if (isAiLimit(e)) setLimit(e);
       else setError(problemText(e, 'לא הצלחתי לבנות מסלול כרגע. אפשר לנסות שוב בעוד רגע.'));
-    } finally {
-      if (abortRef.current === ac) { agents.stop(); setRunning(false); setTweakRunning(null); setDraft(null); }
     }
   }
 
+  /** Stops reading a sentence. A plan has its own cancel. */
   function cancel() {
     abortRef.current?.abort();
-    agents.stop();
-    setRunning(false); setThinking(false); setTweakRunning(null); setDraft(null);
+    setThinking(false);
   }
 
   async function tweakPlan(tweak: PlanTweak, near: { lat: number; lng: number } | null) {
@@ -249,8 +280,9 @@ export default function AgentPlanner() {
 
   function restart() {
     cancel();
+    background.leave();
     setPlan(null); setDebug(null); setEdited(null); setRevision(null); setBefore(null); setReply(null); setLog(null); setText('');
-    setError(null); setLimit(null); setReviseError(null);
+    setError(null); setLimit(null); setOtherRunning(false); setReviseError(null);
     window.scrollTo({ top: 0 });
   }
 
@@ -263,6 +295,8 @@ export default function AgentPlanner() {
     try {
       const { id: _id, ...trip } = toTrip(plan, edits);
       const saved = await api.trips.create({ ...trip, stops: stopsToSave(edits.stops), ai_run_id: plan.ai_run_id });
+      // So the history and the notification open the saved trip.
+      if (background.shown) void api.planJobs.patch(background.shown, { route_id: Number(saved.id) }).catch(() => undefined);
       restart();
       toast.success('המסלול נשמר ב"הטיולים שלי"');
       navigate(`/TripDetail?id=${saved.id}`);
@@ -337,7 +371,8 @@ export default function AgentPlanner() {
 
         {running && (
           <div style={card}>
-            <AgentWorkflow keys={agents.visible} state={agents.state} startedAt={agents.startedAt} title="בונה לך את היום" defs={STEPS} />
+            <AgentWorkflow keys={background.visible} state={background.state} startedAt={background.startedAt} title="בונה לך את היום" defs={STEPS} estimate />
+            {background.offline && <p role="status" style={{ margin: '12px 0 0', fontSize: 14, color: C.danger }}>אין חיבור כרגע. התכנון ממשיך בשרת, ונתעדכן כשהחיבור יחזור.</p>}
             {draft && (
               <div role="status" style={{ marginTop: 14, borderTop: `1px solid ${C.line}`, paddingTop: 12 }}>
                 <div style={{ fontSize: 14, fontWeight: 800, color: C.ink, marginBottom: 6 }}>טיוטה ראשונה, עדיין בבדיקה</div>
@@ -350,11 +385,12 @@ export default function AgentPlanner() {
                 </ol>
               </div>
             )}
-            <button type="button" onClick={cancel} style={{ ...smallBtn, marginTop: 14, background: '#fff', color: C.danger, border: `1px solid ${C.line}` }}>ביטול</button>
+            <PlanJobControls job={background.job} onCancel={() => void background.cancel()} canceling={background.canceling} />
           </div>
         )}
 
         {limit && <AiLimitNotice error={limit} />}
+        {otherRunning && <PlanRunningNotice />}
         {error && <div role="alert" style={{ ...card, background: '#fef2f2', color: C.danger, fontSize: 14, lineHeight: 1.6 }}>{error}</div>}
 
         {!plan && !running && (
@@ -388,7 +424,7 @@ export default function AgentPlanner() {
 
         {plan && reply && !running && (
           <>
-            <AgentPlanView plan={plan} edited={edited} onEdited={setEdited} running={running} tweakRunning={tweakRunning}
+            <AgentPlanView plan={plan} edited={edited} onEdited={setEdited} running={running} tweakRunning={running ? tweakRunning : null}
               onTweak={(tweak, near) => void tweakPlan(tweak, near)} resultRef={resultRef}
               editor={{
                 chat: true, dayEnd: dayLimit(reply.understanding, plan), minStops: reading?.min_stops ?? 1, onRevise: revise, onCancelRevise: () => abortRef.current?.abort(),

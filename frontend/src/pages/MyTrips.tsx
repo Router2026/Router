@@ -2,10 +2,12 @@
 // Data comes from useMyRoutes() (React Query); every action updates or refreshes that cache.
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, toast, type Trip } from '../api';
 import { shareLink, tripShareUrl } from '../utils/share';
+import PlanJobsList from '../components/planner/PlanJobsList';
+import { usePlanJobs } from '../hooks/usePlanJobs';
 import Spinner from '../components/Spinner';
 import { useMyRoutes, useDeleteRoute, tripKeys } from '../hooks/useTrips';
 import { googleMapsRouteUrl } from '../utils/routeSchedule';
@@ -186,6 +188,14 @@ export default function MyTrips() {
 
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<TripTab>('all');
+  // In the address, so a notification or a refresh comes back to it.
+  const [params, setParams] = useSearchParams();
+  const showPlans = params.get('tab') === 'plans';
+  const { data: jobs = [], isError: jobsFailed, isLoading: jobsLoading } = usePlanJobs();
+  const openTab = (key: TripTab | 'plans') => {
+    if (key !== 'plans') setTab(key);
+    setParams(key === 'plans' ? { tab: 'plans' } : {}, { replace: true });
+  };
   const [sort, setSort] = useState<TripSort>('date');
   const [source, setSource] = useState<TripSource>('all');
   const [region, setRegion] = useState<string>('');
@@ -289,6 +299,7 @@ export default function MyTrips() {
     } finally { setCopyingId(null); }
   };
 
+  const selected = showPlans ? 'plans' : tab;
   const filtersActive = !!query.trim() || source !== 'all' || !!region || tab !== 'all';
 
   const chip = (active: boolean): React.CSSProperties => ({
@@ -332,32 +343,32 @@ export default function MyTrips() {
           {/* Search + filters */}
           <RecapReminder />
 
-          {trips.length > 0 && (
+          {(trips.length > 0 || jobs.length > 0 || showPlans) && (
             <div style={{ background: '#fff', borderRadius: 18, padding: 12, boxShadow: '0 4px 16px rgba(0,0,0,0.06)', marginBottom: 16, display: 'grid', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <div role="tablist" aria-label="מצב המסלול" style={{ display: 'flex', flex: '1 1 260px', background: '#e8efec', borderRadius: 12, padding: 4 }}>
-                  {([['all', 'הכל', trips.length], ['drafts', 'טיוטות', trips.length - publishedCount], ['published', 'פורסמו', publishedCount]] as const).map(([key, text, n]) => (
-                    <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
-                      style={{ flex: 1, minHeight: 40, border: 'none', borderRadius: 9, fontSize: 14, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', background: tab === key ? '#fff' : 'transparent', color: tab === key ? C.deep : '#475569' }}>
+                <div role="tablist" aria-label="מצב המסלול" style={{ display: 'flex', flex: '1 1 320px', background: '#e8efec', borderRadius: 12, padding: 4 }}>
+                  {([['all', 'הכל', trips.length], ['drafts', 'טיוטות', trips.length - publishedCount], ['published', 'פורסמו', publishedCount], ['plans', 'תכנונים', jobs.length]] as const).map(([key, text, n]) => (
+                    <button key={key} type="button" role="tab" aria-selected={selected === key} onClick={() => openTab(key)}
+                      style={{ flex: 1, minHeight: 40, border: 'none', borderRadius: 9, fontSize: 14, fontWeight: 800, cursor: 'pointer', fontFamily: 'Heebo, sans-serif', whiteSpace: 'nowrap', background: selected === key ? '#fff' : 'transparent', color: selected === key ? C.deep : '#475569' }}>
                       {text} ({n})
                     </button>
                   ))}
                 </div>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: C.muted }}>
+                {!showPlans && trips.length > 0 && <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: C.muted }}>
                   מיון
                   <select value={sort} onChange={e => setSort(e.target.value as TripSort)}
                     style={{ minHeight: 40, padding: '0 10px', borderRadius: 10, border: `1.5px solid ${C.line}`, background: '#fff', color: C.ink, fontWeight: 700, fontSize: 14, fontFamily: 'Heebo, sans-serif' }}>
                     <option value="date">תאריך</option><option value="views">צפיות</option><option value="likes">לייקים</option>
                   </select>
-                </label>
+                </label>}
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#f8fafc', border: `1.5px solid ${C.line}`, borderRadius: 12, padding: '8px 12px' }}>
+              {!showPlans && trips.length > 0 && <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#f8fafc', border: `1.5px solid ${C.line}`, borderRadius: 12, padding: '8px 12px' }}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={C.faint} strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
                 <input value={query} onChange={e => setQuery(e.target.value)} placeholder="חיפוש לפי שם, אזור או מקום..." aria-label="חיפוש מסלולים"
                   style={{ flex: 1, border: 'none', outline: 'none', background: 'transparent', fontSize: 14, fontFamily: 'Heebo, sans-serif', color: C.ink, minWidth: 0 }} />
                 {query && <button type="button" onClick={() => setQuery('')} aria-label="נקה חיפוש" style={{ border: 'none', background: 'none', color: C.faint, cursor: 'pointer', fontSize: 16 }}>×</button>}
-              </div>
-              {(hasSources || regions.length > 1) && <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
+              </div>}
+              {!showPlans && (hasSources || regions.length > 1) && <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
                 {hasSources && <button type="button" aria-pressed={source === 'ai'} style={chip(source === 'ai')} onClick={() => setSource(source === 'ai' ? 'all' : 'ai')}>🤖 של הסוכנים</button>}
                 {hasSources && <button type="button" aria-pressed={source === 'manual'} style={chip(source === 'manual')} onClick={() => setSource(source === 'manual' ? 'all' : 'manual')}><IconText icon={Hand} size={12} gap={4}>נבנו ידנית</IconText></button>}
                 {regions.length > 1 && regions.map(r => (
@@ -367,7 +378,11 @@ export default function MyTrips() {
             </div>
           )}
 
-          {isLoading && (
+          {showPlans && (jobsLoading ? <div style={{ padding: 24, textAlign: 'center' }}><Spinner size={20} color="#0d9e6e" /></div>
+            : jobsFailed && !jobs.length ? <div role="alert" style={{ background: '#fff', borderRadius: 14, padding: 24, textAlign: 'center', color: C.ink }}>התכנונים לא נטענו. אפשר לרענן את העמוד.</div>
+              : <PlanJobsList jobs={jobs} />)}
+
+          {!showPlans && isLoading && (
             <>
               <output aria-live="polite" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 32, color: '#475569', fontSize: 14, fontWeight: 600 }}>
                 <Spinner size={16} color="#0d9e6e" /> טוען את המסלולים שלך…
@@ -378,7 +393,7 @@ export default function MyTrips() {
             </>
           )}
 
-          {isError && !isLoading && (
+          {!showPlans && isError && !isLoading && (
             <div role="alert" style={{ background: '#fff', borderRadius: 14, padding: '40px 20px', textAlign: 'center', marginTop: 48, boxShadow: '0 4px 16px rgba(0,0,0,0.06)' }}>
               <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><TriangleAlert size={36} color={C.faint} strokeWidth={1.6} aria-hidden="true" /></div>
               <div style={{ fontSize: 16, fontWeight: 800, color: C.ink, marginBottom: 12 }}>לא הצלחנו לטעון את המסלולים</div>
@@ -387,7 +402,7 @@ export default function MyTrips() {
             </div>
           )}
 
-          {!isLoading && !isError && trips.length > 0 && (
+          {!showPlans && !isLoading && !isError && trips.length > 0 && (
             visible.length > 0 ? (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 16 }}>
                 {visible.map(trip => {
@@ -423,7 +438,7 @@ export default function MyTrips() {
             )
           )}
 
-          {!isLoading && !isError && trips.length === 0 && (
+          {!showPlans && !isLoading && !isError && trips.length === 0 && (
             <div style={{ background: '#fff', borderRadius: 16, padding: '36px 20px 24px', textAlign: 'center', marginTop: 48, boxShadow: '0 4px 16px rgba(0,0,0,0.06)' }}>
               <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}><MapIcon size={44} color={C.faint} strokeWidth={1.5} aria-hidden="true" /></div>
               <div style={{ fontSize: 20, fontWeight: 800, color: C.ink, marginBottom: 6 }}>אין מסלולים עדיין</div>

@@ -4,18 +4,19 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, CircleCheck, Coins, Route, TriangleAlert, UserPlus, type LucideIcon } from 'lucide-react';
+import { Bell, CircleCheck, Coins, Route, Sparkles, TriangleAlert, UserPlus, type LucideIcon } from 'lucide-react';
 import { api, type AppNotification, type NotificationType } from '../api';
 import LoadError from '../components/LoadError';
 import PageSkeleton from '../components/PageSkeleton';
 import RouterBadge from '../components/community/RouterBadge';
 import { C } from '../components/community/routeFacts';
 import { useNotifications, userKeys } from '../hooks/useUserProfile';
+import { planLink } from '../utils/planJobs';
 import { profilePath } from '../utils/profileLinks';
 import { formatReportAge } from '../utils/reportAge';
 
 const ICON: Record<NotificationType, LucideIcon> = {
-  new_route: Route, new_report: TriangleAlert, new_follower: UserPlus, report_confirmed: CircleCheck, credits: Coins, ai_budget: TriangleAlert, route_review: Route,
+  new_route: Route, new_report: TriangleAlert, new_follower: UserPlus, report_confirmed: CircleCheck, credits: Coins, ai_budget: TriangleAlert, route_review: Route, plan_ready: Sparkles, plan_failed: TriangleAlert,
 };
 
 /** Text after the actor's name, and where the row leads. */
@@ -28,6 +29,8 @@ function describe(n: AppNotification): { text: string; to: string | null } {
     case 'report_confirmed': return { text: `אישור לדיווח שלך${n.report_place ? ` על ${n.report_place}` : ''}`, to: place };
     case 'credits': return { text: n.body ?? 'היתרה שלך התעדכנה', to: '/Profile' };
     case 'route_review': return { text: n.body ?? `עדכון על המסלול${n.route_name ? ` ${n.route_name}` : ''}`, to: n.route_id ? `/trips/${n.route_id}` : '/MyTrips' };
+    case 'plan_ready':
+    case 'plan_failed': return { text: n.body ?? 'עדכון על תכנון שביקשת', to: n.plan_job_id ? planLink(n.plan_job_id) : '/MyTrips?tab=plans' };
     case 'ai_budget': return { text: n.body ?? 'תקציב ה־AI היומי עומד להיגמר', to: '/Admin' };
   }
 }

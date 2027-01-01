@@ -621,12 +621,14 @@ export interface Contributor {
 
 export interface FollowPerson { id: number; name: string; username: string | null; avatar_url: string | null; badge_type: string | null }
 
-export type NotificationType = 'new_route' | 'new_report' | 'new_follower' | 'report_confirmed' | 'credits' | 'ai_budget' | 'route_review';
+export type NotificationType = 'new_route' | 'new_report' | 'new_follower' | 'report_confirmed' | 'credits' | 'ai_budget' | 'route_review' | 'plan_ready' | 'plan_failed';
 export interface AppNotification {
   id: number; type: NotificationType; body: string | null;
   route_id: number | null; route_name: string | null;
   report_id: number | null; report_place: string | null; report_location_id: number | null;
   actor_id: number | null; actor_name: string | null; actor_username: string | null; actor_avatar: string | null; actor_badge: string | null;
+  /** The AI plan it is about. */
+  plan_job_id?: string | null;
   created_at: string; read: boolean;
 }
 
@@ -1092,11 +1094,44 @@ export type PlanTweak = 'less_driving' | 'easier' | 'more_water' | 'shorter';
 /** One line of an agents progress stream. `detail` (on 'done') says what the agent found. */
 export type AgentStepEvent = { type: 'step'; step: AgentStep; phase: 'start' | 'done'; detail?: string };
 export type StreamEvent<T> = AgentStepEvent | { type: 'result'; data: T } | { type: 'error'; code: string; message: string };
-export type AgentEvent = StreamEvent<{ plan: AgentPlan; debug?: Record<string, unknown> }>
-  /** The first day that holds together; the final one follows. */
-  | { type: 'draft'; data: { plan: AgentPlan } }
-  /** The user has to decide something first. Nothing was charged. */
-  | { type: 'needs_input'; data: { reply?: UnderstandReply; issue?: PlannerIssue } };
+
+// ── AI plans in the background (backend lib/plan-jobs) ──────────────────────
+
+export type PlanJobKind = 'form' | 'text';
+/** One progress line. `at`: when it happened, by this device's clock (api.planJobs corrects for the server's). */
+export interface PlanJobStep { step: AgentStep; phase: 'start' | 'done'; detail?: string; at: number }
+export interface PlanJob {
+  id: string; kind: PlanJobKind; status: 'running' | 'ready' | 'failed' | 'canceled';
+  title: string;
+  /** The request in words. */
+  asked: string;
+  steps: PlanJobStep[];
+  /** Why it failed. NEEDS_INPUT: the user has to decide something first. Never charged. */
+  error: { code: string; message: string } | null;
+  /** The trip it was saved as. */
+  route_id: number | null;
+  notify_email: boolean;
+  created_at: string; finished_at: string | null;
+}
+/** What the free-text page keeps with its request, to show it again. */
+export interface TextPlanView { reply: UnderstandReply; log: { who: 'me' | 'router'; text: string }[] | null }
+export interface PlanJobDetail extends PlanJob {
+  /** Email works and the account's address is verified. */
+  can_email: boolean;
+  /** When it started, by this device's clock. */
+  startedAt: number;
+  /** While it runs: the first day that holds together. */
+  draft?: { plan: AgentPlan } | null;
+  /** Once it is over: the request, what the page kept with it, and the outcome (by kind and status). */
+  request?: unknown; view?: unknown; result?: unknown;
+}
+export interface PlanJobRequest { kind: PlanJobKind; request: unknown; view: unknown }
+
+/** Server times → this device's clock, so "12 seconds" is right on a phone whose clock is off. */
+function toLocalClock<T extends PlanJob>(job: T, serverNow: number): T & { startedAt: number } {
+  const shift = Date.now() - serverNow;
+  return { ...job, steps: job.steps.map((s) => ({ ...s, at: s.at + shift })), startedAt: Date.parse(job.created_at) + shift };
+}
 
 // ── The conversation before and after the plan (backend lib/trip-agents/understanding.ts) ──
 
@@ -1170,7 +1205,7 @@ async function postNdjson<T, E extends { type: string } = StreamEvent<T>>(path: 
     if (!line.trim()) return;
     try {
       const ev = JSON.parse(line) as E;
-      if (ev.type !== 'step' && ev.type !== 'draft') last = ev;
+      if (ev.type !== 'step') last = ev;
       onEvent(ev);
     } catch { /* ignore a malformed line */ }
   };
@@ -1191,22 +1226,6 @@ async function streamResult<T>(path: string, body: unknown, onStep: (e: AgentSte
   if (last.type === 'result') return last.data;
   if (last.type === 'error') throw new ApiError(last.message, last.code, 500);
   throw new ApiError('השרת לא החזיר תוצאה. נסו שוב.', 'NO_RESULT', 500);
-}
-
-/** POST /api/ai/generate-route with live agent progress. */
-export function streamGenerateRoute(body: AiRouteRequest, onStep: (e: AgentStepEvent) => void, signal?: AbortSignal): Promise<AiRoute> {
-  return streamResult<AiRoute>('/ai/generate-route', body, onStep, signal);
-}
-
-/**
- * POST /api/ai/trip-agents — free text, or what the user approved in the conversation → plan, with live
- * progress and a first draft. Resolves with the final line.
- */
-export function streamTripAgents(
-  asked: string | Understanding, onEvent: (e: AgentEvent) => void, signal?: AbortSignal,
-  tweak?: { tweak: PlanTweak; near?: { lat: number; lng: number } | null },
-): Promise<AgentEvent> {
-  return postNdjson<never, AgentEvent>('/ai/trip-agents', { ...(typeof asked === 'string' ? { query: asked } : { understanding: asked }), ...tweak }, onEvent, signal);
 }
 
 /** POST /api/trip-bucket/smart-build with live agent progress. */
@@ -1416,9 +1435,6 @@ export const api = {
 
   // ── Trips (AI generator routes) ──────────────────────────────
   ai: {
-    /** Plans a route from DB locations only. Pass an AbortSignal to support cancel. */
-    generateRoute: async (body: AiRouteRequest, signal?: AbortSignal): Promise<AiRoute> =>
-      (await apiFetch<{ data: AiRoute }>('/ai/generate-route', { method: 'POST', body: JSON.stringify(body), signal })).data,
     reviseRoute: async (body: ReviseRequest, signal?: AbortSignal): Promise<AiRoute> =>
       (await apiFetch<{ data: AiRoute }>('/ai/revise-route', { method: 'POST', body: JSON.stringify(body), signal })).data,
     /** One turn of the conversation before the plan: a sentence, or a button. */
@@ -1429,6 +1445,30 @@ export const api = {
       (await apiFetch<{ data: { plan: AgentPlan; revision: Revision; understanding: Understanding } }>('/ai/trip-agents/chat', { method: 'POST', body: JSON.stringify(body), signal })).data,
     dayCheck: async (body: AiRouteRequest, signal?: AbortSignal): Promise<DayCheck> =>
       (await apiFetch<{ data: DayCheck }>('/ai/day-check', { method: 'POST', body: JSON.stringify(body), signal })).data,
+  },
+
+  /** AI plans: they run on the server, whether or not the page stays open. */
+  planJobs: {
+    create: async (body: PlanJobRequest): Promise<string> =>
+      (await apiFetch<{ data: { id: string } }>('/ai/plan-jobs', { method: 'POST', body: JSON.stringify(body) })).data.id,
+    list: async (): Promise<PlanJob[]> => {
+      const { now, items } = (await apiFetch<{ data: { now: number; items: PlanJob[] } }>('/ai/plan-jobs')).data;
+      return items.map((j) => toLocalClock(j, now));
+    },
+    /** watch=1: it is on screen now, so no email is needed. */
+    get: async (id: string): Promise<PlanJobDetail> => {
+      const { now, ...job } = (await apiFetch<{ data: PlanJobDetail & { now: number } }>(`/ai/plan-jobs/${id}?watch=1`)).data;
+      return toLocalClock(job, now);
+    },
+    /** The same request as a new plan. Returns its id. */
+    retry: async (id: string): Promise<string> =>
+      (await apiFetch<{ data: { id: string } }>(`/ai/plan-jobs/${id}/retry`, { method: 'POST' })).data.id,
+    cancel: async (id: string): Promise<boolean> =>
+      (await apiFetch<{ data: { canceled: boolean } }>(`/ai/plan-jobs/${id}/cancel`, { method: 'POST' })).data.canceled,
+    patch: async (id: string, change: { notify_email?: boolean; route_id?: number; seen?: true }): Promise<void> => {
+      await apiFetch(`/ai/plan-jobs/${id}`, { method: 'PATCH', body: JSON.stringify(change) });
+    },
+    remove: async (id: string): Promise<void> => { await apiFetch(`/ai/plan-jobs/${id}`, { method: 'DELETE' }); },
   },
 
   trips: {
