@@ -133,6 +133,8 @@ export async function checkFinalPlan(input: CheckInput, deps: { notices?: Notice
   for (const s of plan.stops) {
     for (const c of s.conditions) {
       if (c.code === "no_forecast") noForecast.push(s.place);
+      // The season, not the forecast, and the stop's card already says it: nothing to fix.
+      else if (c.code === "cold_water") continue;
       // A pinned stop the weather makes dangerous has its own message (pinRisks).
       else if (c.severity === "warning") weather.set(c.code, [...(weather.get(c.code) ?? []), s.place]);
     }

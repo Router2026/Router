@@ -104,8 +104,8 @@ export function toClientAlternatives(alts: PipelineAlternative[]): ClientAlterna
   }));
 }
 
-export function toClientStops(plan: DayPlan, summary: TripSummary, facts: PlanCheck["facts"] = undefined): ClientStop[] {
-  const reasons = stopReasons(plan, !!plan.departure);
+export function toClientStops(plan: DayPlan, summary: TripSummary, facts: PlanCheck["facts"] = undefined, date = ""): ClientStop[] {
+  const reasons = stopReasons(plan, !!plan.departure, date);
   return plan.stops.map((s, i) => ({
     id: s.place.id,
     name: s.place.name,
@@ -149,7 +149,7 @@ export function toClientPlan(r: Pick<PipelineResult, "plan" | "summary" | "condi
     forecastAvailable: r.conditions.forecastAvailable,
     totalDriveMinutes: r.plan.totalDriveMinutes,
     totalDistanceKm: r.plan.totalDistanceKm,
-    stops: toClientStops(r.plan, r.summary, facts),
+    stops: toClientStops(r.plan, r.summary, facts, r.conditions.date),
     dropped: r.plan.dropped.map((d) => ({ id: d.place.id, name: d.place.name, reason: d.reason })),
     rejected: r.conditions.rejected,
     alternatives: toClientAlternatives(r.alternatives ?? []),

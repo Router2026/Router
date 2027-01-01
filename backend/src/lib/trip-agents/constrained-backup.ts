@@ -10,6 +10,7 @@ import { israelToday } from "./llm";
 import { collectAlternatives } from "./pipeline";
 import { checkFinalPlan, type NoticeFetcher } from "./plan-check";
 import { runPlannerAgent, type PlannerDeps } from "./planner-agent";
+import { withoutColdWater } from "./season";
 import { fallbackSummary } from "./summary-agent";
 import { applyTweak } from "./tweaks";
 import type { PoiCandidate } from "./types";
@@ -23,7 +24,7 @@ export async function planConstrainedBackup(
 ): Promise<ApiRoute> {
   const now = deps.now ?? new Date();
   const intent = applyTweak(wizardIntent(input, region.slug, now), input.tweak, input.near);
-  const places = await (deps.places ?? (() => regionPlaces(input, region)))();
+  const places = withoutColdWater(await (deps.places ?? (() => regionPlaces(input, region)))(), intent, intent.max_stops);
   const pins = input.constraints?.pinned.length ?? 0;
   if (!places.length && !pins) throw new NoCandidatesError();
 

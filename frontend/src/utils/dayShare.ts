@@ -49,9 +49,12 @@ export function shareText(trip: Trip, link?: string | null): string {
 export const whatsappUrl = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
 
 export interface PackingFacts {
-  categories: string[]; hasWater: boolean; /** Weather lines or codes. */ weather: string;
+  categories: string[]; hasWater: boolean; /** The day itself, YYYY-MM-DD. */ date?: string; /** Weather lines or codes. */ weather: string;
   endTime?: string; sunset?: string; kids?: boolean; stroller?: boolean; dog?: boolean;
 }
+
+/** November to March: too cold to go into a spring or the sea. */
+const isColdSeason = (date?: string) => !!date && [11, 12, 1, 2, 3].includes(Number(date.slice(5, 7)));
 
 /** Up to eight things, each because of something in this day. */
 export function packingList(f: PackingFacts): string[] {
@@ -64,7 +67,8 @@ export function packingList(f: PackingFacts): string[] {
     'טלפון טעון וסוללה ניידת',
     hot || any('חוף', 'מדבר', 'נוף', 'מצפה', 'תצפית') ? 'כובע וקרם הגנה' : '',
     any('נחל', 'יער', 'שמורת', 'מסלול', 'הר', 'מערה', 'מכתש') ? 'נעליים סגורות עם סוליה טובה' : '',
-    f.hasWater || any('מעיין', 'נחל', 'חוף', 'מים') ? 'בגד ים, מגבת ונעלי מים' : '',
+    !isColdSeason(f.date) && (f.hasWater || any('מעיין', 'נחל', 'חוף', 'מים')) ? 'בגד ים, מגבת ונעלי מים' : '',
+    isColdSeason(f.date) && !wet ? 'שכבה חמה' : '',
     wet ? 'מעיל גשם ובגדים להחלפה' : '',
     late || any('מערה') ? 'פנס' : '',
     f.kids ? 'נשנושים ובגדים להחלפה לילדים' : '',
@@ -75,10 +79,10 @@ export function packingList(f: PackingFacts): string[] {
 
 export const planPacking = (plan: AgentPlan, stops: AgentPlanStop[], endTime: string, who: Pick<PackingFacts, 'kids' | 'stroller' | 'dog'>): string[] => packingList({
   categories: stops.map(s => s.category), hasWater: stops.some(s => s.hasWater), weather: [...stops.flatMap(s => s.conditions), plan.conditionsNote ?? ''].join(' '),
-  endTime, sunset: plan.sunset, ...who,
+  date: plan.date, endTime, sunset: plan.sunset, ...who,
 });
 
 export const tripPacking = (trip: Trip): string[] => packingList({
-  categories: (trip.stops || []).map(s => s.category ?? ''), hasWater: false, kids: trip.group_type === 'משפחה',
+  categories: (trip.stops || []).map(s => s.category ?? ''), hasWater: false, date: trip.conditions?.date, kids: trip.group_type === 'משפחה',
   weather: [trip.conditions?.note ?? '', ...(trip.conditions?.warnings ?? []).filter(w => !w.includes('לא נכלל'))].join(' '),
 });

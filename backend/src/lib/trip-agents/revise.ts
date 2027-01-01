@@ -21,6 +21,7 @@ import { peopleFacts, samePlace, suitPeople } from "./people";
 import { collectAlternatives, type PipelineResult } from "./pipeline";
 import { checkFinalPlan, type NoticeFetcher } from "./plan-check";
 import { MAX_VISIT, MIN_VISIT, type DayPlan, type PlannerDeps } from "./planner-agent";
+import { withoutBathing, withoutColdWater } from "./season";
 import { fallbackSummary } from "./summary-agent";
 import type { PoiCandidate } from "./types";
 import { agentsToApiRoute, wizardIntent } from "./wizard";
@@ -252,6 +253,9 @@ export interface ReviseDeps {
   find?: (name: string) => Promise<PoiCandidate | null>;
 }
 
+const WATER_WORDS = /מעיי?נ|מעיין|בריכ|נחל|(?<![א-ת])(?:עם|ליד|עוד|יותר) (?:ה)?מים|spring|stream|water/i;
+const REMOVE_WORDS = /בלי|(?<![א-ת])(?:ל?הוריד|ל?הורד|ת?וריד|תורידי|תסיר|להסיר|הסר|לבטל|תבטל|לוותר|במקום|פחות)|remove|without|instead/i;
+
 export interface Revision { changes: RevisionChange[]; note: string; usedModel: boolean }
 
 /** Nothing changed: a request the user wrote always gets its own answer, never "nothing was needed". */
@@ -331,7 +335,10 @@ export async function reviseCurrentDay(
     deps.places(), wantsOthers ? deps.anyPlaces?.() ?? [] : [],
     wantsFood ? (deps.food ?? foodNear)(placed.map((s) => s.place), intent.people?.kosher) : [],
   ]);
-  const suits = (places: PoiCandidate[]) => (intent.people || intent.avoid ? suitPeople(places, { ...intent, seen: [] }, 4) : places);
+  // "תוסיף מעיין" brings springs back in winter; "תוריד את המעיין" doesn't.
+  const asksWater = WATER_WORDS.test(req.instruction) && !REMOVE_WORDS.test(req.instruction);
+  const season = { ...intent, needs_water: intent.needs_water || asksWater };
+  const suits = (places: PoiCandidate[]) => (intent.people || intent.avoid ? suitPeople(places, { ...season, seen: [] }, 4) : withoutColdWater(places, season));
   const pool = suits(styled.filter(usable)).sort((a, b) => nearDay(a) - nearDay(b)).slice(0, 25);
   const inPool = new Set(pool.map((p) => p.id));
   const others = [...food.filter(usable).slice(0, 6), ...nearbyOfEveryKind(placed.map((s) => s.place), suits(any.filter((p) => usable(p) && !inPool.has(p.id))))];
@@ -381,7 +388,7 @@ export async function reviseCurrentDay(
     const place = byId.get(a.id);
     if (!place) return [];
     say(a.id, a.why);
-    tips[a.id] = sanitizeForPrompt(a.tip, 200);
+    tips[a.id] = withoutBathing(sanitizeForPrompt(a.tip, 200), { stops: [place] }, intent.date);
     return [place];
   });
   const named = new Map<number, string>();

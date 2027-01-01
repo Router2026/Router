@@ -12,7 +12,7 @@ const poi = (id: number, over: Partial<PoiCandidate> = {}): PoiCandidate => ({
   id, name: `p${id}`, category: 'יער', regionName: null, lat: 32.5 + id / 50, lng: 35.1, durationMinutes: 60, difficulty: 'קל', hasWater: false, hasShade: true, accessible: true,
   rating: 4, description: '', mainImage: null, sources: [], ...over,
 })
-const intent = (over: Partial<TripIntent>) => ({ max_stops: 2, styles: [], difficulty: 'any', people: NOBODY, ...over }) as unknown as TripIntent
+const intent = (over: Partial<TripIntent>) => ({ date: '2026-06-01', max_stops: 2, styles: [], difficulty: 'any', people: NOBODY, ...over }) as unknown as TripIntent
 
 describe('who is going', () => {
   it('small children never get a hard trail', () => {

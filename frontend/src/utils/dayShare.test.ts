@@ -44,6 +44,12 @@ describe('sharing a day', () => {
     expect(packingList({ categories: ['מעיין'], hasWater: true, weather: 'גשם', kids: true })).toEqual(expect.arrayContaining(['בגד ים, מגבת ונעלי מים', 'מעיל גשם ובגדים להחלפה', 'נשנושים ובגדים להחלפה לילדים']));
     expect(packingList({ categories: ['אתר היסטורי'], hasWater: false, weather: '' })).toHaveLength(2);
   });
+  it('no swimsuit in winter, even for a spring', () => {
+    const pack = (date: string) => packingList({ categories: ['מעיין'], hasWater: true, weather: '', date }).join();
+    expect(pack('2027-01-02')).not.toMatch(/בגד ים|נעלי מים/);
+    expect(pack('2027-01-02')).toContain('שכבה חמה');
+    expect(pack('2027-07-02')).toContain('בגד ים');
+  });
 });
 
 describe('the conversation about a plan', () => {

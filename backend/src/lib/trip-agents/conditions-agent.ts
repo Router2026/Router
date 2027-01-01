@@ -8,6 +8,7 @@
 import { attempt } from "./attempt";
 import { visitMinutes } from "./planner-agent";
 import type { TripIntent } from "./intent-agent";
+import { needsColdNote } from "./season";
 import type { PoiCandidate } from "./types";
 
 const OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast";
@@ -80,6 +81,8 @@ export type ConditionCode =
   | "storm"
   /** A walk the user put after sunset (day-scheduler.ts). */
   | "after_dark"
+  /** A spring, pool or beach in winter: a visit without going into the water (season.ts). */
+  | "cold_water"
   | "no_forecast";
 
 export interface ConditionNote {
@@ -319,6 +322,7 @@ export async function runConditionsAgent(
   const assess = (place: PoiCandidate): AssessedPlace => {
     const weather = byCell.get(gridKey(place.lat, place.lng)) ?? null;
     const notes = (strict ? assessPlaceStrict : assessPlace)(place, weather);
+    if (needsColdNote(place, intent.date)) notes.push({ code: "cold_water", severity: "warning", detail: "winter: too cold to go into the water" });
     return { place, weather, notes, rejected: notes.some((n) => n.severity === "reject") };
   };
 

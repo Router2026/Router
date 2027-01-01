@@ -5,6 +5,7 @@ import { z } from "zod";
 import { haversineMeters } from "@/lib/ai-route/sequence";
 import { normalizeName } from "@/lib/locations/suggest";
 import type { TripIntent } from "./intent-agent";
+import { withoutColdWater } from "./season";
 import type { PoiCandidate } from "./types";
 
 export const PeopleSchema = z.object({
@@ -87,7 +88,8 @@ export function suitPeople(places: PoiCandidate[], intent: TripIntent, enough = 
     if (kept.some((k) => samePlace(k, p))) continue;
     kept.push(p);
   }
-  let out = kept;
+  // In winter springs and pools are left out, unless the user asked for water.
+  let out = withoutColdWater(kept, intent);
   if (needsAccess(intent.people) || intent.needs_accessible) {
     const open = out.filter((p) => p.accessible);
     out = open.length >= enough ? open : [...open, ...out.filter((p) => !p.accessible)];

@@ -10,6 +10,7 @@ import type { StreamSend } from "@/lib/api/ndjson";
 import { checkCandidatesWeather, fallbackRouteConditions, preferDryOnRain, toPoi, WeatherBlockedError, type WeatherCheck } from "@/lib/trip-agents/fallback-weather";
 import { stopsForWindow, tripDate, wizardIntent } from "@/lib/trip-agents/wizard";
 import { checkFinalPlan } from "@/lib/trip-agents/plan-check";
+import { withoutColdWater } from "@/lib/trip-agents/season";
 import { unmetWarnings } from "@/lib/trip-agents/unmet";
 import { DEFAULT_SUNSET, type DayPlan } from "@/lib/trip-agents/planner-agent";
 
@@ -58,9 +59,10 @@ export async function planBasicRoute(
     {
       fetchCandidates: async (q) => {
         const found = await fetchCandidatesWithFallback(q);
-        const checked = await checkCandidatesWeather(found.candidates, date, { today: israelToday(new Date()).date });
+        const needed = stopsForWindow(input.dayStart, input.dayEnd, input.maxStops);
+        const checked = await checkCandidatesWeather(withoutColdWater(found.candidates, { date, styles: input.styles }, needed), date, { today: israelToday(new Date()).date });
         if (found.candidates.length && !checked.kept.length) throw new WeatherBlockedError(date);
-        weather = preferDryOnRain(checked, stopsForWindow(input.dayStart, input.dayEnd, input.maxStops));
+        weather = preferDryOnRain(checked, needed);
         return { ...found, candidates: weather.kept };
       },
     },

@@ -12,6 +12,7 @@ import type { TripIntent } from "./intent-agent";
 import { addUsage, assertUsableStop, getAnthropic, tripAgentsModel, type AgentUsage } from "./llm";
 import { peopleFacts } from "./people";
 import type { DayPlan } from "./planner-agent";
+import { COLD_WATER_TIP, isColdSeason, isColdWater, isHotSpring, withoutBathing } from "./season";
 
 const AGENT = "summary";
 
@@ -50,12 +51,14 @@ const CONDITION_TEXT: Record<ConditionCode, string> = {
   rain_water_site: "rain at a water site (flood and slipping risk)",
   wind_exposed: "strong wind at an exposed place",
   storm: "thunderstorm",
+  cold_water: "winter: the water is too cold to go in, a visit beside the water only",
   after_dark: "walk after sunset",
   no_forecast: "no forecast available yet",
 };
 
 export function buildSummaryPrompt(query: string, intent: TripIntent, plan: DayPlan): string {
   const lang = intent.language === "en" ? "English" : "Hebrew";
+  const cold = isColdSeason(intent.date) && !plan.stops.some((s) => isHotSpring(s.place));
   const stops = plan.stops.map((s) => ({
     id: s.place.id,
     name: sanitizeForPrompt(s.place.name, 80),
@@ -98,10 +101,12 @@ export function buildSummaryPrompt(query: string, intent: TripIntent, plan: DayP
     "- stop_tips: one practical tip per stop id, max 20 words. The card already shows the stop's times, so",
     "  NEVER mention clock times, time ranges or how long the visit is.",
     "  Make it something useful on the ground, from the category, attributes and conditions only:",
-    "  what to bring (water shoes for water sites, good walking shoes for hard trails, a hat where there is",
+    `  what to bring (${cold ? "" : "water shoes for water sites, "}good walking shoes for hard trails, a hat where there is`,
     "  no shade info), heat and shade, footing, or for a nature reserve / national park:",
     '  "כדאי לבדוק מראש באתר רט״ג שעות ודמי כניסה". Never state parking, prices, opening hours or facilities',
     "  as facts about this specific place: the data doesn't have them.",
+    ...(cold ? ["- It is WINTER: the water is too cold to go into. Never suggest swimming, dipping, wading, playing in the water, water shoes,",
+      "  swimsuits or towels, and don't call water refreshing. A water place is a visit beside the water. Suggest warm layers and closed shoes."] : []),
     "- conditions_note: one sentence if any stop has weather conditions, else null.",
     "- Missing water/shade/accessible means unknown, not absent: never claim a place has no water, shade or access.",
     '- Never tell the user that information is missing or unknown (no "אין לי מידע", "אין מידע", "לא ידוע"):',
@@ -204,20 +209,22 @@ export async function runSummaryAgent(query: string, intent: TripIntent, plan: D
 
   const ids = new Set(plan.stops.map((s) => s.place.id));
   const tips: Record<number, string> = {};
+  const dry = (text: string) => withoutBathing(text, plan, intent.date);
   for (const t of out.stop_tips) {
-    const tip = ids.has(t.id) ? withoutMissingInfo(withoutClockTimes(sanitizeForPrompt(t.tip, 200))) : "";
+    const tip = ids.has(t.id) ? dry(withoutMissingInfo(withoutClockTimes(sanitizeForPrompt(t.tip, 200)))) : "";
     if (tip) tips[t.id] = tip;
   }
+  for (const s of plan.stops) if (!tips[s.place.id] && isColdWater(s.place, intent.date)) tips[s.place.id] = COLD_WATER_TIP[intent.language];
 
   const first = plan.stops[0]?.place.name ?? "";
   const last = plan.stops.at(-1)?.place.name ?? "";
   return {
     title: withStopOrder(plan.stops.some((s) => s.slot === "sunset") ? sanitizeForPrompt(out.title, 100)
       : sanitizeForPrompt(out.title, 100).replace(/\s*,?\s*(?:ו|עם |מול |ועם )?ה?שקיעה(?![א-ת])/g, ""), first, last),
-    overview: withoutPrices(withoutSunset(withStopOrder(withoutPlaceholderDots(sanitizeForPrompt(out.overview, 500)), first, last), plan)),
-    whyThisRoute: withoutPrices(withoutSunset(withoutPlaceholderDots(sanitizeForPrompt(out.why_this_route, 400)), plan)),
+    overview: dry(withoutPrices(withoutSunset(withStopOrder(withoutPlaceholderDots(sanitizeForPrompt(out.overview, 500)), first, last), plan))),
+    whyThisRoute: dry(withoutPrices(withoutSunset(withoutPlaceholderDots(sanitizeForPrompt(out.why_this_route, 400)), plan))),
     tips,
-    conditionsNote: out.conditions_note ? sanitizeForPrompt(out.conditions_note, 300) : null,
+    conditionsNote: (out.conditions_note && dry(sanitizeForPrompt(out.conditions_note, 300))) || null,
     safetyFooter: SAFETY_FOOTER[intent.language],
   };
 }

@@ -122,7 +122,7 @@ export async function runBucketPipeline(pois: BucketPoi[], deps: BucketDeps = {}
 
 /** The existing smart-build response shape (frontend TripBucketSheet / RouteGenerator). */
 export function toSmartPlan(r: BucketResult, hasOrigin = false): SmartPlan {
-  const reasons = stopReasons(r.plan, hasOrigin);
+  const reasons = stopReasons(r.plan, hasOrigin, r.conditions.date);
   return {
     route_title: r.summary.title,
     route_description: [r.summary.overview, r.summary.whyThisRoute].filter(Boolean).join(" "),

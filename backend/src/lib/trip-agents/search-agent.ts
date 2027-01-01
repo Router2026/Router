@@ -14,6 +14,7 @@ import { searchLocations, type SearchResultItem } from "@/lib/search/search";
 import type { AttributeKey } from "@/lib/search/attributes";
 import { MIN_STOPS, type TripIntent } from "./intent-agent";
 import { peopleFacts } from "./people";
+import { wantsWater } from "./season";
 import { addUsage, assertUsableStop, getAnthropic, tripAgentsModel, type AgentUsage } from "./llm";
 import { DIFFICULTY_TO_DB, type PoiCandidate } from "./types";
 
@@ -257,10 +258,7 @@ function cleanRegions(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((r): r is string => typeof r === "string" && REGION_SLUGS.includes(r)) : [];
 }
 
-/** "מסלול מים" / needs_water: the user wants water they can count on. */
-export function wantsWater(intent: Pick<TripIntent, "needs_water" | "styles">): boolean {
-  return intent.needs_water || intent.styles.includes("water");
-}
+export { wantsWater };
 
 export async function executeSearchTool(
   name: string,
