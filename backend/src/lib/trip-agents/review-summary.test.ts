@@ -139,7 +139,7 @@ describe('runTripPipeline', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const r = await runTripPipeline('מסלול מים', {
       client: { messages: { parse, create } } as never, model: 'm', now: new Date('2026-11-25T08:00:00Z'),
-      postgis: vi.fn(async () => [poi(1, { hasWater: true }), poi(2)]), semantic: vi.fn(async () => []),
+      postgis: vi.fn(async () => [poi(1, { hasWater: true }), poi(2, { lat: 32.9 })]), semantic: vi.fn(async () => []),
       fetchWeather: vi.fn(async (pts: unknown[]) => pts.map(() => null)), planner: flat,
       onStep: (s, phase) => { if (phase === 'start') steps.push(s) },
     })

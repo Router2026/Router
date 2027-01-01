@@ -1,17 +1,19 @@
-// POST /api/ai/trip-agents — free-text request → full day plan by the six trip agents.
+// POST /api/ai/trip-agents — a trip in the user's words → a full day plan by the trip agents.
 // Any verified user. A plan costs a free plan of the month or a credit, shared with the planner form
 // (lib/ai-credits/plans.ts), on top of a per-minute limit; the tuning data (`debug`) goes to admins only.
-// Body: { query, tweak?, near? }; `tweak` re-runs the request with one change ("easier", ...).
-// When the agents fail, time out or are switched off (ROUTE_PLANNER=basic), the non-AI backup planner
-// builds the day for the region named in the text, and the plan is given back.
+// Body: { understanding } — what the user approved (see ./understand) — or { query }, which is read first
+// and planned only if nothing needs the user's decision. `tweak` (+ `near`) runs it again with one change.
+// When the agents fail, take too long or are switched off (ROUTE_PLANNER=basic), the same steps run
+// without a model, and the plan is given back.
 //
-// Response: NDJSON stream (one JSON object per line), so the UI can show progress during the
-// ~25 s run:
+// Response: NDJSON stream (one JSON object per line), so the UI can show progress:
 //   {"type":"step","step":"search","phase":"done","detail":"מצאתי 8 מקומות מתאימים..."}
-//   ...
+//   {"type":"draft","data":{"plan":ClientPlan}}   the first day that holds together; the final one follows
 //   {"type":"result","data":{"plan":ClientPlan,"debug"?:{...}}}
+//   or {"type":"needs_input","data":{"reply"?:UnderstandReply,"issue"?:Issue}}   the user has to decide; not charged
 //   or {"type":"error","code":"...","message":"..."}
 
+import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { errorResponse } from "@/lib/api/response";
@@ -19,14 +21,13 @@ import { ndjsonResponse } from "@/lib/api/ndjson";
 import { checkRateLimit } from "@/lib/auth/rate-limit";
 import { startPlan, type AiRun } from "@/lib/ai-credits/plans";
 import { rememberDevice } from "@/lib/ai-credits/devices";
+import { builtLog, logPlanner } from "@/lib/trip-agents/events";
+import { seenPlaces } from "@/lib/trip-agents/history";
 import { MAX_QUERY_CHARS } from "@/lib/trip-agents/intent-agent";
-import { applyTweak, NearSchema, TweakSchema } from "@/lib/trip-agents/tweaks";
-import { AGENTS_BUDGET_MS, AgentsTimeoutError, routePlanner } from "@/lib/trip-agents/wizard-planner";
-import { backupRequest, backupToClientPlan, resolveBackupRegion } from "@/lib/trip-agents/backup-plan";
-import { resolveTripDay } from "@/lib/trip-agents/wizard";
-import { planBasicRoute } from "@/lib/ai-route/backup";
-import { NoCandidatesError } from "@/lib/ai-route/generate";
-import { WeatherBlockedError } from "@/lib/trip-agents/fallback-weather";
+import { planFromText } from "@/lib/trip-agents/plan-text";
+import { NearSchema, TweakSchema } from "@/lib/trip-agents/tweaks";
+import { understand, UnderstandingSchema } from "@/lib/trip-agents/understanding";
+import { routePlanner } from "@/lib/trip-agents/wizard-planner";
 
 export const maxDuration = 90; // agents get 80 s, then the backup planner
 
@@ -34,12 +35,13 @@ export const maxDuration = 90; // agents get 80 s, then the backup planner
 const RATE_LIMIT_PER_MIN = 6;
 
 const BodySchema = z.object({
-  query: z.string().trim().min(3).max(MAX_QUERY_CHARS),
+  query: z.string().trim().min(3).max(MAX_QUERY_CHARS).optional(),
+  understanding: UnderstandingSchema.optional(),
   /** "Tweak the plan" button: the same request with one change (see lib/trip-agents/tweaks.ts). */
   tweak: TweakSchema.optional(),
   /** The previous plan's middle, for the "less driving" tweak. */
   near: NearSchema.nullable().optional(),
-});
+}).refine((b) => !!b.query || !!b.understanding);
 
 export async function POST(req: NextRequest) {
   const { getUserFromRequest } = await import("@/lib/auth/tokens");
@@ -65,7 +67,7 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json(errorResponse(`הבקשה צריכה להיות באורך 3-${MAX_QUERY_CHARS} תווים`, "VALIDATION_ERROR"), { status: 400 });
   }
-  const { query, tweak, near } = parsed.data;
+  const { query, understanding, tweak, near } = parsed.data;
 
   // Charged only for valid requests.
   let run: AiRun | null = null;
@@ -80,70 +82,55 @@ export async function POST(req: NextRequest) {
   }
 
   return ndjsonResponse(async (send) => {
-    // 1. The trip agents, within a time budget (the request has 90 s; the backup needs a few).
-    let agentsError: unknown = null;
-    if (run) {
-      try {
-        const [{ runTripPipeline }, { toClientPlan, toDebug }] = await Promise.all([
-          import("@/lib/trip-agents/pipeline"),
-          import("@/lib/trip-agents/client"),
-        ]);
-        const result = await run.track(() => withTimeBudget(AGENTS_BUDGET_MS, (live) => runTripPipeline(query, {
-          // A late run keeps going in the background: its progress must not reach the client any more.
-          onStep: (step, phase, detail) => { if (live()) send({ type: "step", step, phase, ...(detail ? { detail } : {}) }); },
-          refineIntent: (intent) => applyTweak(intent, tweak, near),
-        })));
-        if (result.plan.stops.length === 0) {
-          await run.finish(false); // nothing to show, nothing to pay
-          send({ type: "error", code: "NO_PLACES", message: "לא מצאנו מקומות שמתאימים לבקשה. נסו לנסח אחרת או להרחיב את האזור." });
-        } else {
-          await run.finish(true);
-          send({ type: "result", data: { plan: { ...toClientPlan(result), ai_run_id: run.id }, ...(isAdmin ? { debug: toDebug(result) } : {}) } });
-        }
-        return;
-      } catch (err) {
-        agentsError = err;
-        console.error(`[POST /api/ai/trip-agents] agents ${err instanceof AgentsTimeoutError ? "timed out" : "failed"}; trying the backup planner`, err);
-      }
-    }
-
-    // 2. The backup planner, for the region named in the text (read without a model). Not an AI plan.
-    await run?.finish(false);
+    const startedAt = Date.now();
+    const id = understanding?.id ?? randomUUID();
+    const failed = (code: string, message: string) => {
+      logPlanner(user.id, id, "failed", { code });
+      send({ type: "error", code, message });
+    };
     try {
-      const region = await resolveBackupRegion(query);
-      if (!region) {
-        send({ type: "error", code: "GENERATION_ERROR", message: "לא הצלחנו לבנות מסלול כרגע. נסו שוב בעוד רגע, או כתבו גם את האזור." });
+      let approved = understanding;
+      if (!approved) {
+        send({ type: "step", step: "intent", phase: "start" });
+        const read = () => understand(null, { message: query! }, id, { useModel: !!run });
+        const reply = run ? await run.track(read) : await read();
+        send({ type: "step", step: "intent", phase: "done", detail: reply.recap });
+        if (!reply.ready) {
+          await run?.finish(false);
+          send({ type: "needs_input", data: { reply } });
+          return;
+        }
+        approved = reply.understanding;
+      }
+
+      const out = await planFromText({
+        understanding: approved, seen: await seenPlaces(user.id), tweak, near, run,
+        onStep: (step, phase, detail) => send({ type: "step", step, phase, ...(detail ? { detail } : {}) }),
+        onDraft: (plan) => send({ type: "draft", data: { plan } }),
+        onBackup: (agentsFailed) => send({ type: "step", step: "fallback", phase: "start", detail: agentsFailed ? "משהו נתקע, אז אני מסיים בדרך מהירה יותר" : "בונה מסלול מהיר מהמקומות המומלצים" }),
+      });
+      if (out.kind === "conflict") {
+        await run?.finish(false);
+        logPlanner(user.id, id, "failed", { code: "CONFLICT", message: out.issue.message });
+        send({ type: "needs_input", data: { issue: out.issue } });
         return;
       }
-      send({ type: "step", step: "fallback", phase: "start", detail: agentsError ? "הסוכנים לא הצליחו הפעם, עובר לתכנון מהיר" : "בונה מסלול מהיר מהמקומות המומלצים" });
-      const day = resolveTripDay({ date: null, dayStart: "08:00", dayEnd: "17:00" });
-      const route = await planBasicRoute(backupRequest(query, region, { date: day.date, start: day.dayStart, end: day.dayEnd }), region, user.id, send);
-      send({ type: "result", data: { plan: backupToClientPlan({ ...route, trip_date: day.date, notice: day.notice }, day.date) } });
-    } catch (err) {
-      if (err instanceof NoCandidatesError) {
-        send({ type: "error", code: "NO_PLACES", message: "לא מצאנו מקומות באזור הזה. נסו אזור אחר." });
-      } else if (err instanceof WeatherBlockedError) {
-        send({ type: "error", code: "WEATHER_BLOCKED", message: "היום מזג האוויר לא מאפשר לטייל בבטחה באזור. נסו אזור אחר או יום אחר." });
-      } else {
-        console.error("[POST /api/ai/trip-agents] backup", err);
-        send({ type: "error", code: "GENERATION_ERROR", message: "לא הצלחנו לבנות מסלול כרגע. נסו שוב בעוד רגע." });
+      if (out.kind === "nothing") {
+        await run?.finish(false); // nothing to show, nothing to pay
+        failed("NO_PLACES", "לא מצאתי מקומות שמתאימים לבקשה. אפשר לנסח אחרת או להרחיב את האזור.");
+        return;
       }
+      // Only a day the agents finished is an AI plan; the quick one isn't charged or marked.
+      const byAgents = !!run && out.plan.source !== "backup";
+      await run?.finish(byAgents);
+      logPlanner(user.id, id, "planned", { ...builtLog(out.plan, Date.now() - startedAt), tweak: tweak ?? null });
+      send({ type: "result", data: { plan: { ...out.plan, ...(byAgents ? { ai_run_id: run!.id } : {}) }, ...(isAdmin && out.debug ? { debug: out.debug } : {}) } });
+    } catch (err) {
+      await run?.finish(false);
+      console.error("[POST /api/ai/trip-agents]", err);
+      failed("GENERATION_ERROR", "לא הצלחתי לבנות מסלול כרגע. אפשר לנסות שוב בעוד רגע.");
     }
   });
-}
-
-/** Runs `fn` but gives up after `ms`; `live()` turns false once it has given up. */
-async function withTimeBudget<T>(ms: number, fn: (live: () => boolean) => Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let timedOut = false;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => { timedOut = true; reject(new AgentsTimeoutError()); }, ms);
-  });
-  try {
-    return await Promise.race([fn(() => !timedOut), timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 export { OPTIONS } from "@/lib/api/cors";

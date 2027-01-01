@@ -15,6 +15,8 @@ export interface PlanCheck {
   /** Agent 6 finished its review. false: only the fixed checks ran. */
   reviewed: boolean;
   unmet: UnmetRequirement[];
+  /** What is known about each stop on the day, by place id (moved onto the stops for the client). */
+  facts?: Record<number, { hours: string | null; reports: { type: string; text: string; date: string; danger: boolean }[] }>;
 }
 
 /** One line per problem, for the trip that gets saved. The plan page builds the same line (frontend utils/planLabels.ts). */

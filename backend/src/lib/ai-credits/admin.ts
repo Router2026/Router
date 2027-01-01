@@ -19,6 +19,8 @@ export interface AiUsage {
   kinds: { kind: string; runs: number; cost_usd: number; avg_usd: number }[];
   heavy_users: { id: number; name: string; email: string; plans: number; runs: number; cost_usd: number; balance: number }[];
   recent: { id: string; user_id: number | null; name: string | null; kind: string; status: string; paid_with: string; model: string | null; input_tokens: number; output_tokens: number; cost_usd: number; created_at: string }[];
+  /** What people asked the planner for in words, what came out, and what they then fixed (planner_events). */
+  planner: { conversation_id: string; name: string | null; kind: string; data: Record<string, unknown>; created_at: string }[];
   /** Accounts that look like one person: the same mailbox, or a device both used. */
   duplicates: { reason: "email" | "device"; users: { id: number; name: string; email: string }[] }[];
 }
@@ -27,7 +29,7 @@ const n = (v: unknown) => Number(v ?? 0);
 
 export async function getAiUsage(): Promise<AiUsage> {
   const kinds = [...PLAN_KINDS];
-  const [settings, today, days, months, avg, byKind, heavy, recent, sameEmail, sameDevice] = await Promise.all([
+  const [settings, today, days, months, avg, byKind, heavy, recent, sameEmail, sameDevice, planner] = await Promise.all([
     getAiSettings(),
     rawDb.query(`SELECT spent_usd, reserved_usd, warned_at IS NOT NULL AS warned, stopped_at IS NOT NULL AS stopped FROM ai_spend_days WHERE day = ${TODAY}`),
     rawDb.query(
@@ -59,6 +61,10 @@ export async function getAiUsage(): Promise<AiUsage> {
          SELECT json_agg(json_build_object('id', u.id, 'name', COALESCE(u.full_name, u.username), 'email', u.email) ORDER BY u.id) AS users, MAX(d.last_seen) AS seen
          FROM account_devices d JOIN users u ON u.id = d.user_id GROUP BY d.device_hash HAVING COUNT(*) > 1
        ) x ORDER BY seen DESC LIMIT 50`),
+    // Before migration 0039 there is no such table, and the page still works.
+    rawDb.query(
+      `SELECT e.conversation_id::text AS conversation_id, COALESCE(u.full_name, u.username) AS name, e.kind, e.data, e.created_at
+       FROM planner_events e LEFT JOIN users u ON u.id = e.user_id ORDER BY e.created_at DESC LIMIT 60`).catch(() => ({ rows: [] })),
   ]);
   const t = today.rows[0];
   const pairs = [...sameEmail.rows.map((r) => ({ reason: "email" as const, users: r.users })), ...sameDevice.rows.map((r) => ({ reason: "device" as const, users: r.users }))];
@@ -71,6 +77,7 @@ export async function getAiUsage(): Promise<AiUsage> {
     kinds: byKind.rows.map((r) => ({ kind: r.kind as string, runs: n(r.runs), cost_usd: n(r.cost_usd), avg_usd: n(r.avg_usd) })),
     heavy_users: heavy.rows.map((r) => ({ id: r.id, name: r.name, email: r.email, plans: n(r.plans), runs: n(r.runs), cost_usd: n(r.cost_usd), balance: n(r.balance) })) as AiUsage["heavy_users"],
     recent: recent.rows.map((r) => ({ ...r, cost_usd: n(r.cost_usd) })) as unknown as AiUsage["recent"],
+    planner: planner.rows as unknown as AiUsage["planner"],
     duplicates: pairs as AiUsage["duplicates"],
   };
 }

@@ -1,4 +1,4 @@
-import { pgTable, text, integer, boolean, timestamp, jsonb, real, pgEnum, serial, numeric, varchar, customType, index, primaryKey, vector, char, date, doublePrecision } from "drizzle-orm/pg-core";
+import { pgTable, text, integer, boolean, timestamp, jsonb, real, pgEnum, serial, numeric, varchar, customType, index, primaryKey, vector, char, date, doublePrecision, bigserial, uuid } from "drizzle-orm/pg-core";
 
 const tsvector = customType<{ data: string }>({
   dataType() { return "tsvector"; },
@@ -298,6 +298,16 @@ export const creditWallets = pgTable("credit_wallets", {
   userId:    integer("user_id").primaryKey().references(() => routerUsers.id, { onDelete: "cascade" }),
   balance:   integer("balance").notNull().default(0),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** How the planner is used (migration 0039): understood, planned, failed, corrected. */
+export const plannerEvents = pgTable("planner_events", {
+  id:             bigserial("id", { mode: "number" }).primaryKey(),
+  conversationId: uuid("conversation_id").notNull(),
+  userId:         integer("user_id").references(() => routerUsers.id, { onDelete: "cascade" }),
+  kind:           varchar("kind", { length: 20 }).notNull(),
+  data:           jsonb("data").notNull().default({}),
+  createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 // Embeddings for hybrid search — see migrations/0009_location_embeddings.sql.

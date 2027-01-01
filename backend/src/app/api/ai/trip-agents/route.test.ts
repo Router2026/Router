@@ -5,21 +5,24 @@ import { NextRequest } from 'next/server'
 vi.mock('@/lib/auth/tokens', () => ({ getUserFromRequest: vi.fn() }))
 vi.mock('@/lib/auth/rate-limit', () => ({ checkRateLimit: vi.fn(async () => true) }))
 vi.mock('@/lib/db/raw-client', () => ({ rawDb: { query: vi.fn() } }))
-vi.mock('@/lib/trip-agents/pipeline', () => ({ runTripPipeline: vi.fn() }))
+vi.mock('@/lib/trip-agents/plan-text', () => ({ planFromText: vi.fn() }))
+vi.mock('@/lib/trip-agents/understanding', async (real) => ({ ...(await real<typeof import('@/lib/trip-agents/understanding')>()), understand: vi.fn() }))
+vi.mock('@/lib/trip-agents/history', () => ({ seenPlaces: vi.fn(async () => [5]) }))
+vi.mock('@/lib/trip-agents/events', async (real) => ({ ...(await real<typeof import('@/lib/trip-agents/events')>()), logPlanner: vi.fn() }))
 vi.mock('@/lib/ai-credits/plans', () => ({ startPlan: vi.fn() }))
 vi.mock('@/lib/ai-credits/devices', () => ({ rememberDevice: vi.fn() }))
-vi.mock('@/lib/ai-route/backup', () => ({ planBasicRoute: vi.fn() }))
 
 import { POST } from './route'
 import { getUserFromRequest } from '@/lib/auth/tokens'
 import { checkRateLimit } from '@/lib/auth/rate-limit'
-import { runTripPipeline } from '@/lib/trip-agents/pipeline'
+import { planFromText } from '@/lib/trip-agents/plan-text'
+import { understand } from '@/lib/trip-agents/understanding'
+import { logPlanner } from '@/lib/trip-agents/events'
 import { startPlan } from '@/lib/ai-credits/plans'
-import { planBasicRoute } from '@/lib/ai-route/backup'
-import { rawDb } from '@/lib/db/raw-client'
 
 const mockUser = getUserFromRequest as ReturnType<typeof vi.fn>
-const mockRun = runTripPipeline as ReturnType<typeof vi.fn>
+const mockRun = planFromText as ReturnType<typeof vi.fn>
+const mockRead = understand as ReturnType<typeof vi.fn>
 
 const request = (body: unknown) => new NextRequest('http://localhost/api/ai/trip-agents', {
   method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', Authorization: 'Bearer t' },
@@ -29,28 +32,22 @@ async function lines(res: Response) {
   return (await res.text()).trim().split('\n').map((l) => JSON.parse(l))
 }
 
-const place = { id: 1, name: 'עין גדי', category: 'מעיין', regionName: 'מדבר יהודה', lat: 31.46, lng: 35.39, durationMinutes: 60, difficulty: 'קל', hasWater: true, hasShade: true, accessible: false, rating: 4.5, description: '', mainImage: null, sources: ['postgis'], matchReason: 'internal' }
-const result = {
-  intent: { date: '2026-11-26' },
-  plan: { stops: [{ place, slot: 'midday', visitMinutes: 60, arrivalTime: '08:00', departureTime: '09:00', driveMinutesFromPrev: 0, distanceFromPrevKm: 0, waitMinutes: 0, conditions: [] }], dropped: [], startTime: '08:00', endTime: '09:00', sunset: '16:40', totalDriveMinutes: 0, totalDistanceKm: 0, totalHikingMinutes: 0, travelSource: 'estimate', orderStrategy: 'time_of_day' },
-  summary: { title: 'ת', overview: 'o', whyThisRoute: 'w', tips: { 1: 'טיפ' }, conditionsNote: null, safetyFooter: 'f' },
-  review: { verdict: 'approve', notes: 'n', issuesBefore: [], issuesAfter: [], added: [], removed: [] },
-  conditions: { date: '2026-11-26', forecastAvailable: true, sunrise: '06:15', sunset: '16:40', rejected: [] },
-  meta: { model: 'm', usage: { calls: 5, inputTokens: 1, outputTokens: 1 }, timingsMs: {}, searchUsedFallback: false },
+const understanding = {
+  id: '3f0e4c1e-7a53-4d0b-8f54-0f6c8a5c1a11', said: ['מסלול מים'], readBy: 'model', known: [], start: null, accepted: [], asked: [], rejected: [],
+  reading: {
+    regions: ['galil_u'], places: [], styles: ['water'], avoid_categories: [], difficulty: 'any', needs_water: false, needs_shade: false, needs_accessible: false, date: null, start_time: null,
+    return_time: null, until_dark: false, day_hours: null, min_stops: null, max_stops: null, food: false, group: null, small_kids: false, stroller: false, elderly: false, wheelchair: false,
+    dog: false, kosher: false, budget: null, cheap: false, search_query_he: 'מים', language: 'he',
+  },
 }
-
-const mockBackup = planBasicRoute as ReturnType<typeof vi.fn>
-const backupRoute = {
-  name: 'מסלול מהיר', description: 'd', region: 'גליל עליון', region_id: 2, group_type: 'friends', style: 'מים', source: 'fallback',
-  start_time: '09:00', end_time: '13:00', total_duration_hours: 4, total_distance_km: 12, total_drive_minutes: 20,
-  stops: [{ location_id: 9, poi_name: 'בניאס', category: 'נחל', latitude: 33.2, longitude: 35.7, main_image: null, order_index: 0,
-    arrival_time: '09:20', departure_time: '10:50', duration_minutes: 90, drive_minutes_from_prev: 20, distance_from_prev_km: 12, smart_insight: '' }],
-}
+const reply = { understanding, recap: 'טיול מים בגליל', items: [], weather: null, notice: null, question: null, issues: [], ready: true }
+const plan = { title: 'ת', date: '2026-11-26', startTime: '08:00', endTime: '09:00', stops: [{ id: 1, name: 'עין גדי', arrival: '08:00', visitMinutes: 60 }] }
+const planned = { kind: 'plan', plan, debug: { intent: {} } }
 
 const finish = vi.fn()
 const refused = (status: number, code: string) => ({ refused: { status, code, message: 'הודעה', allowance: { free_left: 0 } } })
 
-beforeEach(() => { vi.clearAllMocks(); (checkRateLimit as any).mockResolvedValue(true); (startPlan as any).mockResolvedValue({ run: { id: 'run-1', track: (fn: any) => fn(), finish } }) })
+beforeEach(() => { vi.clearAllMocks(); mockRead.mockResolvedValue(reply); mockRun.mockResolvedValue(planned); (checkRateLimit as any).mockResolvedValue(true); (startPlan as any).mockResolvedValue({ run: { id: 'run-1', track: (fn: any) => fn(), finish } }) })
 
 describe('POST /api/ai/trip-agents', () => {
   it('rejects anonymous users', async () => {
@@ -61,23 +58,38 @@ describe('POST /api/ai/trip-agents', () => {
 
   it('lets any signed-in user plan, charges one plan, and hides debug data from non-admins', async () => {
     mockUser.mockResolvedValue({ id: 7, is_admin: false })
-    mockRun.mockResolvedValue(result)
     const ev = await lines(await POST(request({ query: 'מסלול מים בצפון' })))
     expect(startPlan).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }), 'plan_text')
     expect(ev.at(-1).type).toBe('result')
     expect(ev.at(-1).data.debug).toBeUndefined()
     expect(ev.at(-1).data.plan.ai_run_id).toBe('run-1')
     expect(finish.mock.calls).toEqual([[true]])
+    expect((logPlanner as any).mock.calls.map((c: any[]) => c[2])).toEqual(['planned'])
   })
 
-  it('gives the plan back when the agents fail', async () => {
+  it('plans what the user approved without reading it again, and passes on places they saw lately', async () => {
     mockUser.mockResolvedValue({ id: 7, is_admin: false })
-    mockRun.mockRejectedValue(new Error('model down'))
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    // No region in the text, so no backup either.
-    const ev = await lines(await POST(request({ query: 'מסלול מים' })))
-    expect(ev.at(-1)).toMatchObject({ type: 'error', code: 'GENERATION_ERROR' })
-    expect(finish.mock.calls[0]).toEqual([false])
+    await lines(await POST(request({ understanding })))
+    expect(mockRead).not.toHaveBeenCalled()
+    expect(mockRun.mock.calls[0][0]).toMatchObject({ understanding: { id: understanding.id }, seen: [5] })
+  })
+
+  it('asks instead of planning when something is missing, and charges nothing', async () => {
+    mockUser.mockResolvedValue({ id: 7, is_admin: false })
+    mockRead.mockResolvedValue({ ...reply, ready: false, question: { id: 'area', text: 'לאן?', options: [] } })
+    const ev = await lines(await POST(request({ query: 'בא לי לטייל' })))
+    expect(ev.at(-1)).toMatchObject({ type: 'needs_input', data: { reply: { question: { id: 'area' } } } })
+    expect(mockRun).not.toHaveBeenCalled()
+    expect(finish.mock.calls).toEqual([[false]])
+  })
+
+  it('gives the plan back when the hours the user set cannot work', async () => {
+    mockUser.mockResolvedValue({ id: 7, is_admin: false })
+    const issue = { id: 'hours', blocking: true, message: 'לא מספיקים', options: [{ value: 'end:19:00', label: 'לחזור ב-19:00' }] }
+    mockRun.mockResolvedValue({ kind: 'conflict', issue })
+    const ev = await lines(await POST(request({ understanding })))
+    expect(ev.at(-1)).toEqual({ type: 'needs_input', data: { issue } })
+    expect(finish.mock.calls).toEqual([[false]])
   })
 
   it.each([[429, 'AI_QUOTA'], [503, 'AI_PAUSED'], [403, 'UNVERIFIED']])('answers %i %s without running the agents', async (status, code) => {
@@ -102,56 +114,43 @@ describe('POST /api/ai/trip-agents', () => {
     expect(res.status).toBe(429)
   })
 
-  it('streams step events then the client plan, without internal match reasons', async () => {
+  it('streams steps, the first draft and the final plan; tuning data only for admins', async () => {
     mockUser.mockResolvedValue({ id: 1, is_admin: true })
-    mockRun.mockImplementation(async (_q: string, deps: any) => {
-      deps.onStep('intent', 'start'); deps.onStep('intent', 'done', 'הבנתי')
-      return result
-    })
-    const res = await POST(request({ query: 'מסלול מים בצפון' }))
+    mockRun.mockImplementation(async (input: any) => { input.onStep('search', 'start'); input.onStep('search', 'done', 'מצאתי 8'); input.onDraft(plan); return planned })
+    const res = await POST(request({ understanding }))
     expect(res.headers.get('content-type')).toContain('application/x-ndjson')
     const ev = await lines(res)
-    expect(ev.slice(0, 2)).toEqual([{ type: 'step', step: 'intent', phase: 'start' }, { type: 'step', step: 'intent', phase: 'done', detail: 'הבנתי' }])
-    const last = ev.at(-1)
-    expect(last.type).toBe('result')
-    expect(last.data.plan.stops[0]).toMatchObject({ id: 1, name: 'עין גדי', tip: 'טיפ', arrival: '08:00' })
-    expect(JSON.stringify(last.data.plan)).not.toContain('internal')
-    expect(last.data.debug).toBeDefined() // admin
+    expect(ev.map((e) => e.type)).toEqual(['step', 'step', 'draft', 'result'])
+    expect(ev[1].detail).toBe('מצאתי 8')
+    expect(ev.at(-1).data.debug).toBeDefined()
   })
 
-  it('streams a Hebrew error when the pipeline fails or finds nothing', async () => {
-    mockUser.mockResolvedValue({ id: 1, is_admin: true })
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    mockRun.mockRejectedValue(new Error('secret internal detail'))
-    let ev = await lines(await POST(request({ query: 'מסלול מים' })))
-    expect(ev.at(-1)).toMatchObject({ type: 'error', code: 'GENERATION_ERROR' })
-    expect(JSON.stringify(ev)).not.toContain('secret')
-
-    mockRun.mockResolvedValue({ ...result, plan: { ...result.plan, stops: [] } })
-    ev = await lines(await POST(request({ query: 'מסלול מים' })))
-    expect(ev.at(-1)).toMatchObject({ type: 'error', code: 'NO_PLACES' })
-  })
-  it('falls back to the backup planner when the agents fail', async () => {
+  it('streams a Hebrew error when it fails or finds nothing, and gives the plan back', async () => {
     mockUser.mockResolvedValue({ id: 7, is_admin: false })
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    mockRun.mockRejectedValue(new Error('model down'));
-    (rawDb.query as any).mockResolvedValue({ rows: [{ id: 2, name: 'גליל עליון', slug: 'galil_u' }] })
-    mockBackup.mockResolvedValue(backupRoute)
-    const ev = await lines(await POST(request({ query: 'מסלול מים בגליל העליון' })))
-    expect(ev.some((e) => e.type === 'step' && e.step === 'fallback')).toBe(true)
-    expect(ev.at(-1)).toMatchObject({ type: 'result', data: { plan: { source: 'backup', title: 'מסלול מהיר', stops: [{ id: 9, name: 'בניאס' }] } } })
-    // The region came from the text, without a model; not an AI plan, so nothing is charged or marked.
-    expect((rawDb.query as any).mock.calls[0][1]).toEqual(['galil_u'])
-    expect(finish.mock.calls[0]).toEqual([false])
-    expect(ev.at(-1).data.plan.ai_run_id).toBeUndefined()
+    mockRun.mockRejectedValue(new Error('secret internal detail'))
+    let ev = await lines(await POST(request({ understanding })))
+    expect(ev.at(-1)).toMatchObject({ type: 'error', code: 'GENERATION_ERROR' })
+    expect(JSON.stringify(ev)).not.toContain('secret')
+    mockRun.mockResolvedValue({ kind: 'nothing' })
+    ev = await lines(await POST(request({ understanding })))
+    expect(ev.at(-1)).toMatchObject({ type: 'error', code: 'NO_PLACES' })
+    expect(finish.mock.calls).toEqual([[false], [false]])
   })
 
-  it('applies a tweak on top of what agent 1 read', async () => {
+  it('does not charge for, or mark as AI, a day the agents did not finish', async () => {
+    mockUser.mockResolvedValue({ id: 7, is_admin: false })
+    mockRun.mockResolvedValue({ kind: 'plan', plan: { ...plan, source: 'backup' } })
+    const ev = await lines(await POST(request({ understanding })))
+    expect(ev.at(-1)).toMatchObject({ type: 'result', data: { plan: { source: 'backup' } } })
+    expect(ev.at(-1).data.plan.ai_run_id).toBeUndefined()
+    expect(finish.mock.calls).toEqual([[false]])
+  })
+
+  it('passes a tweak on, and refuses one it does not know', async () => {
     mockUser.mockResolvedValue({ id: 1, is_admin: true })
-    mockRun.mockResolvedValue(result)
-    await lines(await POST(request({ query: 'מסלול מים', tweak: 'easier' })))
-    const deps = mockRun.mock.calls[0][1]
-    expect(deps.refineIntent({ difficulty: 'any', styles: [] }).difficulty).toBe('easy')
-    expect((await POST(request({ query: 'מסלול מים', tweak: 'cheaper' }))).status).toBe(400)
+    await lines(await POST(request({ understanding, tweak: 'easier' })))
+    expect(mockRun.mock.calls[0][0].tweak).toBe('easier')
+    expect((await POST(request({ understanding, tweak: 'cheaper' }))).status).toBe(400)
   })
 })

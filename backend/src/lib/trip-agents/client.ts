@@ -35,6 +35,12 @@ export interface ClientStop {
   conditions: ConditionCode[];
   /** The user's pin (its key): place, time and length are fixed. */
   pinnedKey?: string;
+  /** A place the user asked for by name (its key): "העצירה שביקשת". */
+  mustKey?: string;
+  /** That day's opening hours from our data ("08:00–16:00"); null when we don't have them. */
+  hours?: string | null;
+  /** Travellers' recent reports from this place, newest first. */
+  reports?: { type: string; text: string; date: string; danger: boolean }[];
 }
 
 export interface ClientPlan {
@@ -66,6 +72,10 @@ export interface ClientPlan {
   pinRisks?: PinRisk[];
   /** What the day doesn't meet or nobody checked (plan-check.ts). */
   check?: PlanCheck;
+  /** "estimate": drives are worked out from the distance, not from live roads. */
+  travelSource?: DayPlan["travelSource"];
+  /** Short Hebrew notes about how the day came out (an agent that didn't answer, places seen before). */
+  notes?: string[];
 }
 
 export interface ClientAlternative {
@@ -94,7 +104,7 @@ export function toClientAlternatives(alts: PipelineAlternative[]): ClientAlterna
   }));
 }
 
-export function toClientStops(plan: DayPlan, summary: TripSummary): ClientStop[] {
+export function toClientStops(plan: DayPlan, summary: TripSummary, facts: PlanCheck["facts"] = undefined): ClientStop[] {
   const reasons = stopReasons(plan, !!plan.departure);
   return plan.stops.map((s, i) => ({
     id: s.place.id,
@@ -119,10 +129,13 @@ export function toClientStops(plan: DayPlan, summary: TripSummary): ClientStop[]
     reason: reasons[i],
     conditions: s.conditions.map((c) => c.code),
     ...(s.pinnedKey ? { pinnedKey: s.pinnedKey } : {}),
+    ...(s.mustKey ? { mustKey: s.mustKey } : {}),
+    ...(facts?.[s.place.id] ?? {}),
   }));
 }
 
-export function toClientPlan(r: Pick<PipelineResult, "plan" | "summary" | "conditions" | "intent"> & Partial<Pick<PipelineResult, "alternatives" | "check">>): ClientPlan {
+export function toClientPlan(r: Pick<PipelineResult, "plan" | "summary" | "conditions" | "intent"> & Partial<Pick<PipelineResult, "alternatives" | "check" | "notes">>): ClientPlan {
+  const { facts, ...check } = r.check ?? {};
   return {
     title: r.summary.title,
     overview: r.summary.overview,
@@ -136,17 +149,19 @@ export function toClientPlan(r: Pick<PipelineResult, "plan" | "summary" | "condi
     forecastAvailable: r.conditions.forecastAvailable,
     totalDriveMinutes: r.plan.totalDriveMinutes,
     totalDistanceKm: r.plan.totalDistanceKm,
-    stops: toClientStops(r.plan, r.summary),
+    stops: toClientStops(r.plan, r.summary, facts),
     dropped: r.plan.dropped.map((d) => ({ id: d.place.id, name: d.place.name, reason: d.reason })),
     rejected: r.conditions.rejected,
     alternatives: toClientAlternatives(r.alternatives ?? []),
-    ...(r.check ? { check: r.check } : {}),
+    ...(r.check ? { check: check as PlanCheck } : {}),
+    travelSource: r.plan.travelSource,
+    ...(r.notes?.length ? { notes: r.notes } : {}),
     ...(r.plan.departure ? { departure: r.plan.departure } : {}),
     ...(r.plan.arrivalHome ? { arrivalHome: r.plan.arrivalHome } : {}),
     ...(r.plan.adjusted ? { adjusted: r.plan.adjusted } : {}),
     ...(r.plan.shortfall ? { shortfall: r.plan.shortfall } : {}),
     ...(r.plan.orderStrategy === "constrained"
-      ? { pinRisks: pinRisks(r.plan.stops.flatMap((s) => (s.pinnedKey ? [{ key: s.pinnedKey, name: s.place.name, notes: s.conditions }] : []))) } : {}),
+      ? { pinRisks: pinRisks(r.plan.stops.flatMap((s) => (s.pinnedKey || s.mustKey ? [{ key: (s.pinnedKey ?? s.mustKey)!, name: s.place.name, notes: s.conditions }] : []))) } : {}),
   };
 }
 

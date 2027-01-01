@@ -9,7 +9,8 @@ export function stopsToSave(stops: AgentPlanStop[]): TripStop[] {
   return stops.map((s, i) => ({
     // A stop that isn't one of the site's places is saved with its own position.
     ...(s.id > 0 ? { location_id: s.id } : { latitude: s.lat, longitude: s.lng }),
-    ...(s.pinnedKey ? { is_pinned: true } : {}),
+    // Fixed at an hour, or asked for by name: either way, the last thing to give up on the day.
+    ...(s.pinnedKey || s.mustKey ? { is_pinned: true } : {}),
     poi_name: s.name, arrival_time: s.arrival, duration_minutes: s.visitMinutes, smart_insight: s.tip ?? '', reason: s.reason || null, order_index: i,
   }));
 }

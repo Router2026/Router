@@ -9,9 +9,13 @@ import { C } from '../route-builder/ui';
 const card: React.CSSProperties = { background: '#fff', borderRadius: 18, boxShadow: '0 4px 20px rgba(15,23,42,0.06)', padding: 18, direction: 'rtl', display: 'grid', gap: 10 };
 const MAX_TEXT = 300;
 
-export default function ReviseBox({ edited, busy, disabled, error, onRevise, onCancel }: Readonly<{
+const HINTS = ['תקצר את היום בשעה', 'תוסיף עצירת קפה', 'תחליף את העצירה השנייה במשהו עם צל'];
+
+export default function ReviseBox({ edited, chat, busy, disabled, error, onRevise, onCancel }: Readonly<{
   /** The user changed something, so there is what to update even with no words. */
   edited: boolean;
+  /** The conversation page: the same update, worded as the next sentence in the conversation. */
+  chat?: boolean;
   busy: boolean;
   disabled: boolean;
   error: string | null;
@@ -23,8 +27,16 @@ export default function ReviseBox({ edited, busy, disabled, error, onRevise, onC
   const ready = !disabled && !busy && (edited || text.trim() !== '');
   return (
     <section style={card} aria-labelledby="revise-title" aria-busy={busy}>
-      <h3 id="revise-title" style={{ margin: 0, fontSize: 15, fontWeight: 800, color: C.ink }}>לשפר את המסלול עם הסוכן</h3>
-      <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.5 }}>הסוכן מעדכן את המסלול הזה ולא בונה חדש. עצירות נעוצות ומה שערכת בעצמך לא ישתנו.</div>
+      <h3 id="revise-title" style={{ margin: 0, fontSize: 15, fontWeight: 800, color: C.ink }}>{chat ? 'רוצה לשנות משהו?' : 'לשפר את המסלול עם הסוכן'}</h3>
+      <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.5 }}>{chat ? 'כותבים במשפט אחד, ורק זה משתנה. מה שביקשת ומה שערכת בעצמך נשאר.' : 'הסוכן מעדכן את המסלול הזה ולא בונה חדש. עצירות נעוצות ומה שערכת בעצמך לא ישתנו.'}</div>
+      {chat && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {HINTS.map(h => (
+            <button key={h} type="button" disabled={busy} onClick={() => setText(h)}
+              style={{ minHeight: 36, background: C.soft, color: '#047857', border: '1px solid #a7f3d0', borderRadius: 999, padding: '4px 12px', fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}>{h}</button>
+          ))}
+        </div>
+      )}
       <textarea value={text} onChange={e => setText(e.target.value)} maxLength={MAX_TEXT} rows={2} disabled={busy} aria-label="מה לשפר?"
         placeholder={edited ? 'מה לשפר? אפשר גם להשאיר ריק' : 'מה לשפר? למשל: משהו רגוע יותר אחרי הצהריים'}
         style={{ border: `1.5px solid ${C.line}`, borderRadius: 12, padding: '10px 12px', fontSize: 16, fontFamily: 'inherit', color: C.ink, resize: 'vertical' }} />

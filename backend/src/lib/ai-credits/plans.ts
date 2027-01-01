@@ -11,7 +11,7 @@ import { getBalance, moveCredits, spendCredit } from "./wallet";
 /** What a paid plan came from. Only these mark a saved route as made by the AI planner. */
 export const PLAN_KINDS = ["plan_form", "plan_text"] as const;
 export type PlanKind = (typeof PLAN_KINDS)[number];
-export type RunKind = PlanKind | "revise" | "smart_build" | "group_build" | "assistant" | "route_search";
+export type RunKind = PlanKind | "revise" | "smart_build" | "group_build" | "assistant" | "route_search" | "understand" | "chat";
 
 const MONTH = `date_trunc('month', now() AT TIME ZONE 'Asia/Jerusalem')::date`;
 const NEXT_MONTH = `((date_trunc('month', now() AT TIME ZONE 'Asia/Jerusalem') + interval '1 month') AT TIME ZONE 'Asia/Jerusalem')`;

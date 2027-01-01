@@ -13,6 +13,7 @@ function slotReason(s: PlannedStop, plan: Pick<DayPlan, "sunset">): string {
   const p = s.place;
   const arrival = parseTime(s.arrivalTime);
   const isMorning = arrival < 11 * 60;
+  if (p.category === "אוכל") return arrival >= 11 * 60 && arrival < 15 * 60 ? "הפסקת אוכל באמצע היום" : "הפסקה לקפה";
   const isMidday = arrival >= 11 * 60 && arrival < 15 * 60;
   const water = p.hasWater || WATER_CATEGORIES.has(p.category);
   const shade = p.category === "יער" || p.hasShade;
@@ -46,6 +47,7 @@ function legReason(s: PlannedStop, index: number, hasOrigin: boolean): string | 
 export function stopReasons(plan: Pick<DayPlan, "stops" | "sunset" | "orderStrategy">, hasOrigin = false): string[] {
   return plan.stops.map((s, i) => {
     if (s.pinnedKey) return "עצירה שנעצת, בדיוק בשעה ובמשך שקבעת. שאר היום נבנה סביבה";
+    if (s.mustKey && s.place.category !== "אוכל") return ["העצירה שביקשת", legReason(s, i, hasOrigin)].filter(Boolean).join(". ");
     // When the drive-saving order overrode time of day, a slot reason ("in the morning, before the
     // heat") may not match the actual time, so say why the order is what it is instead.
     const head = plan.orderStrategy === "shortest_drive" && s.slot !== "sunset"

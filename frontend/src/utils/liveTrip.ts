@@ -12,6 +12,8 @@ export interface LiveStop {
   /** Planned arrival, minutes after midnight; null when the trip has no schedule. */
   arrival: number | null;
   duration: number;
+  /** The user fixed it, so it is the last thing to give up. */
+  pinned?: boolean;
 }
 
 export interface LiveProgress {
@@ -51,6 +53,7 @@ export function toLiveStops(stops: TripStop[]): LiveStop[] {
     lng: s.longitude != null ? Number(s.longitude) : null,
     arrival: s.arrival_time ? toMinutes(s.arrival_time) : null,
     duration: s.duration_minutes || 60,
+    ...(s.is_pinned ? { pinned: true } : {}),
   }));
 }
 
@@ -85,6 +88,35 @@ export function computeLiveState(stops: LiveStop[], progress: LiveProgress, now:
   const projectedEnd = delay != null && last.arrival != null ? last.arrival + last.duration + delay : null;
 
   return { phase, current, currentIndex, remaining, delay, minutesLeftHere, projectedEnd };
+}
+
+/** Later than this against the plan, it is worth saying what could give. */
+export const LATE_MINUTES = 15;
+/** Later than this, they aren't late: they are not on this trip right now. */
+const NOT_TODAY_MINUTES = 240;
+
+export interface LateAdvice {
+  /** When the day really ends at this pace, and when it was planned to: back home when that is known. */
+  projected: number; planned: number;
+  /** One stop that gives back the lost time, when skipping one can. The one they are at never is. */
+  skip: LiveStop | null;
+  /** Or: this many minutes less at each stop left. */
+  shorten: number | null;
+}
+
+/** null while the day is on time. `home`: the planned time back at the end point. */
+export function lateAdvice(state: LiveState, home: number | null): LateAdvice | null {
+  const last = state.remaining.at(-1);
+  if (!last || state.delay === null || state.delay < LATE_MINUTES || state.delay > NOT_TODAY_MINUTES || state.projectedEnd === null) return null;
+  const planned = home ?? state.projectedEnd - state.delay;
+  const open = state.remaining.slice(1).filter(s => !s.pinned);
+  // The shortest stop that is enough; if none is, the longest.
+  const enough = open.filter(s => s.duration >= state.delay!).sort((a, b) => a.duration - b.duration)[0];
+  const skip = enough ?? [...open].sort((a, b) => b.duration - a.duration)[0] ?? null;
+  const flexible = state.remaining.filter(s => !s.pinned);
+  const each = flexible.length ? Math.ceil(state.delay / flexible.length / 5) * 5 : 0;
+  const shorten = each > 0 && flexible.every(s => s.duration - each >= 20) ? each : null;
+  return { projected: planned + state.delay, planned, skip, shorten };
 }
 
 // ── Progress actions (immutable) ────────────────────────────────────────────

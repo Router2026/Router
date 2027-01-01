@@ -9,6 +9,7 @@ import { TRIP_STYLES } from "@/lib/ai-route/categories";
 import { sanitizeForPrompt } from "@/lib/ai-route/text";
 import { formatTime, parseTime } from "@/lib/ai-route/sequence";
 import type { DayConstraints } from "./day-constraints";
+import type { People } from "./people";
 import { addUsage, assertUsableStop, AgentError, getAnthropic, israelToday, tripAgentsModel, type AgentUsage } from "./llm";
 import { realisticStops, resolveTripDay } from "./trip-day";
 
@@ -21,7 +22,7 @@ const DEFAULT_START = "08:00";
 /** Only to judge how much of the day is left; the day itself may go on until dark. A trip that starts late ends late. */
 const assumedEnd = (start: string) => formatTime(Math.min(22 * 60, Math.max(17 * 60, parseTime(start) + 5 * 60)));
 
-const REGION_SLUGS = Object.keys(REGION_ALIASES) as [string, ...string[]];
+export const REGION_SLUGS = Object.keys(REGION_ALIASES) as [string, ...string[]];
 
 export const TripIntentSchema = z.object({
   regions: z.array(z.enum(REGION_SLUGS)),
@@ -59,6 +60,16 @@ export type TripIntent = Omit<z.infer<typeof TripIntentSchema>, "end_time"> & {
   /** Hard rules from the form: pinned stops, number of stops, where the day ends. */
   constraints?: DayConstraints | null;
   asked?: AskedFor;
+  // From the conversation (understanding.ts). Every agent after the first is bound by these:
+  people?: People;
+  /** Places the user refused: never offered again. */
+  avoid?: { ids: number[]; names: string[]; /** Kinds of places. */ categories?: string[] };
+  /** Places in trips the user already planned: others go first. */
+  seen?: number[];
+  /** Wants to eat or have coffee on the way. */
+  food?: boolean;
+  /** Everything the user said so far, in order. */
+  said?: string[];
 };
 
 export function buildIntentSystemPrompt(today: { date: string; weekday: string }): string {

@@ -45,7 +45,7 @@ npm run ihike-only   # Israel Hiking Map only
 ### Backend (`backend/src/`)
 - **`app/api/`** — Next.js route handlers, organized by feature (auth, ai, locations, regions, trips, users, reports, reviews, community-pois, trip-bucket, routes, admin)
 - **`lib/db/schema.ts`** — Drizzle ORM schema: `locations`, `regions`, `routes`, `routeStops`, `routerUsers`, `reviews`, `communityReports`, etc.
-- **`lib/trip-agents/`** — Trip planning agents on Anthropic (intent, search, weather conditions, planner, review, summary). Serve the free-text planner, the route planner form (`/api/ai/generate-route`), the bucket smart build and the trip assistant (`lib/assistant/`)
+- **`lib/trip-agents/`** — Trip planning agents on Anthropic (intent, search, weather conditions, planner, review, summary). Serve the free-text planner, the route planner form (`/api/ai/generate-route`), the bucket smart build and the trip assistant (`lib/assistant/`). The free-text page is a conversation: `understanding.ts` (what was asked, questions, places the user insists on) → `plan-text.ts` (agents, then the same steps without a model) → `chat.ts` / `revise.ts` (one change at a time); `events.ts` logs it to `planner_events`
 - **`lib/ai-route/`** — Route planner form plumbing and its non-AI backup planner (PostGIS candidates from `locations`, ordered and scheduled, filtered by the agents' weather rules); Postgres rate limit
 - **`lib/`** — Feature modules mirror `app/api/` structure (locations, trips, users, auth, reviews, reports, etc.)
 - TypeScript path alias: `@/*` maps to `src/*`

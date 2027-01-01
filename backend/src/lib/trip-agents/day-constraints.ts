@@ -20,8 +20,19 @@ export interface PinnedStop {
   minutes: number;
 }
 
+/** A place the user said they must get to, at no fixed hour: it has to be in the day, the planner finds when. */
+export interface MustStop {
+  key: string;
+  place: PoiCandidate;
+  /** null: the usual visit there. */
+  minutes: number | null;
+}
+
 export interface DayConstraints {
   pinned: PinnedStop[];
+  must?: MustStop[];
+  /** false: the number of stops is our own choice, not something the user asked for. */
+  countAsked?: boolean;
   /** Stops in the day, pinned ones included. */
   minStops: number;
   maxStops: number;
@@ -128,6 +139,19 @@ export class ConstraintViolationError extends Error {
   }
 }
 
+/** The places the user insisted on don't fit in the hours they gave. They choose what gives. */
+export class DayConflictError extends Error {
+  constructor(readonly reason: string, readonly options: DayOption[]) {
+    super(reason);
+    this.name = "DayConflictError";
+  }
+}
+/** One way out, already checked to work. */
+export type DayOption =
+  | { kind: "end"; time: string }
+  | { kind: "minutes"; key: string; name: string; minutes: number }
+  | { kind: "drop"; key: string; name: string };
+
 export interface CheckedStop { id: number; arrival: string; departure: string; minutes: number; drive: number }
 
 /**
@@ -144,6 +168,11 @@ export function constraintProblems(stops: CheckedStop[], c: DayConstraints, shor
     if (s.arrival !== p.start || s.minutes !== p.minutes || parseTime(s.departure) !== parseTime(p.start) + p.minutes) {
       out.push(`pinned ${p.key} is at ${s.arrival} for ${s.minutes} min, not ${p.start} for ${p.minutes}`);
     }
+  }
+  for (const m of c.must ?? []) {
+    const found = stops.filter((s) => s.id === m.place.id);
+    if (found.length !== 1) out.push(`required ${m.key} appears ${found.length} times`);
+    else if (m.minutes !== null && found[0].minutes !== m.minutes) out.push(`required ${m.key} is ${found[0].minutes} min, not ${m.minutes}`);
   }
   for (let i = 1; i < stops.length; i++) {
     if (parseTime(stops[i - 1].departure) + stops[i].drive > parseTime(stops[i].arrival)) out.push(`no time to drive to stop ${i + 1}`);

@@ -10,13 +10,14 @@ import type { TripIntent } from "./intent-agent";
 import { conditionHe } from "./labels";
 import type { PipelineAlternative } from "./pipeline";
 import { openDuring, type SavedHours } from "./opening-hours";
+import { FOOD_CATEGORY } from "./osm-food";
 import type { DayPlan } from "./planner-agent";
 import { checkPlan, type PlanIssueCode, type ReviewResult } from "./review-agent";
 import type { PoiCandidate } from "./types";
 import type { PlanCheck, UnmetRequirement } from "./unmet";
 
-/** A traveller's recent report of danger or a closure at one of the stops. */
-export interface PlaceNotice { locationId: number; content: string; date: string }
+/** A traveller's recent report from one of the stops. `danger: false`: an ordinary one (water level, parking). */
+export interface PlaceNotice { locationId: number; content: string; date: string; type?: string; danger?: boolean }
 export type NoticeFetcher = (locationIds: number[]) => Promise<PlaceNotice[]>;
 
 /** Same as "recent" on the reports page (frontend utils/reportAge.ts). */
@@ -25,17 +26,17 @@ const READ_TIMEOUT_MS = 3000;
 
 export const fetchPlaceNotices: NoticeFetcher = async (ids) => {
   const { rawDb } = await import("@/lib/db/raw-client"); // only when used: the wizard's pure helpers import this file
-  const { rows } = await rawDb.query<{ location_id: number; content: string; created_at: string | Date }>(
-    `SELECT location_id, content, created_at
+  const { rows } = await rawDb.query<{ location_id: number; content: string; created_at: string | Date; report_type?: string; danger?: boolean }>(
+    `SELECT location_id, content, created_at, report_type,
+            (report_type = 'סכנה' OR content ~ '(סגור|נסגר|חסום|חסומ|זיהום|מזוהמ|מזוהם|ביוב)') AS danger
      FROM community_reports
      WHERE location_id = ANY($1::int[])
        AND created_at > now() - make_interval(days => $2)
-       AND (report_type = 'סכנה' OR content ~ '(סגור|נסגר|חסום|חסומ)')
      ORDER BY created_at DESC
-     LIMIT 30`,
+     LIMIT 60`,
     [ids, NOTICE_DAYS],
   );
-  return rows.map((r) => ({ locationId: r.location_id, content: r.content, date: new Date(r.created_at).toISOString().slice(0, 10) }));
+  return rows.map((r) => ({ locationId: r.location_id, content: r.content, date: new Date(r.created_at).toISOString().slice(0, 10), type: r.report_type, danger: r.danger }));
 };
 
 /** Opening hours saved in our DB, by place id. */
@@ -112,9 +113,9 @@ export async function checkFinalPlan(input: CheckInput, deps: { notices?: Notice
   const seen = new Set<number>();
   for (const n of notices ?? []) {
     const place = byId.get(n.locationId);
-    if (!place || seen.has(place.id)) continue; // newest per place
+    if (!place || n.danger === false || seen.has(place.id)) continue; // newest per place
     seen.add(place.id);
-    add("safety", "danger_report", `דיווח על סכנה או סגירה ב"${place.name}"`,
+    add("safety", "danger_report", `דיווח על סכנה, סגירה או זיהום ב"${place.name}"`,
       `מטייל דיווח ב-${hebrewDate(n.date)}: "${sanitizeForPrompt(n.content, 160)}". הדיווח לא אומת.`,
       `בררו לפני היציאה שהמקום פתוח ובטוח. ${instead(() => true, "אם לא, הורידו את העצירה מהמסלול.")}`, [place]);
   }
@@ -172,7 +173,24 @@ export async function checkFinalPlan(input: CheckInput, deps: { notices?: Notice
     add("request", "missing_water", "ביקשתם מים, ואין במסלול עצירה שידוע שיש בה מים", "אף מקום עם מים מאומתים לא נכנס ליום.",
       instead((p) => p.hasWater, 'אפשר לנסות את הכפתור "יותר מים", או אזור אחר.'));
   }
-  const noShade = intent.needs_shade ? plan.stops.filter((s) => !s.place.hasShade && !s.pinnedKey).map((s) => s.place) : [];
+  const lost = (intent.constraints?.must ?? []).filter((m) => has("missing_required") && !byId.has(m.place.id));
+  if (lost.length) {
+    add("request", "missing_required", `ביקשתם להיכנס ל: ${quoted(lost.map((m) => m.place))}, והמקום לא במסלול`, "הוא לא נכנס ביום הזה.", "אפשר להוסיף אותו, או לשנות את השעות.");
+  }
+  // Who is coming: what our data can't confirm is said, never assumed.
+  const people = intent.people;
+  const food = places.filter((p) => p.category === FOOD_CATEGORY);
+  if (people?.dog) {
+    add("unchecked", "dog", "לא ידוע אם אפשר להיכנס עם כלב", "אין לנו מידע על כניסת כלבים למקומות במסלול, ובחלק משמורות הטבע היא אסורה.", "בדקו עם כל מקום לפני היציאה, וקחו רצועה ומים.");
+  }
+  const notKosher = food.filter((p) => !p.description.includes("כשר"));
+  if (people?.kosher && (notKosher.length || !food.length)) {
+    add("unchecked", "kosher", notKosher.length ? `הכשרות לא ידועה ב: ${quoted(notKosher)}` : "לא מצאנו מקום אוכל שמסומן ככשר", "המידע על כשרות במפה חלקי.", "בדקו תעודה במקום, או קחו אוכל מהבית.", notKosher);
+  }
+  if (people && (people.budget !== null || people.cheap)) {
+    add("unchecked", "prices", `מחירי הכניסה לא ידועים${people.budget !== null ? `, אז לא בדקנו אם היום נכנס ב-${people.budget} ₪` : ""}`, "אין לנו מחירים במאגר.", "בדקו דמי כניסה באתר של כל מקום. בגנים לאומיים ובשמורות יש לרוב תשלום.");
+  }
+  const noShade = intent.needs_shade ? plan.stops.filter((s) => !s.place.hasShade && !s.pinnedKey && s.place.category !== FOOD_CATEGORY).map((s) => s.place) : [];
   if (noShade.length) {
     add("request", "missing_shade", `ביקשתם צל, ואין לנו מידע שיש צל ב: ${quoted(noShade)}`, "המידע על צל חסר או לא מאומת במקומות האלה.",
       instead((p) => p.hasShade, "תכננו אותם לשעות הבוקר וקחו כובע."), noShade);
@@ -209,7 +227,9 @@ export async function checkFinalPlan(input: CheckInput, deps: { notices?: Notice
     add("request", "past_end_time", `המסלול מסתיים ב-${last.departureTime}, אחרי ${intent.end_time} שביקשתם`, "העצירות והנסיעות לא נכנסות בשעות שנקבעו.", "אפשר לקצר או להוריד עצירה.");
   }
   // Agent 6's own findings: what no fixed check can read (e.g. "a place for dogs").
-  for (const u of input.result?.unmet ?? []) add("request", "review", u.what, u.why, u.suggestion);
+  // Prices have their own "not checked" line.
+  const saysPrices = (u: { what: string }) => unmet.some((x) => x.code === "prices") && /תקציב|מחיר|שקל|₪|עלות/.test(u.what);
+  for (const u of input.result?.unmet ?? []) if (!saysPrices(u)) add("request", "review", u.what, u.why, u.suggestion);
   const doubted = (input.result?.unappliedRemovals ?? []).flatMap((id) => byId.get(id) ?? []);
   if (doubted.length) {
     add("request", "review_doubt", `ייתכן שלא מתאים לבקשה: ${quoted(doubted)}`, "סוכן הביקורת הציע להחליף, אבל החלופה לא יצרה יום טוב יותר.", "בדקו את העצירה, והחליפו אותה אם היא לא מתאימה.", doubted);
@@ -222,7 +242,7 @@ export async function checkFinalPlan(input: CheckInput, deps: { notices?: Notice
       ahead > MAX_FORECAST_DAYS_AHEAD ? "התחזית זמינה רק עד כשבועיים מראש." : "לא הצלחנו לקבל תחזית.",
       "בדקו את התחזית ואזהרות השיטפונות לפני היציאה.", noForecast);
   }
-  const unrated = intent.difficulty === "easy" ? places.filter((p) => !p.difficulty) : [];
+  const unrated = intent.difficulty === "easy" ? places.filter((p) => !p.difficulty && p.category !== FOOD_CATEGORY) : [];
   if (unrated.length) {
     add("unchecked", "difficulty_unknown", `רמת הקושי לא ידועה ב: ${quoted(unrated)}`, "המקומות האלה עוד לא דורגו.", "קראו על המסלול לפני שיוצאים.", unrated);
   }
@@ -238,5 +258,13 @@ export async function checkFinalPlan(input: CheckInput, deps: { notices?: Notice
     `אין לנו את המידע הזה${notices ? "" : ", וגם דיווחי המטיילים לא היו זמינים"}.`,
     "בדקו באתר של כל מקום, או במוקד רשות הטבע והגנים *3639.");
 
-  return { reviewed: input.review === "done", unmet };
+  const facts = Object.fromEntries(plan.stops.map((s) => {
+    const known = openDuring(hours?.get(s.place.id), intent.date, parseTime(s.arrivalTime), parseTime(s.departureTime));
+    return [s.place.id, {
+      hours: known ? known.hours || "סגור" : null,
+      reports: (notices ?? []).filter((n) => n.locationId === s.place.id).slice(0, 2)
+        .map((n) => ({ type: n.type ?? "דיווח", text: sanitizeForPrompt(n.content, 160), date: n.date, danger: n.danger !== false })),
+    }];
+  }));
+  return { reviewed: input.review === "done", unmet, facts };
 }

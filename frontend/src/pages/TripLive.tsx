@@ -6,12 +6,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, type Trip } from '../api';
 import { getSavedTrip, refreshSavedTrip } from '../utils/offlineTrips';
-import { fromMinutes } from '../utils/routeSchedule';
+import { fromMinutes, toMinutes } from '../utils/routeSchedule';
 import {
-  ARRIVE_RADIUS_M, computeLiveState, distanceM, loadProgress, localDate, markArrived, markDone,
+  ARRIVE_RADIUS_M, computeLiveState, distanceM, lateAdvice, loadProgress, localDate, markArrived, markDone,
   markSkipped, minuteOfDay, emptyProgress, recordPendingRecap, saveProgress, sunsetAt, toLiveStops, undoLast, type LiveProgress,
 } from '../utils/liveTrip';
 import Glyph from '../components/Glyph';
+import TripDayAlerts from '../components/TripDayAlerts';
 import LoadError from '../components/LoadError';
 import { isMissing } from '../utils/loadError';
 import PageSkeleton from '../components/PageSkeleton';
@@ -112,7 +113,9 @@ export default function TripLive() {
   };
 
   const stops = useMemo(() => toLiveStops(trip?.stops || []), [trip]);
-  const state = computeLiveState(stops, progress, nowMin);
+  /** Opened before the day it is planned for: being late means nothing yet. */
+  const plannedFor = trip?.conditions?.date && trip.conditions.date > today ? trip.conditions.date : null;
+  const state = computeLiveState(stops, progress, plannedFor ? 0 : nowMin);
   const { current } = state;
   const distance = pos && current?.lat != null && current.lng != null ? distanceM(pos, { lat: current.lat, lng: current.lng }) : null;
 
@@ -138,10 +141,11 @@ export default function TripLive() {
     );
   }
 
-  const badge = delayBadge(state.delay);
+  const badge = plannedFor ? null : delayBadge(state.delay);
   const lastRemaining = state.remaining.at(-1);
-  const pastSunset = sunsetMin != null && state.projectedEnd != null && state.projectedEnd > sunsetMin;
+  const pastSunset = !plannedFor && sunsetMin != null && state.projectedEnd != null && state.projectedEnd > sunsetMin;
   const minsToSunset = sunsetMin != null ? sunsetMin - nowMin : null;
+  const late = plannedFor ? null : lateAdvice(state, trip.day_frame?.arrival?.time ? toMinutes(trip.day_frame.arrival.time) : null);
   const closedCount = progress.done.length + progress.skipped.length;
 
   return (
@@ -165,10 +169,26 @@ export default function TripLive() {
           <div role="status" style={{ ...card, background: C.amberBg, color: '#92400e', fontSize: 13 }}>אין חיבור – עובדים מהעותק השמור במכשיר.</div>
         )}
 
+        {!offlineCopy && state.phase !== 'finished' && <TripDayAlerts tripId={tripId} date={plannedFor ?? today} style={card} closed={[...progress.done, ...progress.skipped]} />}
+
+        {plannedFor && state.phase !== 'finished' && (
+          <div role="status" style={{ ...card, background: C.soft, color: C.deep, fontSize: 14 }}>הטיול מתוכנן ל{new Date(`${plannedFor}T12:00:00`).toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' })}. ביום עצמו תראו כאן אם אתם בזמן.</div>
+        )}
+
+        {state.phase !== 'finished' && late && (
+          <section role="status" aria-label="מאחרים" style={{ ...card, background: C.amberBg, color: '#92400e', fontSize: 14, lineHeight: 1.6 }}>
+            <div style={{ fontWeight: 800 }}>בקצב הזה {trip.day_frame?.arrival ? 'תגיעו' : 'תסיימו'} בערך ב-<bdi dir="ltr">{fromMinutes(late.projected)}</bdi>, במקום ב-<bdi dir="ltr">{fromMinutes(late.planned)}</bdi>.</div>
+            {late.shorten && <div>אפשר להישאר {late.shorten} דק' פחות בכל עצירה שנשארה{late.skip ? ', או לוותר על אחת:' : '.'}</div>}
+            {late.skip && (
+              <button type="button" onClick={() => update(markSkipped(progress, late.skip!.key))} style={{ ...btn, marginTop: 8, background: '#fff', color: '#92400e', border: '2px solid #fcd34d' }}>לוותר על {late.skip.name}</button>
+            )}
+          </section>
+        )}
+
         {state.phase !== 'finished' && pastSunset && (
           <div role="alert" style={{ ...card, background: C.redBg, color: C.red, fontSize: 14, lineHeight: 1.6 }}>
             לפי הקצב הנוכחי תסיימו ב-<bdi dir="ltr">{fromMinutes(state.projectedEnd!)}</bdi>, אחרי השקיעה (<bdi dir="ltr">{fromMinutes(sunsetMin!)}</bdi>).
-            {state.remaining.length > 1 && lastRemaining && <> כדאי לשקול לדלג על <b>{lastRemaining.name}</b>.</>}
+            {!late && state.remaining.length > 1 && lastRemaining && !lastRemaining.pinned && <> כדאי לשקול לדלג על <b>{lastRemaining.name}</b>.</>}
           </div>
         )}
         {state.phase !== 'finished' && !pastSunset && minsToSunset != null && minsToSunset > 0 && minsToSunset <= 60 && (

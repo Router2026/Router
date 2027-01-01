@@ -1,29 +1,49 @@
 /**
- * AgentPlanner — free-text request → a full day plan by the six trip agents (any signed-in user).
- * Streams progress from POST /api/ai/trip-agents, then shows the plan and hands the stops to
- * RouteGenerator (same state shape the Trip Bucket uses) for the map and saving.
+ * AgentPlanner: planning a day in a conversation. The user says what they want; Router says back what it
+ * understood and asks at most one thing at a time; only after "build it" do the agents run (a first
+ * draft is shown on the way). Then the conversation goes on about the plan: each sentence changes only
+ * what it asks for. The plan can also be edited by hand, shared and saved from here.
  */
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Save } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { streamTripAgents, ApiError, type AgentEvent, type AgentPlan, type AgentPlanStop, type PlanTweak, type POI } from '../api';
+import {
+  api, streamTripAgents, toast, ApiError, type AgentEvent, type AgentPlan, type AgentPlanStop, type PlannerOption, type PlanTweak, type POI, type Revision, type UnderstandReply,
+} from '../api';
 import { SLOT_LABEL } from '../utils/planLabels';
 import AgentWorkflow from '../components/AgentWorkflow';
 import AgentPlanView, { type PlanEdits } from '../components/AgentPlanView';
 import AiLimitNotice, { isAiLimit } from '../components/AiLimitNotice';
+import DayActions from '../components/DayActions';
+import UnderstandingCard from '../components/planner/UnderstandingCard';
 import { useAgentRun } from '../hooks/useAgentRun';
 import { useKeptOnlyOnBack, useSessionState } from '../hooks/useSessionState';
-import { FREE_TEXT_AGENTS } from '../utils/agents';
+import { FORM_AGENTS, STEPS } from '../utils/agents';
+import { describeReviseError, isAbortError } from '../utils/aiRoutePlanner';
+import { askConfirm } from '../utils/confirm';
+import { planPacking, planToTrip } from '../utils/dayShare';
+import { buildChat, dayLimit, withRemoved } from '../utils/planChat';
+import { arrivalAfter } from '../utils/planEdit';
+import { hasEdits, markPlan, removedPlaces } from '../utils/planRevision';
+import { stopsToSave } from '../utils/savedTrip';
 
 const EXAMPLES = [
-  'בא לי מסלול מים בצפון',
+  'מסלול באזור עין ג\'ונס עם כניסה לעין ג\'ונס, לחזור עד 18:00',
   'טיול קל עם עגלה ליד ירושלים בשבת, 3 עצירות',
-  'מסלול מאתגר במדבר ליד מצפה רמון מחר ב-6 בבוקר',
+  'מים בצפון מחר עם ילדים קטנים, אוכל כשר ועד 200 שקל',
   'יום בגליל המערבי עם תצפית לשקיעה',
 ];
+const MAX_TEXT = 500;
+const LOG_LINES = 30;
+const GROUP_HE: Record<string, string> = { solo: 'יחיד', couple: 'זוג', family: 'משפחה', friends: 'חברים' };
 
 const C = { ink: '#0f172a', muted: '#64748b', line: '#e2e8f0', accent: '#0d9e6e', accentSoft: '#f0fdf8', danger: '#b91c1c' };
 const card: React.CSSProperties = { background: '#fff', borderRadius: 18, boxShadow: '0 4px 20px rgba(15,23,42,0.06)', padding: '18px 18px', direction: 'rtl' };
+
+interface Line { who: 'me' | 'router'; text: string }
+/** What an update replaced, for "undo". */
+interface Before { plan: AgentPlan; edited: AgentPlanStop[] | null; reply: UnderstandReply; revision: Revision | null }
 
 /** Minimal POI objects for RouteGenerator (it reads id, name, coordinates, category, image). */
 function stopsToPois(stops: AgentPlanStop[]): POI[] {
@@ -35,24 +55,58 @@ function stopsToPois(stops: AgentPlanStop[]): POI[] {
   }));
 }
 
+/** Where the device is, or a Hebrew reason why not. */
+function locate(): Promise<{ lat: number; lng: number; label: string }> {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) { reject(new Error('המכשיר לא נותן מיקום. אפשר לכתוב מאיפה יוצאים.')); return; }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords: c }) => {
+        // The planner covers Israel only.
+        if (c.latitude < 29.3 || c.latitude > 33.5 || c.longitude < 34 || c.longitude > 36) reject(new Error('המיקום שלך מחוץ לישראל. אפשר לכתוב מאיפה יוצאים.'));
+        else resolve({ lat: c.latitude, lng: c.longitude, label: 'המיקום הנוכחי' });
+      },
+      () => reject(new Error('לא קיבלתי את המיקום. אפשר לכתוב מאיפה יוצאים.')), { timeout: 8000, maximumAge: 300_000 },
+    );
+  });
+}
+
+function problemText(e: unknown, otherwise: string): string {
+  if (e instanceof ApiError) {
+    if (e.status === 401) return 'צריך להתחבר כדי לתכנן מסלול.';
+    if (e.status === 429) return e.code === 'HOURLY_QUOTA' ? e.message : `יותר מדי בקשות. אפשר לנסות שוב בעוד ${e.retryAfterSec ?? 60} שניות.`;
+    return e.message && !e.message.startsWith('HTTP') ? e.message : otherwise;
+  }
+  return 'אין חיבור לשרת כרגע. כדאי לבדוק את החיבור ולנסות שוב.';
+}
+
 export default function AgentPlanner() {
   const navigate = useNavigate();
   const { isLoggedIn, isLoading } = useAuth();
 
   useKeptOnlyOnBack('agentPlanner.');
-  // Kept for this tab: opening a place from the plan and pressing back brings the plan back.
-  const [query, setQuery] = useSessionState('agentPlanner.query', '');
-  const [running, setRunning] = useState(false);
-  const agents = useAgentRun(FREE_TEXT_AGENTS);
+  // Kept for this tab: a refresh, or opening a place and pressing back, brings everything back.
+  const [text, setText] = useSessionState('agentPlanner.query', '');
+  const [log, setLog] = useSessionState<Line[] | null>('agentPlanner.log', null);
+  const [reply, setReply] = useSessionState<UnderstandReply | null>('agentPlanner.reply', null);
   const [plan, setPlan] = useSessionState<AgentPlan | null>('agentPlanner.plan', null);
   const [debug, setDebug] = useSessionState<Record<string, unknown> | null>('agentPlanner.debug', null);
-  const [error, setError] = useState<string | null>(null);
-  const [limit, setLimit] = useState<ApiError | null>(null);
-  // The user's edits to the plan (swapped / added stops); null = the agents' plan as is.
+  // The user's edits to the plan; null = the plan as is.
   const [edited, setEdited] = useSessionState<AgentPlanStop[] | null>('agentPlanner.edited', null);
+  const [revision, setRevision] = useSessionState<Revision | null>('agentPlanner.revision', null);
+  const [before, setBefore] = useSessionState<Before | null>('agentPlanner.before', null);
+  const [draft, setDraft] = useState<AgentPlan | null>(null);
+  const [thinking, setThinking] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [revising, setRevising] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const agents = useAgentRun(FORM_AGENTS);
+  const [error, setError] = useState<string | null>(null);
+  const [reviseError, setReviseError] = useState<string | null>(null);
+  const [limit, setLimit] = useState<ApiError | null>(null);
   const [tweakRunning, setTweakRunning] = useState<PlanTweak | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const resultRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     if (!isLoading && !isLoggedIn) navigate('/Login', { state: { from: { pathname: '/AgentPlanner' } } });
@@ -64,39 +118,160 @@ export default function AgentPlanner() {
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  async function run(tweak?: PlanTweak, near: { lat: number; lng: number } | null = null) {
-    const q = query.trim();
-    if (q.length < 3 || running) return;
-    setTweakRunning(tweak ?? null);
-    setEdited(null);
+  const say = (...lines: Line[]) => setLog((cur) => [...(cur ?? []), ...lines].slice(-LOG_LINES));
+  function start(): AbortController {
     abortRef.current?.abort();
     const ac = new AbortController();
     abortRef.current = ac;
-    setRunning(true); setPlan(null); setDebug(null); setError(null); setLimit(null);
-    agents.reset();
+    setError(null); setLimit(null);
+    return ac;
+  }
+
+  /** One turn before the plan: a sentence or a button. */
+  async function turn(body: { message: string } | { answer: { value: string; label: string; point?: PlannerOption['point'] } }) {
+    const ac = start();
+    setThinking(true);
     try {
-      const last = await streamTripAgents(q, (ev: AgentEvent) => {
-        if (ev.type === 'step') agents.onStep(ev);
-      }, ac.signal, tweak ? { tweak, near } : undefined);
-      if (last.type === 'result') { setPlan(last.data.plan); setDebug(last.data.debug ?? null); }
-      else if (last.type === 'error') setError(last.message);
+      const next = await api.ai.understand({ current: reply?.understanding ?? null, ...body }, ac.signal);
+      if (ac.signal.aborted) return;
+      say({ who: 'me', text: 'message' in body ? body.message : body.answer.label });
+      setReply(next);
+      if ('message' in body) setText('');
     } catch (e) {
-      if ((e as Error).name === 'AbortError') return;
+      if (isAbortError(e) || ac.signal.aborted) return;
       if (isAiLimit(e)) setLimit(e);
-      else if (e instanceof ApiError && e.status === 429) setError(`יותר מדי בקשות. נסו שוב בעוד ${e.retryAfterSec ?? 60} שניות.`);
-      else if (e instanceof ApiError && e.status === 401) setError('צריך להתחבר כדי לתכנן מסלול.');
-      else setError('לא הצלחנו להתחבר לשרת. בדקו את החיבור ונסו שוב.');
+      else setError(problemText(e, 'לא הצלחתי לקרוא את הבקשה כרגע. אפשר לנסות שוב.'));
     } finally {
-      agents.stop();
-      setRunning(false);
-      setTweakRunning(null);
+      if (abortRef.current === ac) setThinking(false);
+    }
+  }
+
+  function send() {
+    const message = text.trim();
+    if (message.length >= 2 && !thinking && !running) void turn({ message });
+  }
+
+  async function answer(o: PlannerOption) {
+    if (!o.locate) { await turn({ answer: { value: o.value, label: o.label, ...(o.point ? { point: o.point } : {}) } }); return; }
+    setThinking(true);
+    setError(null);
+    try {
+      const point = await locate();
+      await turn({ answer: { value: o.value, label: o.label, point } });
+    } catch (e) {
+      setError((e as Error).message);
+      setThinking(false);
+      inputRef.current?.focus();
+    }
+  }
+
+  /** Runs the agents on what was approved. The plan on screen stays until a new one is ready. */
+  async function build(tweak?: PlanTweak, near: { lat: number; lng: number } | null = null) {
+    if (!reply || running) return;
+    const understanding = plan ? withRemoved(reply.understanding, removedPlaces(plan, edited ?? plan.stops)) : reply.understanding;
+    const ac = start();
+    setTweakRunning(tweak ?? null);
+    setRunning(true); setDraft(null);
+    agents.reset();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    try {
+      const last = await streamTripAgents(understanding, (ev: AgentEvent) => {
+        if (ev.type === 'step') agents.onStep(ev);
+        if (ev.type === 'draft') setDraft(ev.data.plan);
+      }, ac.signal, tweak ? { tweak, near } : undefined);
+      if (ac.signal.aborted) return;
+      if (last.type === 'result') {
+        setReply({ ...reply, understanding });
+        setEdited(null); setRevision(null); setBefore(null); setReviseError(null);
+        setPlan(last.data.plan); setDebug(last.data.debug ?? null);
+      } else if (last.type === 'needs_input') {
+        const { reply: again, issue } = last.data;
+        const ask = again ?? { ...reply, understanding, ready: false, question: null, issues: issue ? [issue] : [] };
+        // With a plan on screen the conversation card is hidden: say it there.
+        if (plan) setError(issue?.message ?? ask.recap);
+        else setReply(ask);
+      } else if (last.type === 'error') setError(last.message);
+    } catch (e) {
+      if (isAbortError(e) || ac.signal.aborted) return;
+      if (isAiLimit(e)) setLimit(e);
+      else setError(problemText(e, 'לא הצלחתי לבנות מסלול כרגע. אפשר לנסות שוב בעוד רגע.'));
+    } finally {
+      if (abortRef.current === ac) { agents.stop(); setRunning(false); setTweakRunning(null); setDraft(null); }
     }
   }
 
   function cancel() {
     abortRef.current?.abort();
-    setRunning(false);
-    setError('הבקשה בוטלה.');
+    agents.stop();
+    setRunning(false); setThinking(false); setTweakRunning(null); setDraft(null);
+  }
+
+  async function tweakPlan(tweak: PlanTweak, near: { lat: number; lng: number } | null) {
+    if (plan && (edited || revision || hasEdits(plan, plan.stops)) && !(await askConfirm({
+      title: 'לבנות את היום מחדש?', message: 'הכיוונון מתכנן את היום מההתחלה, והשינויים שעשית במסלול יימחקו. כדי לשמור אותם אפשר לבקש את השינוי במשפט.', confirmText: 'לבנות מחדש',
+    }))) return;
+    await build(tweak, near);
+  }
+
+  /** A sentence about the plan: the day changes when a good answer is back, or not at all. */
+  async function revise(stops: AgentPlanStop[], instruction: string): Promise<boolean> {
+    if (!plan || !reply) return false;
+    const home = arrivalAfter(stops, plan.arrivalHome);
+    const body = buildChat(reply.understanding, plan, stops, instruction, edited ? home?.time ?? stops.at(-1)?.departure ?? plan.endTime : plan.endTime);
+    const ac = start();
+    setRevising(true);
+    setReviseError(null);
+    try {
+      const out = await api.ai.chatPlan(body, ac.signal);
+      if (ac.signal.aborted) return false;
+      setBefore({ plan, edited, reply, revision });
+      say({ who: 'me', text: instruction.trim() || 'עדכון אחרי עריכה' }, { who: 'router', text: out.revision.note });
+      setReply({ ...reply, understanding: out.understanding });
+      setPlan({ ...markPlan(out.plan, body.day), ai_run_id: plan.ai_run_id });
+      setRevision(out.revision);
+      setEdited(null);
+      return true;
+    } catch (e) {
+      if (isAbortError(e) || ac.signal.aborted) return false;
+      setReviseError(isAiLimit(e) ? e.message : describeReviseError(e));
+      return false;
+    } finally {
+      if (abortRef.current === ac) abortRef.current = null;
+      setRevising(false);
+    }
+  }
+
+  function undo() {
+    if (!before) return;
+    setPlan(before.plan); setEdited(before.edited); setReply(before.reply); setRevision(before.revision); setBefore(null);
+    say({ who: 'router', text: 'ביטלתי את העדכון האחרון.' });
+  }
+
+  function restart() {
+    cancel();
+    setPlan(null); setDebug(null); setEdited(null); setRevision(null); setBefore(null); setReply(null); setLog(null); setText('');
+    setError(null); setLimit(null); setReviseError(null);
+    window.scrollTo({ top: 0 });
+  }
+
+  const reading = reply?.understanding.reading;
+  const toTrip = (p: AgentPlan, edits: PlanEdits) => planToTrip(p, edits, reading?.group ? GROUP_HE[reading.group] : undefined);
+
+  async function save(edits: PlanEdits) {
+    if (!plan || saving) return;
+    setSaving(true);
+    try {
+      const { id: _id, ...trip } = toTrip(plan, edits);
+      const saved = await api.trips.create({ ...trip, stops: stopsToSave(edits.stops), ai_run_id: plan.ai_run_id });
+      restart();
+      toast.success('המסלול נשמר ב"הטיולים שלי"');
+      navigate(`/TripDetail?id=${saved.id}`);
+    } catch (e) {
+      console.error('Saving the trip failed:', e);
+      toast.error('לא הצלחנו לשמור את המסלול. אפשר לנסות שוב.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   function openOnMap({ stops, warnings, driveMinutes, distanceKm }: PlanEdits, openPublish = false) {
@@ -134,69 +309,106 @@ export default function AgentPlanner() {
 
   if (isLoading || !isLoggedIn) return null;
 
-  const showProgress = running;
+  const busy = thinking || running;
+  const canSend = !busy && text.trim().length >= 2;
+  const smallBtn: React.CSSProperties = { minHeight: 48, borderRadius: 14, padding: '10px 16px', fontSize: 14, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' };
 
   return (
     <div style={{ minHeight: '100vh', background: '#f1f5f4', paddingBottom: 80 }}>
       <div style={{ background: 'linear-gradient(135deg, #0d9e6e, #0b7a57)', padding: '28px 16px 44px', direction: 'rtl' }}>
         <div className={plan ? 'wide-on-desktop' : 'mid-on-desktop'} style={{ maxWidth: 680, margin: '0 auto' }}>
-          <button type="button" onClick={() => navigate(-1)} style={{ background: 'rgba(255,255,255,0.18)', border: 'none', color: '#fff', borderRadius: 10, padding: '6px 12px', fontSize: 13, cursor: 'pointer', marginBottom: 14 }}>חזרה</button>
-          <h1 style={{ color: '#fff', fontSize: 24, fontWeight: 800, margin: 0 }}>תכנון יום עם סוכנים</h1>
-          <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: 14, margin: '6px 0 0' }}>
-            כתבו מה בא לכם, והסוכנים יחפשו מקומות, יבדקו את התחזית, יתכננו סדר ושעות ויסבירו את הבחירה.
-          </p>
+          <button type="button" onClick={() => navigate(-1)} style={{ background: 'rgba(255,255,255,0.18)', border: 'none', color: '#fff', borderRadius: 10, padding: '6px 12px', fontSize: 13, cursor: 'pointer', marginBottom: 14, fontFamily: 'inherit' }}>חזרה</button>
+          <h1 style={{ color: '#fff', fontSize: 24, fontWeight: 800, margin: 0 }}>מתכננים יום ביחד</h1>
+          {!reply && <p style={{ color: 'rgba(255,255,255,0.9)', fontSize: 15, margin: '6px 0 0', lineHeight: 1.6 }}>כותבים במילים שלכם: לאן, עם מי, ועד מתי. לפני שאני בונה, אגיד מה הבנתי.</p>}
         </div>
       </div>
 
-      <div className={plan ? 'wide-on-desktop desk-split spaced' : 'mid-on-desktop'} style={{ maxWidth: 680, margin: '-24px auto 0', padding: '0 16px', display: 'grid', gap: 14 }}>
-        <div style={card}>
-          <label htmlFor="agentQuery" style={{ fontSize: 13, fontWeight: 700, color: C.ink }}>מה מתכננים?</label>
-          <textarea
-            id="agentQuery" value={query} onChange={(e) => setQuery(e.target.value.slice(0, 500))} rows={3} disabled={running}
-            onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void run(); }}
-            placeholder="לדוגמה: טיול קל עם ילדים בגליל עם מים, מחר מ-9 בבוקר"
-            style={{ width: '100%', marginTop: 8, border: `1px solid ${C.line}`, borderRadius: 12, padding: 12, fontSize: 15, fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box', direction: 'rtl' }}
-          />
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-            {EXAMPLES.map((ex) => (
-              <button key={ex} type="button" disabled={running} onClick={() => setQuery(ex)}
-                style={{ background: C.accentSoft, color: C.accent, border: '1px solid #d1fae5', borderRadius: 999, padding: '4px 10px', fontSize: 12, cursor: 'pointer' }}>{ex}</button>
+      <div className={plan ? 'wide-on-desktop desk-split spaced' : 'mid-on-desktop'} style={{ maxWidth: 680, margin: '-24px auto 0', padding: '0 16px', display: 'grid', gridTemplateColumns: plan ? undefined : 'minmax(0, 1fr)', gap: 14 }}>
+        {!!log?.length && (
+          <div role="log" aria-label="השיחה" style={{ ...card, display: 'grid', gap: 8 }}>
+            {log.slice(-6).map((l, i) => (
+              <div key={`${i}${l.text}`} style={{ justifySelf: l.who === 'me' ? 'start' : 'end', maxWidth: '88%', borderRadius: 14, padding: '8px 14px', fontSize: 14, lineHeight: 1.55, overflowWrap: 'anywhere', background: l.who === 'me' ? C.accent : '#f1f5f9', color: l.who === 'me' ? '#fff' : C.ink }}>{l.text}</div>
             ))}
+            {plan && <button type="button" onClick={restart} style={{ justifySelf: 'start', background: 'none', border: 'none', padding: '4px 0', color: '#047857', fontSize: 13, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>תכנון חדש</button>}
           </div>
-          <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-            <button type="button" onClick={() => void run()} disabled={running || query.trim().length < 3}
-              style={{ flex: 1, background: running || query.trim().length < 3 ? '#94a3b8' : C.accent, color: '#fff', border: 'none', borderRadius: 12, padding: '12px 16px', fontSize: 15, fontWeight: 800, cursor: running ? 'default' : 'pointer' }}>
-              {running ? 'הסוכנים עובדים…' : 'בנה יום טיול'}
-            </button>
-            {running && (
-              <button type="button" onClick={cancel} style={{ background: '#fff', color: C.danger, border: `1px solid ${C.line}`, borderRadius: 12, padding: '12px 16px', fontSize: 14, cursor: 'pointer' }}>ביטול</button>
-            )}
-          </div>
-        </div>
+        )}
 
-        {showProgress && (
+        {reply && !plan && !running && <UnderstandingCard reply={reply} busy={thinking} onAnswer={(o) => void answer(o)} onApprove={() => void build()} />}
+
+        {running && (
           <div style={card}>
-            <AgentWorkflow keys={agents.visible} state={agents.state} startedAt={agents.startedAt} />
+            <AgentWorkflow keys={agents.visible} state={agents.state} startedAt={agents.startedAt} title="בונה לך את היום" defs={STEPS} />
+            {draft && (
+              <div role="status" style={{ marginTop: 14, borderTop: `1px solid ${C.line}`, paddingTop: 12 }}>
+                <div style={{ fontSize: 14, fontWeight: 800, color: C.ink, marginBottom: 6 }}>טיוטה ראשונה, עדיין בבדיקה</div>
+                <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
+                  {draft.stops.map((s) => (
+                    <li key={s.id} style={{ display: 'flex', gap: 10, fontSize: 14, color: '#334155' }}>
+                      <bdi dir="ltr" style={{ fontWeight: 800, color: C.accent, fontVariantNumeric: 'tabular-nums' }}>{s.arrival}</bdi> {s.name}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+            <button type="button" onClick={cancel} style={{ ...smallBtn, marginTop: 14, background: '#fff', color: C.danger, border: `1px solid ${C.line}` }}>ביטול</button>
           </div>
         )}
 
         {limit && <AiLimitNotice error={limit} />}
-        {error && (
-          <div role="alert" style={{ ...card, background: '#fef2f2', color: C.danger, fontSize: 14 }}>{error}</div>
+        {error && <div role="alert" style={{ ...card, background: '#fef2f2', color: C.danger, fontSize: 14, lineHeight: 1.6 }}>{error}</div>}
+
+        {!plan && !running && (
+          <div style={card}>
+            <label htmlFor="agentQuery" style={{ fontSize: 14, fontWeight: 800, color: C.ink }}>{reply ? 'משהו לא מדויק? מתקנים במשפט' : 'מה בא לך?'}</label>
+            <textarea
+              id="agentQuery" ref={inputRef} value={text} onChange={(e) => setText(e.target.value.slice(0, MAX_TEXT))} rows={reply ? 2 : 3} disabled={busy}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
+              placeholder={reply ? 'לדוגמה: בעצם נחזור עד 17:00, ובלי תצפיות' : 'לדוגמה: טיול קל עם ילדים בגליל עם מים, מחר מ-9 בבוקר'}
+              style={{ width: '100%', marginTop: 8, border: `1px solid ${C.line}`, borderRadius: 12, padding: 12, fontSize: 16, fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box', direction: 'rtl' }}
+            />
+            {!reply && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                {EXAMPLES.map((ex) => (
+                  <button key={ex} type="button" disabled={busy} onClick={() => setText(ex)}
+                    style={{ minHeight: 36, background: C.accentSoft, color: '#047857', border: '1px solid #a7f3d0', borderRadius: 999, padding: '4px 12px', fontSize: 13, cursor: 'pointer', fontFamily: 'inherit', textAlign: 'right' }}>{ex}</button>
+                ))}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+              <button type="button" onClick={send} disabled={!canSend}
+                style={{ ...smallBtn, flex: 1, border: 'none', fontSize: 15, background: canSend ? (reply ? '#334155' : C.accent) : '#94a3b8', color: '#fff', cursor: canSend ? 'pointer' : 'default' }}>
+                {thinking ? 'רגע, קורא…' : reply ? 'שליחת התיקון' : 'שליחה'}
+              </button>
+              {(thinking || reply) && (
+                <button type="button" onClick={thinking ? cancel : restart} style={{ ...smallBtn, background: '#fff', color: C.muted, border: `1px solid ${C.line}` }}>{thinking ? 'ביטול' : 'מההתחלה'}</button>
+              )}
+            </div>
+          </div>
         )}
 
-        {plan && (
+        {plan && reply && !running && (
           <>
             <AgentPlanView plan={plan} edited={edited} onEdited={setEdited} running={running} tweakRunning={tweakRunning}
-              onTweak={(tweak, near) => void run(tweak, near)} resultRef={resultRef}>
+              onTweak={(tweak, near) => void tweakPlan(tweak, near)} resultRef={resultRef}
+              editor={{
+                chat: true, dayEnd: dayLimit(reply.understanding, plan), minStops: reading?.min_stops ?? 1, onRevise: revise, onCancelRevise: () => abortRef.current?.abort(),
+                revising, error: reviseError, revision: revision ?? undefined, onUndo: before ? undo : undefined,
+              }}>
               {(edits) => (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  <button type="button" onClick={() => openOnMap(edits)}
-                    style={{ flex: 1, background: C.accent, color: '#fff', border: 'none', borderRadius: 12, padding: '12px 16px', fontSize: 15, fontWeight: 800, cursor: 'pointer' }}>פתח במפה ושמור</button>
-                  <button type="button" onClick={() => openOnMap(edits, true)}
-                    style={{ background: '#faf5ff', color: '#7c3aed', border: '2px solid #7c3aed', borderRadius: 12, padding: '12px 16px', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>פרסם לכולם</button>
-                  <button type="button" onClick={() => { setPlan(null); setDebug(null); setEdited(null); setQuery(''); }}
-                    style={{ background: '#fff', color: C.ink, border: `1px solid ${C.line}`, borderRadius: 12, padding: '12px 16px', fontSize: 14, cursor: 'pointer' }}>תכנון חדש</button>
+                <div style={card}>
+                  {edits.blocked && <div role="status" style={{ fontSize: 13, color: C.muted, marginBottom: 8 }}>{edits.blocked}</div>}
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    <button type="button" onClick={() => void save(edits)} disabled={saving || revising || edits.blocked !== null}
+                      style={{ ...smallBtn, flex: '2 1 200px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: edits.blocked || saving || revising ? '#94a3b8' : C.accent, color: '#fff', border: 'none', fontSize: 16 }}>
+                      <Save size={18} aria-hidden="true" /> {saving ? 'שומר…' : 'שמירת המסלול'}
+                    </button>
+                    {/* The route builder and the community know only the site's own places. */}
+                    {edits.stops.every((s) => s.id > 0) && (
+                      <button type="button" onClick={() => openOnMap(edits, true)} disabled={saving || revising || edits.blocked !== null}
+                        style={{ ...smallBtn, flex: '1 1 130px', background: '#faf5ff', color: '#7c3aed', border: '2px solid #7c3aed' }}>פרסום לכולם</button>
+                    )}
+                  </div>
+                  <DayActions trip={toTrip(plan, edits)} packing={planPacking(plan, edits.stops, edits.endTime, { kids: reading?.small_kids, stroller: reading?.stroller, dog: reading?.dog })} />
                 </div>
               )}
             </AgentPlanView>
@@ -213,4 +425,3 @@ export default function AgentPlanner() {
     </div>
   );
 }
-

@@ -10,7 +10,7 @@
 
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowDown, ArrowLeftRight, ArrowUp, Clock, Droplets, Feather, Flag, GripVertical, Hourglass, House, Navigation, Pencil, Pin, Plus, Route as RouteIcon, RotateCcw, Trash2, TriangleAlert, X } from 'lucide-react';
+import { CalendarClock, MessageSquareWarning, ArrowDown, ArrowLeftRight, ArrowUp, Clock, Droplets, Feather, Flag, GripVertical, Hourglass, House, Navigation, Pencil, Pin, Plus, Route as RouteIcon, RotateCcw, Trash2, TriangleAlert, X } from 'lucide-react';
 import { toast, type AgentAlternative, type AgentPlan, type AgentPlanStop, type PlanTweak, type Revision } from '../api';
 import {
   addStop, alternativesFor, arrivalAfter, centroid, dayProblems, dayTotals, editStop, includeStop, isFixed, lateStops, MAX_DAY_STOPS, moveStop, removeStop, swapStop,
@@ -23,6 +23,8 @@ import { CONDITION_LABEL, DROP_LABEL, SLOT_LABEL, openUnmet, planWarnings } from
 import { stayText } from '../utils/stayText';
 import DayEdge from './DayEdge';
 import { samePoint } from '../utils/savedTrip';
+import { formatReportAge } from '../utils/reportAge';
+import { wazeUrl } from '../utils/dayShare';
 import PlanCheckCard from './PlanCheckCard';
 import RouteMap from './RouteMap';
 import Glyph from './Glyph';
@@ -72,6 +74,8 @@ export interface PlanEditor {
   /** What the last update changed, and a way back from it. */
   revision?: Revision;
   onUndo?: () => void;
+  /** The conversation page words the update as a conversation. */
+  chat?: boolean;
 }
 
 /** The stop form: an existing stop's id, or 'new'. */
@@ -183,12 +187,16 @@ export default function AgentPlanView({
     <>
       {plan.source === 'backup' && (
         <div role="status" style={{ ...card, background: '#eff6ff', color: '#1e40af', fontSize: 14, lineHeight: 1.6 }}>
-          הסוכנים לא היו זמינים הפעם, אז בנינו מסלול מהיר מהמקומות המומלצים באזור. אפשר לנסות שוב מאוחר יותר לתכנון מלא.
+          התכנון המלא לא היה זמין הפעם, אז בנינו מסלול מהיר מהמקומות המומלצים באזור. אפשר לנסות שוב מאוחר יותר לתכנון מלא.
         </div>
       )}
       <div ref={resultRef} style={card}>
         <div style={{ fontSize: 12, color: C.muted }}>{plan.date && `${formatDate(plan.date)} · `}<bdi dir="ltr">{plan.startTime}–{endTime}</bdi>{plan.sunset && <> · שקיעה <bdi dir="ltr">{plan.sunset}</bdi></>}</div>
         <h2 style={{ fontSize: 21, fontWeight: 800, color: C.ink, margin: '6px 0 8px' }}>{plan.title}</h2>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px', margin: '0 0 10px', fontSize: 15, fontWeight: 800, color: C.ink }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Navigation size={15} color={C.accent} aria-hidden="true" /> יציאה <bdi dir="ltr">{plan.departure?.time ?? plan.startTime}</bdi></span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><House size={15} color={C.accent} aria-hidden="true" /> {home && isReturn(plan) ? 'חזרה צפויה' : 'סיום צפוי'} <bdi dir="ltr">{endTime}</bdi></span>
+        </div>
         <p style={{ fontSize: 15, color: '#334155', lineHeight: 1.7, margin: 0 }}>{plan.overview}</p>
         {plan.why && (
           <div style={{ marginTop: 10, background: C.accentSoft, borderRadius: 12, padding: '10px 12px', fontSize: 14, color: '#065f46', lineHeight: 1.7 }}>
@@ -199,7 +207,13 @@ export default function AgentPlanView({
           <span>{stops.length} עצירות</span>
           <span>{edited ? `כ-${totals.driveMinutes}` : totals.driveMinutes} דק׳ נסיעה</span>
           <span>{edited ? `כ-${totals.km}` : totals.km} ק״מ</span>
+          {(edited || plan.travelSource === 'estimate') && <span>זמני הנסיעה הם הערכה, בלי פקקים</span>}
         </div>
+        {!!plan.notes?.length && (
+          <ul style={{ margin: '10px 0 0', padding: 0, listStyle: 'none', display: 'grid', gap: 4, fontSize: 13, color: C.muted, lineHeight: 1.5 }}>
+            {plan.notes.map((n) => <li key={n}>{n}</li>)}
+          </ul>
+        )}
       </div>
 
       {editor?.revision && !edited && <RevisionSummary revision={editor.revision} onUndo={locked ? undefined : editor.onUndo} />}
@@ -265,7 +279,7 @@ export default function AgentPlanView({
             {(i > 0 || plan.departure) && s.driveMinutesFromPrev > 0 && (
               <div style={{ fontSize: 12, color: C.muted }}><Glyph e="🚗" /> {s.driveMinutesFromPrev} דק׳ נסיעה ({s.distanceFromPrevKm} ק״מ){waitText(s)}</div>
             )}
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
               <bdi dir="ltr" style={{ unicodeBidi: 'isolate', fontVariantNumeric: 'tabular-nums', fontWeight: 800, color: C.accent, fontSize: 15, minWidth: 92 }}>{s.arrival}–{s.departure}</bdi>
               {s.id > 0 ? (
                 <button type="button" onClick={() => navigate(`/POIDetail?id=${s.id}`)}
@@ -274,6 +288,11 @@ export default function AgentPlanView({
               {s.pinnedKey && (
                 <span title="עצירה שקבעת: המקום והשעה לא משתנים" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, alignSelf: 'center', background: C.accentSoft, color: '#047857', borderRadius: 999, padding: '4px 10px', fontSize: 12, fontWeight: 800 }}>
                   <Pin size={13} aria-hidden="true" /> נעוצה
+                </span>
+              )}
+              {s.mustKey && !s.pinnedKey && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, alignSelf: 'center', background: C.accentSoft, color: '#047857', borderRadius: 999, padding: '4px 10px', fontSize: 12, fontWeight: 800 }}>
+                  <Pin size={13} aria-hidden="true" /> העצירה שביקשת
                 </span>
               )}
               {!s.pinnedKey && isFixed(s) && (
@@ -300,6 +319,21 @@ export default function AgentPlanView({
             </div>
             {s.reason && <div style={{ fontSize: 13, color: '#065f46', background: C.accentSoft, borderRadius: 10, padding: '6px 10px', lineHeight: 1.5 }}><Glyph e="🧭" /> {s.reason}</div>}
             {s.tip && <div style={{ fontSize: 14, color: '#334155', lineHeight: 1.6 }}><Glyph e="💡" /> {s.tip}</div>}
+            {s.hours && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: C.muted }}>
+                <CalendarClock size={14} aria-hidden="true" /> פתוח באותו יום: <bdi dir="ltr">{s.hours}</bdi>
+              </div>
+            )}
+            {s.reports?.map((r) => (
+              <div key={r.date + r.text} style={{ display: 'flex', gap: 6, fontSize: 13, lineHeight: 1.5, color: r.danger ? '#b91c1c' : '#334155' }}>
+                <MessageSquareWarning size={14} aria-hidden="true" style={{ flexShrink: 0, marginTop: 3 }} />
+                <span>{formatReportAge(r.date) || r.date}, מטייל דיווח: {r.text}</span>
+              </div>
+            ))}
+            <a href={wazeUrl(s.lat, s.lng)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} aria-label={`ניווט ל${s.name}`}
+              style={{ justifySelf: 'start', display: 'inline-flex', alignItems: 'center', gap: 5, minHeight: 36, fontSize: 13, fontWeight: 800, color: '#047857', textDecoration: 'none' }}>
+              <Navigation size={14} aria-hidden="true" /> ניווט לכאן
+            </a>
             {s.conditions.length > 0 && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                 {s.conditions.map((c) => (
@@ -342,7 +376,7 @@ export default function AgentPlanView({
       )}
 
       {editor && (
-        <ReviseBox edited={!!edited || hasEdits(plan, stops)} busy={editor.revising} disabled={running || !!form} error={editor.error}
+        <ReviseBox chat={editor.chat} edited={!!edited || hasEdits(plan, stops)} busy={editor.revising} disabled={running || !!form} error={editor.error}
           onRevise={(text) => { setSwapFor(null); return editor.onRevise(stops, text); }} onCancel={editor.onCancelRevise} />
       )}
 

@@ -37,14 +37,14 @@ export function buildRevision(request: AiRouteRequest, plan: AgentPlan, stops: A
 
 /** The updated day with the user's marks, so the next update leaves the same stops alone. */
 export function keepMarks(updated: AiRoute, sent: ReviseRequest['day']): AiRoute {
-  if (!updated.plan) return updated;
+  return updated.plan ? { ...updated, plan: markPlan(updated.plan, sent) } : updated;
+}
+
+export function markPlan(plan: AgentPlan, sent: Pick<ReviseRequest['day'], 'stops' | 'removed'>): AgentPlan {
   // The server numbers places that aren't the site's by their position in the request.
   const edits = new Map(sent.stops.map((s, i) => [s.locationId ?? -(i + 1), s.edits]));
   return {
-    ...updated,
-    plan: {
-      ...updated.plan, removedByUser: sent.removed,
-      stops: updated.plan.stops.map(s => (edits.get(s.id)?.length ? { ...s, edits: edits.get(s.id) } : s)),
-    },
+    ...plan, removedByUser: sent.removed,
+    stops: plan.stops.map(s => (edits.get(s.id)?.length ? { ...s, edits: edits.get(s.id) } : s)),
   };
 }

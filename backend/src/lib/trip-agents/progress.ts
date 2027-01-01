@@ -19,7 +19,8 @@ export function intentDetail(i: TripIntent): string {
 }
 
 export function searchDetail(s: Pick<SearchResult, "candidates" | "pool">): string {
-  return `מצאתי ${plural(s.candidates.length, "מקום אחד מתאים", "מקומות מתאימים")} מתוך ${s.pool.length} שבדקתי`;
+  const names = s.candidates.slice(0, 3).map((c) => c.name).join(", ");
+  return `מצאתי ${plural(s.candidates.length, "מקום אחד מתאים", "מקומות מתאימים")} מתוך ${s.pool.length} שבדקתי${names ? `: ${names}${s.candidates.length > 3 ? " ועוד" : ""}` : ""}`;
 }
 
 export function conditionsDetail(c: Pick<ConditionsReport, "approved" | "rejected" | "forecastAvailable" | "sunset">): string {

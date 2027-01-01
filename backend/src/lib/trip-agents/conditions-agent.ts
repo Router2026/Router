@@ -5,6 +5,7 @@
 //
 // Not covered: road closures (no reliable public API in Israel) and traffic (needs MAPBOX_TOKEN).
 
+import { attempt } from "./attempt";
 import { visitMinutes } from "./planner-agent";
 import type { TripIntent } from "./intent-agent";
 import type { PoiCandidate } from "./types";
@@ -102,7 +103,7 @@ export interface ConditionsReport {
   /** Pool places that passed — replacements for agents 4 / 6. */
   approvedSpares: AssessedPlace[];
   rejected: AssessedPlace[];
-  /** The user's pinned stops with their notes. Never rejected: a "reject" note is a warning to show. */
+  /** The user's pinned stops, then the places they asked for by name, with their notes. Never rejected: a "reject" note is a warning to show. */
   pinned?: AssessedPlace[];
   /** Day-level sunrise / sunset (from the first place with data). */
   sunrise: string | null;
@@ -234,7 +235,27 @@ export function parseDay(point: OpenMeteoPoint, date: string): DayWeather | null
 
 export type WeatherFetcher = (points: { lat: number; lng: number }[], date: string) => Promise<(DayWeather | null)[]>;
 
+/**
+ * One planning conversation asks about the same spots several times. A forecast is good for a while, so
+ * each spot is read once in that time; only answers are kept, never a failure.
+ */
+const FORECAST_KEPT_MS = 15 * 60_000;
+const MAX_KEPT = 500;
+const kept = new Map<string, { at: number; day: DayWeather | null }>();
+
 export const fetchOpenMeteo: WeatherFetcher = async (points, date) => {
+  const key = (p: { lat: number; lng: number }) => `${date}|${p.lat.toFixed(2)},${p.lng.toFixed(2)}`;
+  const fresh = (p: { lat: number; lng: number }) => { const k = kept.get(key(p)); return k && Date.now() - k.at < FORECAST_KEPT_MS ? k : undefined; };
+  const missing = [...new Map(points.filter((p) => !fresh(p)).map((p) => [key(p), p])).values()];
+  const days = missing.length ? await readOpenMeteo(missing, date) : [];
+  const read = new Map(missing.map((p, i) => [key(p), days[i]]));
+  const out = points.map((p) => (read.has(key(p)) ? read.get(key(p))! : fresh(p)?.day ?? null));
+  if (kept.size > MAX_KEPT) kept.clear();
+  for (const [k, day] of read) if (day) kept.set(k, { at: Date.now(), day });
+  return out;
+};
+
+const readOpenMeteo: WeatherFetcher = async (points, date) => {
   const params = new URLSearchParams({
     latitude: points.map((p) => p.lat.toFixed(2)).join(","),
     longitude: points.map((p) => p.lng.toFixed(2)).join(","),
@@ -268,7 +289,7 @@ export async function runConditionsAgent(
   // With the user's hard rules (the planner form) the weather rules are stricter, and the pinned
   // stops are assessed too, on the side: the weather never takes them out.
   const strict = !!intent.constraints;
-  const pins = (intent.constraints?.pinned ?? []).map((p) => p.place);
+  const pins = [...(intent.constraints?.pinned ?? []), ...(intent.constraints?.must ?? [])].map((p) => p.place);
   const pinIds = new Set(pins.map((p) => p.id));
   shortlist = shortlist.filter((c) => !pinIds.has(c.id));
   const inShortlist = new Set(shortlist.map((c) => c.id));
@@ -285,7 +306,8 @@ export async function runConditionsAgent(
   const ahead = daysBetween(deps.today, intent.date);
   if (keys.length && ahead >= 0 && ahead <= MAX_FORECAST_DAYS_AHEAD) {
     try {
-      const days = await (deps.fetchWeather ?? fetchOpenMeteo)(keys.map((k) => cells.get(k)!), intent.date);
+      const points = keys.map((k) => cells.get(k)!);
+      const days = await attempt("weather", 2 * WEATHER_TIMEOUT_MS, () => (deps.fetchWeather ?? fetchOpenMeteo)(points, intent.date));
       byCell = new Map(keys.map((k, i) => [k, days[i] ?? null]));
       forecastAvailable = days.some((d) => d !== null);
     } catch (err) {

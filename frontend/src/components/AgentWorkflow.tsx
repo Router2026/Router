@@ -7,7 +7,7 @@
 
 import { useEffect, useState } from 'react';
 import type { AgentStep } from '../api';
-import { AGENTS, type AgentRunState, type AgentStatus } from '../utils/agents';
+import { AGENTS, type AgentDef, type AgentRunState, type AgentStatus } from '../utils/agents';
 
 function useNow(active: boolean): number {
   const [now, setNow] = useState(() => Date.now());
@@ -39,7 +39,7 @@ function Dots() {
 }
 
 export default function AgentWorkflow({
-  keys, state, startedAt, extra, title = 'הסוכנים עובדים על המסלול שלך',
+  keys, state, startedAt, extra, title = 'הסוכנים עובדים על המסלול שלך', defs = AGENTS,
 }: Readonly<{
   keys: AgentStep[];
   state: AgentRunState;
@@ -48,6 +48,8 @@ export default function AgentWorkflow({
   /** An extra last row outside the agents, e.g. saving the route. */
   extra?: { label: string; status: AgentStatus } | null;
   title?: string;
+  /** What each step is called; by default, the agents' names. */
+  defs?: Record<AgentStep, AgentDef>;
 }>) {
   const anyRunning = startedAt !== null;
   const now = useNow(anyRunning);
@@ -69,12 +71,12 @@ export default function AgentWorkflow({
       </div>
 
       <p role="status" aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
-        {current ? `${AGENTS[current].name}: ${AGENTS[current].role}` : ''}
+        {current ? `${defs[current].name}: ${defs[current].role}` : ''}
       </p>
 
       <ol style={{ listStyle: 'none', margin: 0, padding: 0 }}>
         {keys.map((k, i) => {
-          const a = AGENTS[k];
+          const a = defs[k];
           const st = state[k] ?? { status: 'pending' as AgentStatus };
           const running = st.status === 'running';
           const isDone = st.status === 'done';
